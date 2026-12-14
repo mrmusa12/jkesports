@@ -1,0 +1,6 @@
+{
+  "name": "JK ESPORTS",
+  "description": "Free Fire India daily custom room tournament platform with INR (₹) wallet, manual UPI deposits, timed room unlock, and full admin dashboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

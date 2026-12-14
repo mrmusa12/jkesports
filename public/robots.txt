@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /wallet
+Disallow: /my-matches
+Disallow: /profile
+Disallow: /api/
+
+Sitemap: https://jkesports.ai.studio/sitemap.xml

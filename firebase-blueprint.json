@@ -1,0 +1,344 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Explicitly granted admin account marker keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Player account with Free Fire UID, mobile number, UPI ID, and INR (₹) wallet totals.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "email": { "type": "string", "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "authProvider": { "type": "string", "enum": ["google", "apple", "mobile"] },
+        "ffUid": { "type": "string", "maxLength": 24 },
+        "mobileNumber": { "type": "string", "maxLength": 20 },
+        "upiId": { "type": "string", "maxLength": 80 },
+        "profileCompleted": { "type": "boolean" },
+        "role": { "type": "string", "enum": ["user", "admin"] },
+        "isBanned": { "type": "boolean" },
+        "banReason": { "type": "string", "maxLength": 300 },
+        "walletBalance": { "type": "number" },
+        "totalDeposits": { "type": "number" },
+        "totalWinnings": { "type": "number" },
+        "totalSpent": { "type": "number" },
+        "verifiedMatches": { "type": "number" },
+        "verifiedKills": { "type": "number" },
+        "playerLevel": { "type": "string", "enum": ["Bronze", "Silver", "Gold", "Diamond", "Heroic", "Master", "Grand Master"] },
+        "highestLevelUnlocked": { "type": "string", "enum": ["Bronze", "Silver", "Gold", "Diamond", "Heroic", "Master", "Grand Master"] },
+        "referralCode": { "type": "string", "maxLength": 24 },
+        "referredByCode": { "type": "string", "maxLength": 24 },
+        "referredByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "authProvider",
+        "profileCompleted",
+        "role",
+        "isBanned",
+        "walletBalance",
+        "totalDeposits",
+        "totalWinnings",
+        "totalSpent",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProfileChangeLog": {
+      "title": "ProfileChangeLog",
+      "description": "Audit log for player edits to FF UID, mobile number, or UPI ID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "field": { "type": "string", "enum": ["ffUid", "mobileNumber", "upiId", "displayName"] },
+        "oldValue": { "type": "string", "maxLength": 120 },
+        "newValue": { "type": "string", "maxLength": 120 },
+        "changedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "field", "oldValue", "newValue", "changedAt"]
+    },
+    "PlatformSettings": {
+      "title": "PlatformSettings",
+      "description": "Admin-configurable platform settings including verified Razorpay QR destination, limits, schedule defaults, and rules.",
+      "type": "object",
+      "properties": {
+        "minDeposit": { "type": "number" },
+        "minWithdrawal": { "type": "number" },
+        "rulesText": { "type": "string", "maxLength": 4000 },
+        "whatsappUrl": { "type": "string", "maxLength": 300 },
+        "telegramUrl": { "type": "string", "maxLength": 300 },
+        "supportEmail": { "type": "string", "maxLength": 120 },
+        "dailyScheduleNote": { "type": "string", "maxLength": 300 },
+        "prizeTemplates": { "type": "string", "maxLength": 1000 },
+        "heroNotice": { "type": "string", "maxLength": 300 },
+        "razorpayQrId": { "type": "string", "maxLength": 64 },
+        "razorpayQrImageUrl": { "type": "string", "maxLength": 400000 },
+        "qrDestinationVerified": { "type": "boolean" },
+        "qrVerifiedPayeeName": { "type": "string", "maxLength": 120 },
+        "qrVerifiedUpiDestination": { "type": "string", "maxLength": 120 },
+        "qrVerifiedAtMs": { "type": "number" },
+        "modeArtwork": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["minDeposit", "minWithdrawal", "rulesText", "updatedAt"]
+    },
+    "DepositRequest": {
+      "title": "DepositRequest",
+      "description": "Manual UPI UTR-only deposit request awaiting admin verification (unlimited daily requests with unique UTR).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "amount": { "type": "number" },
+        "utrNumber": { "type": "string", "minLength": 6, "maxLength": 40 },
+        "referenceNote": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "rejectionReason": { "type": "string", "maxLength": 300 },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "userName", "amount", "utrNumber", "referenceNote", "status", "createdAt", "updatedAt"]
+    },
+    "WithdrawalRequest": {
+      "title": "WithdrawalRequest",
+      "description": "UPI withdrawal request from user INR (₹) wallet.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "amount": { "type": "number" },
+        "upiId": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "rejectionReason": { "type": "string", "maxLength": 300 },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "userName", "amount", "upiId", "status", "createdAt", "updatedAt"]
+    },
+    "TournamentMatch": {
+      "title": "TournamentMatch",
+      "description": "Scheduled Free Fire tournament match.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "matchType": { "type": "string", "enum": ["Solo", "Duo", "Squad"] },
+        "mapName": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "scheduledAt": { "type": "string", "format": "date-time" },
+        "unlockAt": { "type": "string", "format": "date-time" },
+        "entryFee": { "type": "number" },
+        "prizePool": { "type": "number" },
+        "prizeBreakdown": { "type": "string", "maxLength": 300 },
+        "maxSlots": { "type": "number" },
+        "slotsFilled": { "type": "number" },
+        "status": { "type": "string", "enum": ["upcoming", "live", "completed", "cancelled"] },
+        "hasRoomCredentials": { "type": "boolean" },
+        "winnersSummary": { "type": "string", "maxLength": 500 },
+        "isSpecialEvent": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "title",
+        "matchType",
+        "mapName",
+        "scheduledAt",
+        "unlockAt",
+        "entryFee",
+        "prizePool",
+        "prizeBreakdown",
+        "maxSlots",
+        "slotsFilled",
+        "status",
+        "hasRoomCredentials",
+        "isSpecialEvent",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RoomSecret": {
+      "title": "RoomSecret",
+      "description": "Custom room ID and password unlocked 10 minutes before match start.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "roomPassword": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "roomPassword", "updatedAt"]
+    },
+    "MatchParticipant": {
+      "title": "MatchParticipant",
+      "description": "Joined player registration inside a tournament match.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "matchId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "matchTitle": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "matchType": { "type": "string", "enum": ["Solo", "Duo", "Squad"] },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "ffUid": { "type": "string", "minLength": 5, "maxLength": 24 },
+        "mobileNumber": { "type": "string", "minLength": 10, "maxLength": 20 },
+        "entryFee": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["paid", "refunded"] },
+        "resultPosition": { "type": "number" },
+        "prizeWon": { "type": "number" },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "matchId",
+        "matchTitle",
+        "matchType",
+        "displayName",
+        "ffUid",
+        "mobileNumber",
+        "entryFee",
+        "paymentStatus",
+        "resultPosition",
+        "prizeWon",
+        "joinedAt"
+      ]
+    },
+    "WalletTransaction": {
+      "title": "WalletTransaction",
+      "description": "Immutable ledger entry for every INR (₹) wallet balance movement.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "type": { "type": "string", "enum": ["deposit", "spend", "win", "withdraw", "refund", "admin_adjust", "referral"] },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "completed", "rejected"] },
+        "description": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "referenceId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "userName", "type", "amount", "status", "description", "createdAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "In-app notification targeted to a user or broadcast to ALL.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "category": { "type": "string", "enum": ["match", "wallet", "room", "system"] },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "title", "message", "category", "isRead", "createdAt"]
+    },
+    "PublicWinner": {
+      "title": "PublicWinner",
+      "description": "Publicly visible tournament winner highlight without PII.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "matchId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "matchTitle": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "matchType": { "type": "string", "enum": ["Solo", "Duo", "Squad"] },
+        "playerName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "position": { "type": "number" },
+        "prizeAmount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "matchId", "matchTitle", "matchType", "playerName", "position", "prizeAmount", "createdAt"]
+    },
+    "PlayerReport": {
+      "title": "PlayerReport",
+      "description": "Player-submitted anti-cheat or match issue report.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "reporterUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "reporterName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "reportedFfUid": { "type": "string", "minLength": 3, "maxLength": 24 },
+        "matchTitle": { "type": "string", "maxLength": 100 },
+        "reason": { "type": "string", "minLength": 5, "maxLength": 500 },
+        "status": { "type": "string", "enum": ["open", "resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "reporterUid", "reporterName", "reportedFfUid", "reason", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin role grants."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Player profiles and INR (₹) wallet balances."
+    },
+    "/users/{uid}/profile_changes/{changeId}": {
+      "schema": { "$ref": "#/entities/ProfileChangeLog" },
+      "description": "Profile field edit audit trail."
+    },
+    "/users/{uid}/joined_matches/{matchId}": {
+      "schema": { "$ref": "#/entities/MatchParticipant" },
+      "description": "User-scoped mirror of joined matches for fast My Matches queries."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/PlatformSettings" },
+      "description": "Platform-wide configuration (platform doc)."
+    },
+    "/deposits/{depositId}": {
+      "schema": { "$ref": "#/entities/DepositRequest" },
+      "description": "Manual UPI deposit requests."
+    },
+    "/withdrawals/{withdrawalId}": {
+      "schema": { "$ref": "#/entities/WithdrawalRequest" },
+      "description": "UPI withdrawal requests."
+    },
+    "/matches/{matchId}": {
+      "schema": { "$ref": "#/entities/TournamentMatch" },
+      "description": "Tournament matches."
+    },
+    "/matches/{matchId}/room_secrets/{secretId}": {
+      "schema": { "$ref": "#/entities/RoomSecret" },
+      "description": "Protected room ID and password unlocked 10 minutes before match."
+    },
+    "/matches/{matchId}/participants/{uid}": {
+      "schema": { "$ref": "#/entities/MatchParticipant" },
+      "description": "Joined players for a specific match."
+    },
+    "/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/WalletTransaction" },
+      "description": "INR (₹) wallet ledger transactions."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "In-app notifications."
+    },
+    "/public_winners/{winnerId}": {
+      "schema": { "$ref": "#/entities/PublicWinner" },
+      "description": "Public winners feed."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/PlayerReport" },
+      "description": "Anti-cheat and support reports."
+    }
+  }
+}
