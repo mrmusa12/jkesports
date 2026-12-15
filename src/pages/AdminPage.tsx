@@ -39,7 +39,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import championshipPhoneImg from '../assets/images/championship_gaming_phone_1797079083168.jpg';
+import championshipPhoneImg from '../assets/images/championship_gaming_phone_1797079083168.webp';
 import { useAuth } from '../context/AuthContext';
 import {
   formatIstDateTime,

@@ -15,6 +15,7 @@ export type AppRouteKey =
   | 'refund-policy'
   | 'blog'
   | 'blog-post'
+  | 'tournament-detail'
   | 'matches'
   | 'wallet'
   | 'my-matches'
@@ -44,20 +45,26 @@ export const SITE_NAME = 'JK ESPORTS';
 export const DEFAULT_PUBLIC_ORIGIN = 'https://jkesports.live';
 
 export const CORE_KEYWORDS = [
-  'Free Fire MAX tournaments India',
-  'Free Fire tournaments Jammu Kashmir',
-  'Free Fire custom room matches',
-  'Free Fire Solo tournament',
-  'Free Fire Duo tournament',
-  'Free Fire Squad tournament',
-  'Online gaming competitions India',
-  'Esports tournaments India',
-  'Free Fire per kill tournaments',
-  'JK ESPORTS',
-  'Daily Free Fire MAX tournaments',
-  'Free Fire tournament registration India',
-  'Free Fire India leaderboard',
+  'Free Fire MAX tournament India',
+  'Free Fire tournament India',
+  'Free Fire esports India',
+  'Free Fire MAX competitions',
+  'Online Free Fire tournaments',
+  'Free Fire solo tournament',
+  'Free Fire duo tournament',
+  'Free Fire squad tournament',
+  'Free Fire custom room tournament',
+  'Free Fire paid tournament',
+  'Free Fire per kill tournament',
+  'Free Fire tournament today',
+  'Free Fire tournament registration',
+  'Free Fire leaderboard India',
   'Free Fire tournament results',
+  'Free Fire tournament Kashmir',
+  'Free Fire tournament Jammu',
+  'Free Fire tournament Jammu Kashmir',
+  'Free Fire custom room Kashmir',
+  'JK ESPORTS',
 ].join(', ');
 
 export interface BlogArticleMeta {
@@ -77,86 +84,142 @@ export const BLOG_ARTICLES_META: BlogArticleMeta[] = [
   {
     slug: 'how-to-join-free-fire-india-tournaments',
     path: '/blog/how-to-join-free-fire-india-tournaments',
-    title: 'How to Join Free Fire India Tournaments',
-    seoTitle: 'How to Join Free Fire India Tournaments | JK ESPORTS Guide',
+    title: 'How to Join Free Fire MAX Tournaments in India',
+    seoTitle: 'How to Join Free Fire MAX Tournaments in India | JK ESPORTS',
     description:
-      'Step-by-step Free Fire tournament registration India guide. Learn how to create an account, verify UID, add ₹ balance via UPI, and join custom rooms on JK ESPORTS.',
+      'Step-by-step Free Fire tournament registration guide for India. Create an account, verify your Level 30+ UID, deposit ₹ via Razorpay QR & join custom rooms on JK ESPORTS.',
     keywords:
-      'Free Fire tournament registration India, how to join Free Fire India tournaments, JK ESPORTS, Free Fire India custom room',
+      'Free Fire tournament registration, how to join Free Fire MAX tournaments India, Free Fire custom room tournament, JK ESPORTS',
     publishedIso: '2026-12-01',
-    updatedIso: '2026-12-08',
-    readTime: '5 min read',
-    category: 'Beginner Guide',
-  },
-  {
-    slug: 'solo-vs-duo-vs-squad-free-fire-india',
-    path: '/blog/solo-vs-duo-vs-squad-free-fire-india',
-    title: 'Free Fire India Solo vs Duo vs Squad Tournaments',
-    seoTitle: 'Free Fire India Solo vs Duo vs Squad Tournaments | JK ESPORTS',
-    description:
-      'Compare Free Fire India Solo tournament, Duo tournament and Squad tournament rules, slot limits, entry fees and prize strategies to pick your best mode.',
-    keywords:
-      'Free Fire India Solo tournament, Free Fire India Duo tournament, Free Fire India Squad tournament, Free Fire India tournaments',
-    publishedIso: '2026-12-02',
-    updatedIso: '2026-12-08',
+    updatedIso: '2026-12-15',
     readTime: '6 min read',
-    category: 'Formats & Strategy',
+    category: 'Beginner Guide',
   },
   {
     slug: 'how-free-fire-india-custom-room-matches-work',
     path: '/blog/how-free-fire-india-custom-room-matches-work',
-    title: 'How Free Fire India Custom Room Matches Work',
-    seoTitle: 'How Free Fire India Custom Room Matches Work | JK ESPORTS',
+    title: 'Free Fire MAX Custom Room Tournament Guide',
+    seoTitle: 'Free Fire MAX Custom Room Tournament Guide (IST) | JK ESPORTS',
     description:
-      'Complete breakdown of Free Fire India custom room schedule in IST, 10-minute pre-match Room ID and Password unlock, level checks and result verification.',
+      'Complete Free Fire MAX custom room tournament guide: 12-match IST timetable, 10-minute pre-match Room ID & Password unlock, Level 30+ checks and verified payouts.',
     keywords:
-      'Free Fire India custom room, Daily Free Fire tournaments, Free Fire India competition, JK ESPORTS',
+      'Free Fire custom room tournament, Free Fire MAX competitions, Free Fire tournament today, JK ESPORTS custom room',
     publishedIso: '2026-12-03',
-    updatedIso: '2026-12-08',
-    readTime: '5 min read',
+    updatedIso: '2026-12-15',
+    readTime: '6 min read',
     category: 'Custom Rooms',
+  },
+  {
+    slug: 'solo-vs-duo-vs-squad-free-fire-india',
+    path: '/blog/solo-vs-duo-vs-squad-free-fire-india',
+    title: 'Solo vs Duo vs Squad Tournament Differences',
+    seoTitle: 'Solo vs Duo vs Squad Free Fire Tournament Differences | JK ESPORTS',
+    description:
+      'Compare Free Fire solo tournament, duo tournament and squad tournament formats: slot sizes, team strategy, entry fees in ₹ INR and Top 1/2/3 vs Per-Kill prizes.',
+    keywords:
+      'Free Fire solo tournament, Free Fire duo tournament, Free Fire squad tournament, Free Fire MAX tournament India',
+    publishedIso: '2026-12-02',
+    updatedIso: '2026-12-15',
+    readTime: '6 min read',
+    category: 'Formats & Strategy',
+  },
+  {
+    slug: 'how-per-kill-tournaments-work',
+    path: '/blog/how-per-kill-tournaments-work',
+    title: 'How Per Kill Tournaments Work',
+    seoTitle: 'How Free Fire Per Kill Tournaments Work in India | JK ESPORTS',
+    description:
+      'Learn how Free Fire per kill tournament payouts work on JK ESPORTS. Earn ₹20 or ₹40 for every verified kill on ₹30 and ₹60 entry custom rooms in India.',
+    keywords:
+      'Free Fire per kill tournament, Free Fire paid tournament, Online Free Fire tournaments, JK ESPORTS per kill',
+    publishedIso: '2026-12-10',
+    updatedIso: '2026-12-15',
+    readTime: '5 min read',
+    category: 'Prize Formats',
   },
   {
     slug: 'free-fire-india-tournament-rules-and-guidelines',
     path: '/blog/free-fire-india-tournament-rules-and-guidelines',
-    title: 'Free Fire India Tournament Rules and Guidelines',
-    seoTitle: 'Free Fire India Tournament Rules & Fair Play Guide | JK ESPORTS',
+    title: 'Free Fire Tournament Rules and Fair Play',
+    seoTitle: 'Free Fire Tournament Rules & Fair Play Policy | JK ESPORTS',
     description:
-      'Official JK ESPORTS fair play rules for Free Fire India tournaments: Level 30+ verification, anti-cheat ban policy, no teaming rule and refund eligibility.',
+      'Official Free Fire tournament rules and fair play guide on JK ESPORTS: Level 30+ UID check, anti-cheat ban rules, no teaming policy and refund eligibility.',
     keywords:
-      'Free Fire India tournaments, Free Fire tournament website India, anti-cheat rules, Level 30 verification, JK ESPORTS',
+      'Free Fire tournament rules, Free Fire esports India fair play, anti-cheat policy, Level 30 verification, JK ESPORTS',
     publishedIso: '2026-12-04',
-    updatedIso: '2026-12-08',
+    updatedIso: '2026-12-15',
     readTime: '6 min read',
     category: 'Rules & Fair Play',
   },
   {
+    slug: 'how-free-fire-tournament-leaderboards-work',
+    path: '/blog/how-free-fire-tournament-leaderboards-work',
+    title: 'Understanding Tournament Leaderboards',
+    seoTitle: 'Understanding Free Fire Tournament Leaderboards | JK ESPORTS',
+    description:
+      'Understand the Free Fire leaderboard India rankings on JK ESPORTS: verified kills tracking, 10-match unlock progress, 90-day Championship standings and audit checks.',
+    keywords:
+      'Free Fire leaderboard India, Free Fire tournament results, Free Fire MAX tournament India, JK ESPORTS leaderboard',
+    publishedIso: '2026-12-06',
+    updatedIso: '2026-12-15',
+    readTime: '5 min read',
+    category: 'Rankings & Results',
+  },
+  {
     slug: 'tips-to-improve-your-free-fire-gaming-skills',
     path: '/blog/tips-to-improve-your-free-fire-gaming-skills',
-    title: 'Tips to Improve Your Free Fire Gaming Skills',
-    seoTitle: 'Tips to Improve Your Free Fire India Gaming Skills | JK ESPORTS',
+    title: 'Free Fire MAX Competitive Gameplay Tips',
+    seoTitle: 'Free Fire MAX Competitive Gameplay Tips for Custom Rooms | JK ESPORTS',
     description:
-      'Practical aim, gloo wall timing, rotation and communication tips to win more Free Fire India per kill matches and top prize custom rooms.',
+      'Practical aim consistency, gloo wall placement, Bermuda rotation and utility timing tips to win more Free Fire MAX custom room tournaments in India.',
     keywords:
-      'Free Fire India per kill match, Free Fire India competition, Online gaming tournaments India, Free Fire India',
+      'Free Fire MAX competitions, Free Fire MAX tournament India, custom room gameplay tips, Free Fire esports India',
     publishedIso: '2026-12-05',
-    updatedIso: '2026-12-08',
+    updatedIso: '2026-12-15',
     readTime: '7 min read',
     category: 'Pro Gameplay',
   },
   {
-    slug: 'how-free-fire-tournament-leaderboards-work',
-    path: '/blog/how-free-fire-tournament-leaderboards-work',
-    title: 'How Free Fire Tournament Leaderboards Work',
-    seoTitle: 'How Free Fire India Tournament Leaderboards Work | JK ESPORTS',
+    slug: 'how-tournament-prize-distribution-works',
+    path: '/blog/how-tournament-prize-distribution-works',
+    title: 'How Tournament Prize Distribution Works',
+    seoTitle: 'How Free Fire Tournament Prize Distribution Works (₹ INR) | JK ESPORTS',
     description:
-      'Understand Free Fire India leaderboard points, verified kill counts, Top 1/2/3 rank tracking and transparent tournament result verification on JK ESPORTS.',
+      'Transparent breakdown of JK ESPORTS ₹ INR prize distribution across Top 1/2/3 rank matches, Per-Kill rooms, verification timelines and UPI withdrawals from ₹101.',
     keywords:
-      'Free Fire India leaderboard, Free Fire tournament results, Free Fire India per kill match, JK ESPORTS',
-    publishedIso: '2026-12-06',
-    updatedIso: '2026-12-08',
+      'Free Fire paid tournament, Free Fire tournament prize pool India, UPI withdrawal Free Fire tournament, JK ESPORTS',
+    publishedIso: '2026-12-11',
+    updatedIso: '2026-12-15',
+    readTime: '5 min read',
+    category: 'Prize Formats',
+  },
+  {
+    slug: 'free-fire-tournament-results-and-match-reports',
+    path: '/blog/free-fire-tournament-results-and-match-reports',
+    title: 'Free Fire Tournament Results and Match Reports',
+    seoTitle: 'Free Fire Tournament Results & Match Reports Guide | JK ESPORTS',
+    description:
+      'See how JK ESPORTS publishes verified Free Fire tournament results, kill counts, Booyah summaries and transparent historical match archives without fake stats.',
+    keywords:
+      'Free Fire tournament results, Free Fire leaderboard India, verified custom room winners, JK ESPORTS',
+    publishedIso: '2026-12-12',
+    updatedIso: '2026-12-15',
     readTime: '5 min read',
     category: 'Rankings & Results',
+  },
+  {
+    slug: 'jammu-and-kashmir-free-fire-esports-community',
+    path: '/blog/jammu-and-kashmir-free-fire-esports-community',
+    title: 'Jammu & Kashmir Free Fire Esports Community',
+    seoTitle: 'Jammu & Kashmir Free Fire Esports Community & Rooms | JK ESPORTS',
+    description:
+      'Discover how players across Srinagar, Jammu, Baramulla, Anantnag & all of J&K compete in fair daily Free Fire custom room Kashmir tournaments in IST on JK ESPORTS.',
+    keywords:
+      'Free Fire tournament Kashmir, Free Fire tournament Jammu, Free Fire tournament Jammu Kashmir, Free Fire custom room Kashmir',
+    publishedIso: '2026-12-13',
+    updatedIso: '2026-12-15',
+    readTime: '6 min read',
+    category: 'Regional Spotlight',
   },
 ];
 
@@ -164,65 +227,67 @@ export const SEO_PAGES: Record<string, SeoPageConfig> = {
   '/': {
     key: 'home',
     path: '/',
-    title: 'JK ESPORTS – Free Fire MAX Tournaments in India | Solo, Duo & Squad',
+    title: 'JK ESPORTS – Free Fire MAX Tournaments India | Solo, Duo & Squad',
     description:
-      "Join JK ESPORTS, India's competitive esports tournament platform. Participate in Free Fire MAX Solo, Duo and Squad tournaments, compete with players and track live leaderboards.",
+      'Join JK ESPORTS for Free Fire MAX tournaments in India. Play Solo, Duo and Squad custom room matches, compete for prizes, check leaderboards and tournament results.',
     keywords: CORE_KEYWORDS,
-    h1: 'JK ESPORTS – Free Fire MAX Tournaments in India',
+    h1: 'Free Fire MAX Tournaments in India – JK ESPORTS',
     robots: 'index, follow',
     priority: '1.0',
     changefreq: 'daily',
     ogType: 'website',
     crawlerSummary:
-      'JK ESPORTS is an independent Indian online gaming competition platform serving players across India and Jammu & Kashmir for Free Fire MAX custom room tournaments in Solo, Duo, and Squad modes with verified results, ₹ INR wallet payouts, and live leaderboards.',
+      'JK ESPORTS is an independent Free Fire MAX esports tournament platform serving India and Jammu & Kashmir. Play daily Solo, Duo, Squad and Per-Kill custom room competitions in IST with transparent ₹ INR wallet payouts, verified tournament results, and live player leaderboards.',
     internalLinks: [
-      { href: '/free-fire-india-tournaments', label: 'All Free Fire India Tournaments' },
+      { href: '/free-fire-india-tournaments', label: 'Free Fire India Tournaments' },
       { href: '/solo-tournaments', label: 'Solo Tournaments' },
       { href: '/duo-tournaments', label: 'Duo Tournaments' },
       { href: '/squad-tournaments', label: 'Squad Tournaments' },
       { href: '/per-kill-matches', label: 'Per Kill Matches' },
       { href: '/tournament-results', label: 'Tournament Results' },
-      { href: '/leaderboard', label: 'Leaderboard' },
+      { href: '/leaderboard', label: 'Leaderboard India' },
       { href: '/how-to-join', label: 'How to Join' },
       { href: '/blog', label: 'Esports Blog & Guides' },
+      { href: '/about-us', label: 'About JK ESPORTS' },
     ],
   },
   '/free-fire-india-tournaments': {
     key: 'free-fire-india-tournaments',
     path: '/free-fire-india-tournaments',
-    title: 'Free Fire India Tournaments Schedule & Registration | JK ESPORTS',
+    title: 'Free Fire Tournament Today & Daily India Schedule | JK ESPORTS',
     description:
-      'Browse daily Free Fire India custom room tournaments on JK ESPORTS. Register for Solo, Duo & Squad competitions in IST with transparent prizes and verified results.',
+      'Register for Free Fire MAX competitions and online Free Fire tournaments today on JK ESPORTS. View Solo, Duo & Squad custom room timings in IST with verified ₹ INR prizes.',
     keywords:
-      'Free Fire India tournaments, Daily Free Fire tournaments, Free Fire tournament registration India, Free Fire India custom room, JK ESPORTS',
-    h1: 'Free Fire India Tournaments — Daily Schedule & Rooms',
+      'Free Fire tournament today, Free Fire tournament registration, Free Fire MAX tournament India, Free Fire custom room tournament, JK ESPORTS',
+    h1: 'Free Fire MAX Tournaments in India — Daily Schedule & Rooms',
     robots: 'index, follow',
     priority: '0.9',
     changefreq: 'daily',
     crawlerSummary:
-      'Explore all upcoming Free Fire India tournaments hosted in Indian Standard Time (IST) on JK ESPORTS. Filter across Solo, Duo, Squad, Per-Kill, and Top 1/2/3 prize formats.',
+      'Explore upcoming and live online Free Fire tournaments hosted in Indian Standard Time (IST) on JK ESPORTS. Filter by Solo, Duo, Squad, Per-Kill, and Top 1/2/3 prize competitions.',
     internalLinks: [
       { href: '/solo-tournaments', label: 'Solo Tournaments' },
       { href: '/duo-tournaments', label: 'Duo Tournaments' },
       { href: '/squad-tournaments', label: 'Squad Tournaments' },
       { href: '/per-kill-matches', label: 'Per Kill Matches' },
       { href: '/how-to-join', label: 'How to Join' },
+      { href: '/tournament-results', label: 'Tournament Results' },
     ],
   },
   '/solo-tournaments': {
     key: 'solo-tournaments',
     path: '/solo-tournaments',
-    title: 'Free Fire India Solo Tournaments | Custom Rooms | JK ESPORTS',
+    title: 'Free Fire Solo Tournament India | Daily Custom Rooms | JK ESPORTS',
     description:
-      'Compete in daily Free Fire India Solo tournament custom rooms on JK ESPORTS. Choose Per-Kill or Top 1, Top 2 & Top 3 prize rooms with verified solo payouts.',
+      'Play daily Free Fire solo tournament custom rooms in India on JK ESPORTS. Compete across 48-player Bermuda lobbies in Per-Kill or Top 1, Top 2 & Top 3 ₹ INR prize rooms.',
     keywords:
-      'Free Fire India Solo tournament, Free Fire India custom room, Daily Free Fire tournaments, JK ESPORTS',
-    h1: 'Free Fire India Solo Tournaments',
+      'Free Fire solo tournament, Free Fire custom room tournament, Free Fire MAX competitions, Free Fire paid tournament, JK ESPORTS',
+    h1: 'Free Fire MAX Solo Tournaments in India',
     robots: 'index, follow',
     priority: '0.9',
     changefreq: 'daily',
     crawlerSummary:
-      'Join 48-player Free Fire India Solo custom rooms on JK ESPORTS. Play individually in Per-Kill matches or win Top 1, Top 2, and Top 3 rank prizes.',
+      'Join 48-player Free Fire MAX Solo custom rooms on JK ESPORTS. Compete individually in Per-Kill rooms (₹20 or ₹40 per kill) or Top 1/2/3 rank prize rooms up to ₹1,400.',
     internalLinks: [
       { href: '/duo-tournaments', label: 'Duo Tournaments' },
       { href: '/squad-tournaments', label: 'Squad Tournaments' },
@@ -233,17 +298,17 @@ export const SEO_PAGES: Record<string, SeoPageConfig> = {
   '/duo-tournaments': {
     key: 'duo-tournaments',
     path: '/duo-tournaments',
-    title: 'Free Fire India Duo Tournaments | 2-Player Rooms | JK ESPORTS',
+    title: 'Free Fire Duo Tournament India | 2-Player Custom Rooms | JK ESPORTS',
     description:
-      'Register your 2-player team for Free Fire India Duo tournament custom rooms on JK ESPORTS. Compete across 24 teams in IST for verified prizes.',
+      'Register your 2-player team for daily Free Fire duo tournament custom rooms in India. Compete across 24 teams in IST on JK ESPORTS for verified Top 1/2 & Per-Kill prizes.',
     keywords:
-      'Free Fire India Duo tournament, Free Fire India tournaments, Free Fire India custom room, JK ESPORTS',
-    h1: 'Free Fire India Duo Tournaments',
+      'Free Fire duo tournament, Free Fire custom room tournament, Free Fire tournament registration, Online Free Fire tournaments, JK ESPORTS',
+    h1: 'Free Fire MAX Duo Tournaments in India',
     robots: 'index, follow',
     priority: '0.9',
     changefreq: 'daily',
     crawlerSummary:
-      'Team up with a partner in 24-team (48 slots) Free Fire India Duo custom rooms. Book 1 or 2 slots per player and compete in Per-Kill or Top Prize formats.',
+      'Team up with your partner in 24-team (48 slots) Free Fire MAX Duo custom rooms. Book 1 or 2 slots per player and compete in Per-Kill or Top Prize formats.',
     internalLinks: [
       { href: '/solo-tournaments', label: 'Solo Tournaments' },
       { href: '/squad-tournaments', label: 'Squad Tournaments' },
@@ -254,17 +319,17 @@ export const SEO_PAGES: Record<string, SeoPageConfig> = {
   '/squad-tournaments': {
     key: 'squad-tournaments',
     path: '/squad-tournaments',
-    title: 'Free Fire India Squad Tournaments | 4-Player Rooms | JK ESPORTS',
+    title: 'Free Fire Squad Tournament India | 4-Player Rooms | JK ESPORTS',
     description:
-      'Enter 4-player Free Fire India Squad tournament custom rooms on JK ESPORTS. Book up to 4 squad slots and compete against 12 teams for Top 1 Booyah or Per-Kill payouts.',
+      'Enter 4-player Free Fire squad tournament custom rooms on JK ESPORTS. Book up to 4 squad slots and compete against 12 Indian squads in IST for up to ₹2,000 Top 1 Booyah prizes.',
     keywords:
-      'Free Fire India Squad tournament, Free Fire tournament website India, Online gaming tournaments India, JK ESPORTS',
-    h1: 'Free Fire India Squad Tournaments',
+      'Free Fire squad tournament, Free Fire esports India, Free Fire MAX tournament India, Free Fire custom room Kashmir, JK ESPORTS',
+    h1: 'Free Fire MAX Squad Tournaments in India',
     robots: 'index, follow',
     priority: '0.9',
     changefreq: 'daily',
     crawlerSummary:
-      'Lead your 4-player roster in 12-team (48 slots) Free Fire India Squad custom room competitions every evening in IST on JK ESPORTS.',
+      'Lead your 4-player roster in 12-team (48 slots) Free Fire MAX Squad custom room competitions every evening in IST on JK ESPORTS.',
     internalLinks: [
       { href: '/solo-tournaments', label: 'Solo Tournaments' },
       { href: '/duo-tournaments', label: 'Duo Tournaments' },
@@ -275,58 +340,58 @@ export const SEO_PAGES: Record<string, SeoPageConfig> = {
   '/per-kill-matches': {
     key: 'per-kill-matches',
     path: '/per-kill-matches',
-    title: 'Free Fire India Per Kill Matches | Earn Per Verified Kill | JK ESPORTS',
+    title: 'Free Fire Per Kill Tournament India | Paid Rooms | JK ESPORTS',
     description:
-      'Play Free Fire India per kill match custom rooms on JK ESPORTS. Every verified elimination earns instant ₹ INR rewards multiplied by the room per-kill rate.',
+      'Join Free Fire per kill tournament custom rooms on JK ESPORTS. Earn ₹20 or ₹40 per verified kill across Solo, Duo & Squad paid matches in India with transparent ₹ payouts.',
     keywords:
-      'Free Fire India per kill match, Free Fire India tournaments, Online gaming tournaments India, JK ESPORTS',
-    h1: 'Free Fire India Per Kill Matches',
+      'Free Fire per kill tournament, Free Fire paid tournament, Free Fire tournament today, Online Free Fire tournaments, JK ESPORTS',
+    h1: 'Free Fire MAX Per Kill Tournaments in India',
     robots: 'index, follow',
     priority: '0.9',
     changefreq: 'daily',
     crawlerSummary:
-      'In JK ESPORTS Per Kill matches, your final reward equals verified kills multiplied by the room per-kill rate (₹20, ₹40, or custom). Ideal for aggressive rushers.',
+      'In JK ESPORTS Per Kill competitions, your reward equals verified kills multiplied by the room per-kill rate (₹20 or ₹40 per kill). Built for aggressive rushers.',
     internalLinks: [
       { href: '/free-fire-india-tournaments', label: 'All Tournaments' },
       { href: '/solo-tournaments', label: 'Solo Tournaments' },
-      { href: '/leaderboard', label: 'Leaderboard' },
+      { href: '/blog/how-per-kill-tournaments-work', label: 'How Per Kill Works' },
       { href: '/how-to-join', label: 'How to Join' },
     ],
   },
   '/tournament-results': {
     key: 'tournament-results',
     path: '/tournament-results',
-    title: 'Free Fire India Tournament Results & Verified Winners | JK ESPORTS',
+    title: 'Free Fire Tournament Results & Verified Winners India | JK ESPORTS',
     description:
-      'Check official Free Fire tournament results and verified Booyah & Per-Kill payouts from completed custom rooms on JK ESPORTS.',
+      'Check verified Free Fire tournament results, match reports and Booyah or Per-Kill payouts from completed India & Jammu Kashmir custom rooms on JK ESPORTS.',
     keywords:
-      'Free Fire tournament results, Free Fire India competition, JK ESPORTS winners, Free Fire India leaderboard',
-    h1: 'Free Fire India Tournament Results',
+      'Free Fire tournament results, Free Fire leaderboard India, Free Fire MAX competitions, JK ESPORTS results',
+    h1: 'Free Fire MAX Tournament Results & Match Reports',
     robots: 'index, follow',
     priority: '0.8',
     changefreq: 'daily',
     crawlerSummary:
-      'Transparent record of completed Free Fire India custom room matches and admin-verified ₹ INR payouts on JK ESPORTS.',
+      'Transparent record of completed Free Fire MAX custom room matches and moderator-verified ₹ INR payouts on JK ESPORTS—zero simulated or fabricated winners.',
     internalLinks: [
-      { href: '/leaderboard', label: 'Leaderboard' },
+      { href: '/leaderboard', label: 'Leaderboard India' },
       { href: '/free-fire-india-tournaments', label: 'Upcoming Tournaments' },
-      { href: '/blog/how-free-fire-tournament-leaderboards-work', label: 'How Results Work' },
+      { href: '/blog/free-fire-tournament-results-and-match-reports', label: 'Match Reports Guide' },
     ],
   },
   '/leaderboard': {
     key: 'leaderboard',
     path: '/leaderboard',
-    title: 'Free Fire India Leaderboard & Top Earners | JK ESPORTS',
+    title: 'Free Fire Leaderboard India & Season Standings | JK ESPORTS',
     description:
-      'View the verified Free Fire India leaderboard on JK ESPORTS featuring top-performing Solo, Duo and Squad players ranked by verified tournament winnings.',
+      'Explore the verified Free Fire leaderboard India standings on JK ESPORTS. Track confirmed kills, completed matches, ₹ INR winnings and the 90-day Championship.',
     keywords:
-      'Free Fire India leaderboard, Free Fire tournament results, Free Fire India tournaments, JK ESPORTS',
-    h1: 'Free Fire India Tournament Leaderboard',
+      'Free Fire leaderboard India, Free Fire tournament results, Free Fire esports India, JK ESPORTS',
+    h1: 'Free Fire MAX Leaderboard India',
     robots: 'index, follow',
     priority: '0.8',
     changefreq: 'daily',
     crawlerSummary:
-      'Live player standings compiled strictly from verified JK ESPORTS Free Fire India custom room results—no simulated or placeholder stats.',
+      'Player rankings compiled strictly from verified JK ESPORTS Free Fire MAX custom room results and seasonal kill standings—never fake or placeholder statistics.',
     internalLinks: [
       { href: '/tournament-results', label: 'Tournament Results' },
       { href: '/free-fire-india-tournaments', label: 'Join Next Match' },
@@ -336,17 +401,17 @@ export const SEO_PAGES: Record<string, SeoPageConfig> = {
   '/how-to-join': {
     key: 'how-to-join',
     path: '/how-to-join',
-    title: 'How to Join Free Fire India Tournaments on JK ESPORTS (Step-by-Step)',
+    title: 'Free Fire Tournament Registration India (How to Join) | JK ESPORTS',
     description:
-      'Complete guide to Free Fire tournament registration India on JK ESPORTS: account setup, Free Fire UID, UPI deposit, slot booking & Room ID unlock in IST.',
+      'Complete English + Hinglish Free Fire tournament registration guide on JK ESPORTS: Google login, Free Fire UID (Level 30+), Razorpay QR deposit in ₹ & 10-min Room ID unlock.',
     keywords:
-      'Free Fire tournament registration India, how to join Free Fire India tournaments, Free Fire India custom room, JK ESPORTS',
-    h1: 'How to Join Free Fire India Tournaments',
+      'Free Fire tournament registration, Free Fire custom room tournament, Free Fire MAX tournament India, how to join JK ESPORTS',
+    h1: 'How to Join Free Fire MAX Tournaments on JK ESPORTS',
     robots: 'index, follow',
     priority: '0.9',
     changefreq: 'weekly',
     crawlerSummary:
-      'Simple 4-step guide (in English & Hinglish) to registering on JK ESPORTS, verifying your Free Fire UID (Level 30+), adding ₹ balance via UPI, and unlocking Custom Room IDs.',
+      'Clear 4-step registration guide (English + Hinglish) for joining Free Fire MAX custom room tournaments in India on JK ESPORTS.',
     internalLinks: [
       { href: '/free-fire-india-tournaments', label: 'Browse Open Matches' },
       { href: '/refund-policy', label: 'Refund Policy' },
@@ -357,39 +422,39 @@ export const SEO_PAGES: Record<string, SeoPageConfig> = {
   '/about-us': {
     key: 'about-us',
     path: '/about-us',
-    title: 'About Us | JK ESPORTS Independent Free Fire India Platform',
+    title: 'About JK ESPORTS | Free Fire Esports India & Jammu Kashmir',
     description:
-      'Learn about JK ESPORTS, an independent Indian Free Fire India custom room tournament platform focused on fair play, verified results and transparent ₹ INR wallet payouts.',
+      'About JK ESPORTS: an independent Free Fire MAX tournament platform serving India and Jammu & Kashmir with verified custom rooms, Level 30+ checks and ₹ INR payouts.',
     keywords:
-      'About JK ESPORTS, Free Fire tournament website India, Online gaming tournaments India, Free Fire India',
-    h1: 'About JK ESPORTS',
+      'JK ESPORTS, Free Fire tournament Jammu Kashmir, Free Fire tournament Kashmir, Free Fire esports India',
+    h1: 'About JK ESPORTS — India & Jammu & Kashmir Esports Platform',
     robots: 'index, follow',
     priority: '0.7',
     changefreq: 'monthly',
     crawlerSummary:
-      'JK ESPORTS is an independent community tournament organizer built for Indian Free Fire players, operating 12 daily custom room slots in IST with Level 30+ checks and transparent ₹ INR ledgers.',
+      'JK ESPORTS is an independent community esports tournament organizer serving Free Fire MAX players across India and Jammu & Kashmir with structured IST schedules, anti-cheat checks, and ₹ INR wallet transparency.',
     internalLinks: [
       { href: '/how-to-join', label: 'How to Join' },
       { href: '/contact-us', label: 'Contact Us' },
-      { href: '/privacy-policy', label: 'Privacy Policy' },
-      { href: '/terms-and-conditions', label: 'Terms & Conditions' },
+      { href: '/blog/jammu-and-kashmir-free-fire-esports-community', label: 'J&K Esports Community' },
+      { href: '/terms-and-conditions', label: 'Rules & Terms' },
       { href: '/refund-policy', label: 'Refund Policy' },
     ],
   },
   '/contact-us': {
     key: 'contact-us',
     path: '/contact-us',
-    title: 'Contact Us & Player Support | JK ESPORTS India',
+    title: 'Contact JK ESPORTS Support | WhatsApp, Telegram & Email India',
     description:
-      'Contact JK ESPORTS player support on WhatsApp (+91 91497 99368) or email for Free Fire India custom room queries, UPI deposit UTR checks and anti-cheat reports.',
+      'Contact JK ESPORTS player support on WhatsApp (+91 91497 99368), Telegram (@jkesportsindia) or email for custom room queries, UPI UTR checks & fair-play reporting.',
     keywords:
-      'JK ESPORTS contact, Free Fire India tournament support, WhatsApp support India',
-    h1: 'Contact JK ESPORTS Support',
+      'JK ESPORTS contact, Free Fire tournament support India, Free Fire tournament Jammu support',
+    h1: 'Contact JK ESPORTS Support Desk',
     robots: 'index, follow',
     priority: '0.7',
     changefreq: 'monthly',
     crawlerSummary:
-      'Reach JK ESPORTS tournament moderators via WhatsApp (+91 91497 99368) or Telegram for custom room support, UTR verification, and fair-play reporting.',
+      'Official player support channels for JK ESPORTS in India (WhatsApp +91 91497 99368, Telegram @jkesportsindia, and support@jkesports.in) for deposit UTR checks, Room ID help, and anti-cheat reports.',
     internalLinks: [
       { href: '/how-to-join', label: 'How to Join' },
       { href: '/refund-policy', label: 'Refund Policy' },
@@ -399,16 +464,16 @@ export const SEO_PAGES: Record<string, SeoPageConfig> = {
   '/privacy-policy': {
     key: 'privacy-policy',
     path: '/privacy-policy',
-    title: 'Privacy Policy | JK ESPORTS Free Fire India Tournaments',
+    title: 'Privacy Policy | JK ESPORTS Free Fire MAX India',
     description:
-      'Read how JK ESPORTS collects, protects and uses your display name, Free Fire UID, mobile number, UPI ID and payment UTR records.',
-    keywords: 'JK ESPORTS privacy policy, Free Fire India tournament website privacy',
-    h1: 'Privacy Policy',
+      'Read how JK ESPORTS collects, secures and uses your display name, Free Fire UID, mobile number, payout UPI ID and deposit UTR verification records.',
+    keywords: 'JK ESPORTS privacy policy, Free Fire tournament privacy India',
+    h1: 'Privacy Policy — JK ESPORTS',
     robots: 'index, follow',
     priority: '0.5',
     changefreq: 'monthly',
     crawlerSummary:
-      'Transparent privacy policy detailing what player information is collected on JK ESPORTS, why UID/UPI details are needed for payouts, and how data is kept private.',
+      'Transparent privacy policy explaining what player information JK ESPORTS collects for tournament fairness and UPI payouts, and how player privacy is protected.',
     internalLinks: [
       { href: '/terms-and-conditions', label: 'Terms and Conditions' },
       { href: '/refund-policy', label: 'Refund Policy' },
@@ -418,17 +483,17 @@ export const SEO_PAGES: Record<string, SeoPageConfig> = {
   '/terms-and-conditions': {
     key: 'terms-and-conditions',
     path: '/terms-and-conditions',
-    title: 'Terms & Conditions and Tournament Rules | JK ESPORTS',
+    title: 'Tournament Rules, Fair Play & Terms | JK ESPORTS India',
     description:
-      'Official JK ESPORTS terms and conditions covering Level 30+ Free Fire account rules, anti-cheat bans, Room ID discipline, entry fees and prize payouts.',
+      'Official JK ESPORTS tournament rules, anti-cheat policy and terms: Level 30+ Free Fire UID verification, zero-tolerance ban rules, IST room discipline & ₹ INR wallet terms.',
     keywords:
-      'JK ESPORTS terms and conditions, Free Fire India tournament rules, anti-cheat policy',
-    h1: 'Terms, Conditions & Tournament Rules',
+      'Free Fire tournament rules, anti-cheat policy, JK ESPORTS terms and conditions, Free Fire custom room rules',
+    h1: 'Tournament Rules, Anti-Cheat Policy & Terms',
     robots: 'index, follow',
     priority: '0.6',
     changefreq: 'monthly',
     crawlerSummary:
-      'Mandatory terms governing participation in JK ESPORTS Free Fire India custom room competitions, including eligibility, fair play, wallet currency, and non-affiliation notice.',
+      'Official rules and terms governing JK ESPORTS Free Fire MAX tournaments in India, including Level 30+ checks, anti-cheat enforcement, ₹ INR payouts, and non-affiliation disclosure.',
     internalLinks: [
       { href: '/refund-policy', label: 'Refund Policy' },
       { href: '/privacy-policy', label: 'Privacy Policy' },
@@ -438,17 +503,17 @@ export const SEO_PAGES: Record<string, SeoPageConfig> = {
   '/refund-policy': {
     key: 'refund-policy',
     path: '/refund-policy',
-    title: 'Refund & Cancellation Policy | JK ESPORTS',
+    title: 'Refund & Cancellation Policy | JK ESPORTS India',
     description:
-      'Understand JK ESPORTS tournament refund rules: instant automatic ₹ INR refunds on cancelled rooms vs strict no-refund policy for hacking, teaming or sub-Level 30 accounts.',
+      'Learn when ₹ INR match entry fees are automatically refunded on cancelled rooms vs strict no-refund rules for sub-Level 30 accounts, teaming or cheating on JK ESPORTS.',
     keywords:
-      'JK ESPORTS refund policy, Free Fire tournament cancellation refund India',
-    h1: 'Refund & Cancellation Policy',
+      'JK ESPORTS refund policy, Free Fire tournament cancellation refund India, UTR verification dispute',
+    h1: 'Refund & Cancellation Policy — JK ESPORTS',
     robots: 'index, follow',
     priority: '0.6',
     changefreq: 'monthly',
     crawlerSummary:
-      'Clear explanation of when match entry fees (₹) are automatically refunded to your wallet and when rule violations forfeit entry fees.',
+      'Clear policy covering automatic wallet refunds for cancelled custom rooms and strict forfeiture rules for Level 30 violations, late arrivals, or cheating.',
     internalLinks: [
       { href: '/terms-and-conditions', label: 'Terms & Conditions' },
       { href: '/contact-us', label: 'Contact Support' },
@@ -458,20 +523,20 @@ export const SEO_PAGES: Record<string, SeoPageConfig> = {
   '/blog': {
     key: 'blog',
     path: '/blog',
-    title: 'Free Fire India Esports Blog, Rules & Pro Guides | JK ESPORTS',
+    title: 'Free Fire MAX Esports Blog, Guides & Rules | JK ESPORTS India',
     description:
-      'Original Free Fire India tournament guides on JK ESPORTS: how to join custom rooms, Solo vs Duo vs Squad strategies, tournament rules, gameplay skills & leaderboards.',
+      'Read 10 original Free Fire MAX guides on JK ESPORTS: tournament registration, custom rooms, Solo/Duo/Squad & Per Kill formats, fair play rules, results & J&K esports.',
     keywords:
-      'Free Fire India blog, Free Fire India tournaments guide, Free Fire India custom room guide, JK ESPORTS',
-    h1: 'JK ESPORTS Free Fire India Guides & Blog',
+      'Free Fire MAX esports blog, Free Fire tournament Kashmir guide, Free Fire custom room guide, JK ESPORTS blog',
+    h1: 'JK ESPORTS Free Fire MAX Guides & Esports Blog',
     robots: 'index, follow',
     priority: '0.8',
     changefreq: 'weekly',
     crawlerSummary:
-      'Read six original guides for Indian Free Fire players covering tournament registration, Solo/Duo/Squad strategy, custom room workflow, anti-cheat rules, skills, and leaderboards.',
+      'Ten original, fact-checked guides for Indian and Jammu & Kashmir Free Fire MAX players covering registration, custom room etiquette, formats, Per-Kill strategy, prize distribution, results, and community growth.',
     internalLinks: BLOG_ARTICLES_META.map((a) => ({ href: a.path, label: a.title })),
   },
-  // Compatibility aliases & Private routes
+  // Private / Console routes (never indexed)
   '/wallet': {
     key: 'wallet',
     path: '/wallet',
@@ -541,7 +606,7 @@ export function resolveSeoRoute(rawPath: string): {
     return { config: SEO_PAGES[normalized], isNotFound: false };
   }
 
-  // Legacy path compatibility redirects/mappings so zero links ever 404
+  // Legacy path compatibility mappings
   if (normalized === '/home') {
     return { config: SEO_PAGES['/'], isNotFound: false };
   }
@@ -578,8 +643,8 @@ export function resolveSeoRoute(rawPath: string): {
           ogType: 'article',
           crawlerSummary: `${article.title} — ${article.description}`,
           internalLinks: [
-            { href: '/blog', label: 'All Articles' },
-            { href: '/free-fire-india-tournaments', label: 'Browse Free Fire India Tournaments' },
+            { href: '/blog', label: 'All 10 Esports Guides' },
+            { href: '/free-fire-india-tournaments', label: 'Browse Free Fire MAX Tournaments' },
             { href: '/how-to-join', label: 'How to Join' },
           ],
         },
@@ -593,8 +658,9 @@ export function resolveSeoRoute(rawPath: string): {
       key: 'not-found',
       path: normalized,
       title: 'Page Not Found (404) | JK ESPORTS',
-      description: 'The requested JK ESPORTS page was not found. Browse Free Fire India tournaments, results and guides.',
-      keywords: 'JK ESPORTS, Free Fire India tournaments',
+      description:
+        'The requested JK ESPORTS page was not found. Browse Free Fire MAX India tournaments, results and esports guides.',
+      keywords: 'JK ESPORTS, Free Fire MAX tournaments India',
       h1: '404 — Page Not Found',
       robots: 'noindex, follow',
       crawlerSummary: 'The requested URL could not be found on JK ESPORTS.',
@@ -665,10 +731,29 @@ function normalizeHttpsOrigin(baseUrl: string): string {
   return trimmed;
 }
 
-export function buildSitemapXml(baseUrl: string): string {
+export function buildSitemapXml(
+  baseUrl: string,
+  extraEntries: Array<{
+    path: string;
+    priority: string;
+    changefreq: string;
+    lastmod: string;
+  }> = []
+): string {
   const cleanOrigin = normalizeHttpsOrigin(baseUrl);
-  const entries = getAllIndexableEntries();
-  const urls = entries
+  const baseEntries = getAllIndexableEntries();
+  const seen = new Set(baseEntries.map((e) => e.path));
+  const combined = [...baseEntries];
+
+  for (const extra of extraEntries) {
+    const p = extra.path.startsWith('/') ? extra.path : `/${extra.path}`;
+    if (!seen.has(p)) {
+      seen.add(p);
+      combined.push({ ...extra, path: p });
+    }
+  }
+
+  const urls = combined
     .map((item) => {
       const normalizedPath = item.path.startsWith('/') ? item.path : `/${item.path}`;
       const loc = escapeXml(`${cleanOrigin}${normalizedPath}`);
@@ -697,11 +782,13 @@ Allow: /favicon.png
 Allow: /apple-touch-icon.png
 Allow: /pwa-192x192.png
 Allow: /pwa-512x512.png
+Allow: /og-banner.jpg
 Disallow: /admin
 Disallow: /wallet
 Disallow: /my-matches
 Disallow: /profile
 Disallow: /api/
+Disallow: /__/
 
 User-agent: Googlebot-Image
 Allow: /
@@ -710,6 +797,7 @@ Allow: /favicon.png
 Allow: /apple-touch-icon.png
 Allow: /pwa-192x192.png
 Allow: /pwa-512x512.png
+Allow: /og-banner.jpg
 Disallow: /api/
 
 User-agent: *
@@ -719,6 +807,7 @@ Disallow: /wallet
 Disallow: /my-matches
 Disallow: /profile
 Disallow: /api/
+Disallow: /__/
 
 Sitemap: ${cleanOrigin}/sitemap.xml
 `;
@@ -737,20 +826,29 @@ export function buildRouteJsonLd(
       '@type': 'WebSite',
       '@id': `${cleanOrigin}/#website`,
       name: 'JK ESPORTS',
+      alternateName: 'JK ESPORTS India',
       url: cleanOrigin,
       inLanguage: 'en-IN',
       description:
-        "India's competitive Free Fire MAX esports tournament platform for Solo, Duo, Squad and Per-Kill custom room matches.",
+        "Independent Indian Free Fire MAX esports tournament platform for Solo, Duo, Squad and Per-Kill custom room matches across India and Jammu & Kashmir.",
+      publisher: {
+        '@id': `${cleanOrigin}/#organization`,
+      },
     },
     {
-      '@type': 'SportsOrganization',
+      '@type': ['Organization', 'SportsOrganization'],
       '@id': `${cleanOrigin}/#organization`,
       name: 'JK ESPORTS',
       url: cleanOrigin,
+      description:
+        'Independent Free Fire MAX custom room tournament platform serving players in India and Jammu & Kashmir. Not affiliated with Garena.',
       logo: {
         '@type': 'ImageObject',
         url: `${cleanOrigin}/pwa-512x512.png`,
+        width: 512,
+        height: 512,
       },
+      sameAs: ['https://t.me/jkesportsindia'],
       sport: 'Free Fire MAX Esports',
       areaServed: [
         {
@@ -766,6 +864,8 @@ export function buildRouteJsonLd(
         '@type': 'ContactPoint',
         contactType: 'customer support',
         telephone: '+91-9149799368',
+        email: 'support@jkesports.in',
+        areaServed: 'IN',
         availableLanguage: ['English', 'Hindi'],
       },
     },
@@ -776,6 +876,9 @@ export function buildRouteJsonLd(
       name: config.title,
       description: config.description,
       inLanguage: 'en-IN',
+      isPartOf: {
+        '@id': `${cleanOrigin}/#website`,
+      },
     },
   ];
 
@@ -822,26 +925,34 @@ export function buildRouteJsonLd(
       mainEntity: [
         {
           '@type': 'Question',
-          name: 'How do I join a Free Fire India custom room on JK ESPORTS?',
+          name: 'How do I join a Free Fire MAX tournament in India on JK ESPORTS?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: 'Sign in on JK ESPORTS, save your Free Fire UID (Level 30+) and mobile number, add ₹ balance via UPI, and join any Solo, Duo or Squad match. Room ID & Password unlock 10 minutes before match time (IST).',
+            text: 'Sign in with Google on JK ESPORTS, save your Free Fire UID (Level 30+ required) and mobile number in Profile, add ₹50+ via our verified Razorpay Static QR, and join any Solo, Duo or Squad custom room. Room ID and Password unlock 10 minutes before match time (IST).',
           },
         },
         {
           '@type': 'Question',
-          name: 'Is JK ESPORTS an official Garena website?',
+          name: 'Can players from Jammu & Kashmir join JK ESPORTS custom rooms?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: 'No. JK ESPORTS is an independent Free Fire India community tournament platform and is not affiliated with or endorsed by Garena.',
+            text: 'Yes. JK ESPORTS welcomes eligible Level 30+ players from Jammu, Kashmir, and all Indian states to join daily IST custom room matches across Solo, Duo, Squad, and Per-Kill categories.',
           },
         },
         {
           '@type': 'Question',
-          name: 'How long does UPI deposit verification take?',
+          name: 'How do Razorpay QR deposits and UPI withdrawals work?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: 'Manual UPI deposits using your 12-digit UTR number are verified and credited within 10 to 30 minutes.',
+            text: 'All deposits, entry fees, and prize withdrawals operate strictly in Indian Rupees (₹ INR). Pay the reserved unique paise amount via Razorpay Merchant QR and submit your UTR; winnings from ₹101 can be withdrawn directly to your saved UPI ID.',
+          },
+        },
+        {
+          '@type': 'Question',
+          name: 'Is JK ESPORTS an official Garena or Free Fire website?',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: 'No. JK ESPORTS is an independent Indian online gaming competition platform and is not affiliated with, sponsored by, or endorsed by Garena or Free Fire.',
           },
         },
       ],
@@ -850,9 +961,10 @@ export function buildRouteJsonLd(
 
   if (blogArticle) {
     graph.push({
-      '@type': 'BlogPosting',
+      '@type': 'Article',
       headline: blogArticle.title,
       description: blogArticle.description,
+      image: `${cleanOrigin}/og-banner.jpg`,
       datePublished: blogArticle.publishedIso,
       dateModified: blogArticle.updatedIso,
       inLanguage: 'en-IN',
@@ -860,10 +972,10 @@ export function buildRouteJsonLd(
       author: {
         '@type': 'Organization',
         name: 'JK ESPORTS Editorial Team',
+        url: cleanOrigin,
       },
       publisher: {
-        '@type': 'Organization',
-        name: 'JK ESPORTS',
+        '@id': `${cleanOrigin}/#organization`,
       },
     });
   }
@@ -876,7 +988,8 @@ export function buildRouteJsonLd(
 
 export function buildCrawlerPreRenderHtml(
   config: SeoPageConfig,
-  blogArticle?: BlogArticleMeta
+  blogArticle?: BlogArticleMeta,
+  dynamicLinksHtml = ''
 ): string {
   if (config.robots === 'noindex, nofollow') {
     return '<main id="ssr-seo-fallback"><h1>JK ESPORTS</h1></main>';
@@ -890,6 +1003,7 @@ export function buildCrawlerPreRenderHtml(
   <p>${config.crawlerSummary}</p>
   ${blogArticle ? `<p>Category: ${blogArticle.category} · Updated: ${blogArticle.updatedIso}</p>` : ''}
   <nav aria-label="SEO Internal Links">${linksHtml}</nav>
+  ${dynamicLinksHtml}
   <p><small>JK ESPORTS is an independent Free Fire India tournament platform and is not an official Garena website.</small></p>
 </main>`;
 }

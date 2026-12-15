@@ -21,6 +21,7 @@ export default defineConfig(() => {
           'pwa-192x192.png',
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
+          'og-banner.jpg',
           'offline.html',
         ],
         manifest: {
@@ -86,10 +87,10 @@ export default defineConfig(() => {
           clientsClaim: true,
           skipWaiting: true,
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,webp,woff2}'],
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff2}'],
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [
-            /^\/(?:api\/|__\/|assets\/|sitemap\.xml$|robots\.txt$|googlec4c3b88a8a379e77\.html$|offline\.html$|manifest\.json$|manifest\.webmanifest$|sw\.js$|registerSW\.js$|favicon\.ico$|favicon\.png$|apple-touch-icon\.png$|pwa-.*\.png$)/,
+            /^\/(?:api\/|__\/|assets\/|sitemap\.xml$|robots\.txt$|googlec4c3b88a8a379e77\.html$|offline\.html$|manifest\.json$|manifest\.webmanifest$|sw\.js$|registerSW\.js$|og-banner\.jpg$|favicon\.ico$|favicon\.png$|apple-touch-icon\.png$|pwa-.*\.png$)/,
           ],
           runtimeCaching: [
             {
@@ -183,6 +184,24 @@ export default defineConfig(() => {
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),
+      },
+    },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules/firebase') || id.includes('node_modules/@firebase')) {
+              return 'vendor-firebase';
+            }
+            if (id.includes('node_modules/react-dom') || id.includes('node_modules/react/')) {
+              return 'vendor-react';
+            }
+            if (id.includes('node_modules/lucide-react')) {
+              return 'vendor-icons';
+            }
+            return undefined;
+          },
+        },
       },
     },
     server: {

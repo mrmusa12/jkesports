@@ -27,6 +27,11 @@ import {
   normalizePathname,
   resolveSeoRoute,
 } from './lib/seoConfig';
+import {
+  buildTournamentSeoPayload,
+  extractTournamentSlugParam,
+  findMatchByTournamentPath,
+} from './lib/tournamentSeo';
 import { HomePage } from './pages/HomePage';
 import { NotificationsDrawer } from './pages/InfoPages';
 import {
@@ -71,6 +76,9 @@ const TrustPolicyPage = lazy(() =>
 );
 const NotFoundPage = lazy(() =>
   import('./pages/SeoPages').then((m) => ({ default: m.NotFoundPage }))
+);
+const TournamentDetailPage = lazy(() =>
+  import('./pages/TournamentDetailPage').then((m) => ({ default: m.TournamentDetailPage }))
 );
 
 function mapTargetToPath(target: string): string {
@@ -155,6 +163,16 @@ function ArenaShell() {
   const [selectedJoinMatch, setSelectedJoinMatch] = useState<TournamentMatch | null>(null);
   const [notifOpen, setNotifOpen] = useState(false);
 
+  const isTournamentPath = useMemo(
+    () => extractTournamentSlugParam(currentPath) !== null,
+    [currentPath]
+  );
+
+  const matchedTournament = useMemo(
+    () => (isTournamentPath ? findMatchByTournamentPath(currentPath, matches) : undefined),
+    [isTournamentPath, currentPath, matches]
+  );
+
   const resolvedRoute = useMemo(() => resolveSeoRoute(currentPath), [currentPath]);
 
   useEffect(() => {
@@ -173,17 +191,108 @@ function ArenaShell() {
     const syncFromBrowser = () => {
       setCurrentPath(getInitialPathname());
     };
+    const handleSpaNavigateEvent = (ev: Event) => {
+      const customEv = ev as CustomEvent<string>;
+      if (typeof customEv.detail === 'string' && customEv.detail) {
+        const nextPath = mapTargetToPath(customEv.detail);
+        const curNorm = normalizePathname(window.location.pathname);
+        if (nextPath !== curNorm || window.location.hash) {
+          window.history.pushState({}, '', nextPath);
+        }
+        setCurrentPath(nextPath);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    };
     window.addEventListener('popstate', syncFromBrowser);
     window.addEventListener('hashchange', syncFromBrowser);
+    window.addEventListener('jk:navigate', handleSpaNavigateEvent);
     return () => {
       window.removeEventListener('popstate', syncFromBrowser);
       window.removeEventListener('hashchange', syncFromBrowser);
+      window.removeEventListener('jk:navigate', handleSpaNavigateEvent);
     };
   }, []);
 
   useEffect(() => {
-    const { config, blogArticle } = resolvedRoute;
     const origin = DEFAULT_PUBLIC_ORIGIN;
+
+    if (isTournamentPath && matchedTournament) {
+      const tSeo = buildTournamentSeoPayload(
+        {
+          id: matchedTournament.id,
+          title: matchedTournament.title,
+          tournamentGroup: matchedTournament.tournamentGroup,
+          matchType: matchedTournament.matchType,
+          rewardType: matchedTournament.rewardType,
+          mapName: matchedTournament.mapName,
+          scheduledAtMs: matchedTournament.scheduledAt.toMillis(),
+          entryFee: matchedTournament.entryFee,
+          perKillReward: matchedTournament.perKillReward,
+          fixedPrizes: matchedTournament.fixedPrizes,
+          playersPerTeam: matchedTournament.playersPerTeam,
+          maxSlotsPerUser: matchedTournament.maxSlotsPerUser,
+          prizePool: matchedTournament.prizePool,
+          prizeBreakdown: matchedTournament.prizeBreakdown,
+          maxSlots: matchedTournament.maxSlots,
+          slotsFilled: matchedTournament.slotsFilled,
+          status: matchedTournament.status,
+          registrationStatus: matchedTournament.registrationStatus,
+          winnersSummary: matchedTournament.winnersSummary,
+          isSpecialEvent: matchedTournament.isSpecialEvent,
+        },
+        winners.map((w) => ({
+          id: w.id,
+          matchId: w.matchId,
+          matchTitle: w.matchTitle,
+          matchType: w.matchType,
+          playerName: w.playerName,
+          position: w.position,
+          prizeAmount: w.prizeAmount,
+        }))
+      );
+
+      document.title = tSeo.title;
+      updateMetaTag('meta[name="description"]', 'name', 'description', tSeo.description);
+      updateMetaTag('meta[name="keywords"]', 'name', 'keywords', tSeo.keywords);
+      updateMetaTag('meta[name="robots"]', 'name', 'robots', tSeo.robots);
+
+      updateMetaTag('meta[property="og:type"]', 'property', 'og:type', 'website');
+      updateMetaTag('meta[property="og:title"]', 'property', 'og:title', tSeo.title);
+      updateMetaTag('meta[property="og:description"]', 'property', 'og:description', tSeo.description);
+      updateMetaTag('meta[property="og:url"]', 'property', 'og:url', tSeo.canonicalUrl);
+
+      updateMetaTag('meta[name="twitter:title"]', 'name', 'twitter:title', tSeo.title);
+      updateMetaTag(
+        'meta[name="twitter:description"]',
+        'name',
+        'twitter:description',
+        tSeo.description
+      );
+
+      let canonicalLink = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+      if (!canonicalLink) {
+        canonicalLink = document.createElement('link');
+        canonicalLink.setAttribute('rel', 'canonical');
+        document.head.appendChild(canonicalLink);
+      }
+      canonicalLink.setAttribute('href', tSeo.canonicalUrl);
+
+      let ldScript = document.getElementById('dynamic-seo-ld') as HTMLScriptElement | null;
+      if (!ldScript) {
+        ldScript = document.createElement('script');
+        ldScript.id = 'dynamic-seo-ld';
+        ldScript.type = 'application/ld+json';
+        document.head.appendChild(ldScript);
+      }
+      ldScript.textContent = tSeo.jsonLd;
+      return;
+    }
+
+    if (isTournamentPath && loadingMatches) {
+      return;
+    }
+
+    const { config, blogArticle } = resolvedRoute;
     const canonicalUrl = `${origin}${config.path}`;
 
     document.title = config.title;
@@ -220,7 +329,7 @@ function ArenaShell() {
       document.head.appendChild(ldScript);
     }
     ldScript.textContent = buildRouteJsonLd(config, origin, blogArticle);
-  }, [resolvedRoute]);
+  }, [resolvedRoute, isTournamentPath, matchedTournament, loadingMatches, winners]);
 
   const loadArenaData = useCallback(async () => {
     setLoadingMatches(true);
@@ -276,6 +385,26 @@ function ArenaShell() {
   const routeKey = resolvedRoute.config.key;
 
   const renderMainRoute = () => {
+    if (isTournamentPath) {
+      if (matchedTournament) {
+        return (
+          <TournamentDetailPage
+            match={matchedTournament}
+            allMatches={matches}
+            winners={winners}
+            isJoined={joinedMatchIds.has(matchedTournament.id)}
+            joinedBooking={joinedMatches.find((jm) => jm.matchId === matchedTournament.id)}
+            onJoinClick={(m) => setSelectedJoinMatch(m)}
+            onNavigateUrl={navigate}
+          />
+        );
+      }
+      if (loadingMatches) {
+        return <RouteFallback />;
+      }
+      return <NotFoundPage onNavigateUrl={navigate} />;
+    }
+
     if (routeKey === 'home') {
       return (
         <HomePage

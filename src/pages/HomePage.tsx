@@ -15,7 +15,7 @@ import {
   Users,
   Wallet,
 } from 'lucide-react';
-import championshipPhoneImg from '../assets/images/championship_gaming_phone_1797079083168.jpg';
+import championshipPhoneImg from '../assets/images/championship_gaming_phone_1797079083168.webp';
 import {
   ASSETS,
   OFFICIAL_NON_AFFILIATION_NOTICE,
@@ -121,6 +121,8 @@ export function HomePage({
   }, [joinedMatches]);
 
   const activeMatches = matches.filter((m) => m.status === 'upcoming' || m.status === 'live');
+  const liveMatches = matches.filter((m) => m.status === 'live');
+  const upcomingMatches = matches.filter((m) => m.status === 'upcoming');
   const burmundaMatches = activeMatches.filter((m) =>
     isBurmundaClassicMatch(m.mapName, m.tournamentGroup)
   );
@@ -130,20 +132,28 @@ export function HomePage({
 
   const homeFaqs = [
     {
-      q: 'Free Fire India tournament registration kaise karein?',
-      a: 'Sign in karein, Profile me apna Free Fire UID (Level 30+) aur mobile number save karein, Wallet me Razorpay Static QR se ₹50+ add karein, aur kisi bhi Solo, Duo ya Squad room par Join tap karein.',
+      q: 'Free Fire MAX tournament registration in India kaise karein?',
+      a: 'Google se sign in karein, Profile me apna Free Fire UID (Level 30+) aur mobile number save karein, Wallet me Razorpay Static QR se ₹50+ add karein, aur kisi bhi Solo, Duo ya Squad room par Join tap karein.',
+    },
+    {
+      q: 'Can players from Jammu & Kashmir join JK ESPORTS custom rooms?',
+      a: 'Yes. Players from Srinagar, Jammu, Baramulla, Anantnag, and across Jammu & Kashmir as well as all Indian states compete together daily in IST custom rooms.',
     },
     {
       q: 'How do Razorpay QR deposits and UPI withdrawals work?',
-      a: 'All deposits, entry fees, and withdrawals use Indian Rupees (₹ INR). Depositing via our verified Razorpay Merchant QR reserves a unique payable paise amount and credits your requested ₹ wallet balance after verification; winnings from ₹101 can be withdrawn directly to your UPI ID.',
+      a: 'All deposits, entry fees, and withdrawals use Indian Rupees (₹ INR). Depositing via our verified Razorpay Merchant QR reserves a unique payable paise amount; winnings from ₹101 can be withdrawn directly to your saved UPI ID.',
     },
     {
-      q: 'When do Room ID and Password unlock?',
-      a: 'Joined participants automatically see the Custom Room ID and Password inside My Matches exactly 10 minutes before match start in IST.',
+      q: 'When do Custom Room ID and Password unlock?',
+      a: 'Joined players automatically see the Custom Room ID and Password inside My Matches exactly 10 minutes before match start in IST.',
+    },
+    {
+      q: 'What is the difference between Top Prize and Per Kill matches?',
+      a: 'Top Prize rooms award fixed ₹ prizes to Top 1, Top 2 & Top 3 winners, while Per Kill rooms pay ₹20 or ₹40 for every verified elimination.',
     },
     {
       q: 'Is JK ESPORTS an official Garena website?',
-      a: 'No. JK ESPORTS is an independent Indian online gaming competition platform for Free Fire India custom room matches and is not affiliated with or endorsed by Garena.',
+      a: 'No. JK ESPORTS is an independent Indian online gaming competition platform for Free Fire MAX custom room matches and is not affiliated with or endorsed by Garena.',
     },
   ];
 
@@ -188,13 +198,13 @@ export function HomePage({
               </p>
             </div>
             <h1 className="font-display text-3xl sm:text-5xl lg:text-6xl font-extrabold text-white leading-[1.05] [text-wrap:balance]">
-              JK ESPORTS – Free Fire MAX Tournaments in India
+              Free Fire MAX Tournaments in India – JK ESPORTS
             </h1>
             <p className="text-sm sm:text-base text-zinc-300 max-w-2xl leading-relaxed">
               Compete in daily Free Fire MAX Solo, Duo, and Squad custom room tournaments across
-              India &amp; Jammu &amp; Kashmir in IST. Choose Per Kill matches (₹20 or ₹40 per
+              India &amp; Jammu &amp; Kashmir in IST. Play Per Kill competitions (₹20 or ₹40 per
               verified kill) or Top Prize matches up to ₹2,000 with transparent ₹ INR wallet
-              payouts and live leaderboards.
+              payouts, verified results, and live player leaderboards.
             </p>
             <div className="flex flex-wrap items-center gap-3 pt-2">
               <HomeLink
@@ -371,12 +381,22 @@ export function HomePage({
         </div>
       </section>
 
-      {/* BURMUNDA CLASSIC Tournament Section */}
+      {/* Live & Upcoming Free Fire MAX Tournaments Summary + BURMUNDA CLASSIC */}
       <section className="space-y-5">
-        <div className="flex items-end justify-between gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
+            <div className="flex flex-wrap items-center gap-2 mb-1.5 text-xs font-semibold">
+              <span className="px-2.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-emerald-300">
+                {liveMatches.length > 0
+                  ? `${liveMatches.length} Live Tournament${liveMatches.length > 1 ? 's' : ''}`
+                  : 'Live Lobbies Tracked in IST'}
+              </span>
+              <span className="px-2.5 py-0.5 rounded-md bg-orange-500/15 border border-orange-500/35 text-orange-300">
+                {upcomingMatches.length} Upcoming Match{upcomingMatches.length === 1 ? '' : 'es'}
+              </span>
+            </div>
             <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
-              BURMUNDA CLASSIC
+              Upcoming &amp; Live Free Fire MAX Tournaments (BURMUNDA CLASSIC)
             </h2>
             <p className="text-sm text-zinc-400 mt-1">
               Solo, Duo &amp; Squad · Per Kill Match &amp; Top Prize Match · Level 30+ accounts only
@@ -391,6 +411,31 @@ export function HomePage({
             <ArrowRight className="w-4 h-4" />
           </HomeLink>
         </div>
+
+        {liveMatches.length > 0 && (
+          <div className="p-4 sm:p-5 rounded-2xl bg-emerald-950/25 border border-emerald-600/40 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-xl font-bold text-emerald-300">
+                Live Custom Rooms Running Now
+              </h3>
+              <span className="text-xs text-emerald-200 font-mono-num">
+                {liveMatches.length} Active
+              </span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {liveMatches.map((m) => (
+                <MatchCard
+                  key={`live-${m.id}`}
+                  match={m}
+                  isJoined={joinedMatchIds.has(m.id)}
+                  joinedBooking={joinedMap.get(m.id)}
+                  onJoinClick={onJoinClick}
+                  onViewRoomClick={() => onNavigate('/my-matches')}
+                />
+              ))}
+            </div>
+          </div>
+        )}
 
         {loading ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -483,7 +528,10 @@ export function HomePage({
             <img
               src={championshipPhoneImg}
               alt={champBanner?.config.prizeName || 'Flagship Gaming Smartphone Grand Prize'}
+              width={1376}
+              height={768}
               loading="lazy"
+              decoding="async"
               className="w-full h-full object-cover"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
@@ -599,6 +647,69 @@ export function HomePage({
         </div>
       </section>
 
+      {/* Tournament Prize Distribution & Rules Summary */}
+      <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div className="p-6 rounded-2xl bg-[#141418] border border-zinc-800 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-display text-2xl font-bold text-white">
+              Tournament Prize Distribution (₹ INR)
+            </h2>
+            <HomeLink
+              href="/blog/how-tournament-prize-distribution-works"
+              onNavigate={onNavigate}
+              className="text-xs font-semibold text-orange-400 hover:underline"
+            >
+              Prize Guide
+            </HomeLink>
+          </div>
+          <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
+            Every custom room separates <strong>Per-Kill payouts</strong> from{' '}
+            <strong>Top 1, Top 2 &amp; Top 3 position prizes</strong> so payouts stay transparent:
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div className="p-3.5 rounded-xl bg-zinc-900/90 border border-zinc-800 space-y-1">
+              <p className="font-semibold text-orange-300">Per-Kill Competitions</p>
+              <p className="text-zinc-300">₹30 Entry → ₹20 per verified kill</p>
+              <p className="text-zinc-300">₹60 Entry → ₹40 per verified kill</p>
+            </div>
+            <div className="p-3.5 rounded-xl bg-zinc-900/90 border border-zinc-800 space-y-1">
+              <p className="font-semibold text-amber-300">Top 1 / 2 / 3 Rank Pools</p>
+              <p className="text-zinc-300">Solo: Up to ₹1,400 / ₹400 / ₹200</p>
+              <p className="text-zinc-300">Duo: Up to ₹1,600/₹400 · Squad: ₹2,000</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="p-6 rounded-2xl bg-[#141418] border border-zinc-800 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-display text-2xl font-bold text-white">
+              Tournament Rules &amp; Fair Play
+            </h2>
+            <HomeLink
+              href="/terms-and-conditions"
+              onNavigate={onNavigate}
+              className="text-xs font-semibold text-orange-400 hover:underline"
+            >
+              Full Rulebook
+            </HomeLink>
+          </div>
+          <ul className="space-y-2 text-xs sm:text-sm text-zinc-300 list-disc pl-5">
+            <li>
+              <strong>Level 30+ Required:</strong> Accounts below Free Fire Level 30 or with
+              mismatched UIDs are removed before match launch without refund.
+            </li>
+            <li>
+              <strong>Zero-Tolerance Anti-Cheat:</strong> Hacks, headshot panels, emulator bypasses,
+              or Solo teaming result in permanent disqualification.
+            </li>
+            <li>
+              <strong>10-Min Room Unlock &amp; Refunds:</strong> Room credentials unlock 10 mins
+              before IST start; cancelled rooms refund 100% automatically to your wallet.
+            </li>
+          </ul>
+        </div>
+      </section>
+
       {/* Recent Winners & Leaderboard Preview */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -661,10 +772,10 @@ export function HomePage({
         <div className="flex items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
-              Free Fire India Tournament Guides
+              Latest Free Fire MAX Esports Guides
             </h2>
             <p className="text-sm text-zinc-400 mt-1">
-              Rules, custom room timings, Solo/Duo/Squad strategy aur Hinglish help guides
+              Rules, custom room timings, Solo/Duo/Squad strategy, J&amp;K community aur Hinglish help guides
             </p>
           </div>
           <HomeLink
@@ -672,12 +783,12 @@ export function HomePage({
             onNavigate={onNavigate}
             className="text-xs font-semibold text-orange-400 hover:text-orange-300 inline-flex items-center gap-1 whitespace-nowrap"
           >
-            <BookOpen className="w-3.5 h-3.5" /> All 6 Guides
+            <BookOpen className="w-3.5 h-3.5" /> All {BLOG_ARTICLES_META.length} Guides
           </HomeLink>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {BLOG_ARTICLES_META.slice(0, 3).map((post) => (
+          {BLOG_ARTICLES_META.slice(0, 6).map((post) => (
             <HomeLink
               key={post.slug}
               href={post.path}
@@ -712,6 +823,25 @@ export function HomePage({
 
       {/* Crawl-Friendly SEO Footer with All Trust & Hub Links */}
       <footer className="pt-8 border-t border-zinc-800/80 space-y-6 text-xs text-zinc-400">
+        <div className="p-4 rounded-xl bg-[#141418] border border-zinc-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-1">
+            <p className="text-xs font-semibold text-zinc-200">
+              Serving India &amp; Jammu &amp; Kashmir Free Fire MAX Players
+            </p>
+            <p className="text-[11px] text-zinc-400">
+              From Srinagar, Jammu, Baramulla &amp; Anantnag to players across every Indian state —
+              fair IST custom rooms with genuine results.
+            </p>
+          </div>
+          <HomeLink
+            href="/blog/jammu-and-kashmir-free-fire-esports-community"
+            onNavigate={onNavigate}
+            className="text-xs font-semibold text-orange-400 hover:underline whitespace-nowrap shrink-0"
+          >
+            J&amp;K Esports Community →
+          </HomeLink>
+        </div>
+
         <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
           <div className="space-y-2.5 md:col-span-2">
             <div className="flex items-center gap-2.5">
@@ -730,7 +860,7 @@ export function HomePage({
               </span>
             </div>
             <p className="text-xs text-zinc-400 leading-relaxed max-w-lg">
-              Free Fire India Custom Room Tournaments in IST · Daily Solo, Duo &amp; Squad matches
+              Free Fire MAX Custom Room Tournaments in IST · Daily Solo, Duo &amp; Squad matches
               with Per-Kill and Top 1/2/3 prize formats. 100% ₹ INR payouts.
             </p>
             <p className="text-[11px] text-zinc-500 leading-relaxed max-w-lg">

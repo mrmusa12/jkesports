@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Check, Clock, Crosshair, Lock, Trophy, User, Users } from 'lucide-react';
+import { ArrowUpRight, Check, Clock, Crosshair, Lock, Trophy, User, Users } from 'lucide-react';
 import type { MatchParticipant, MatchType, TournamentMatch } from '../types';
 import { formatIstDateTime, getMatchImage } from '../lib/constants';
 import { getMatchRegistrationState, isInExtraJoiningWindow } from '../lib/sequentialEngine';
+import { getTournamentPath } from '../lib/tournamentSeo';
 import { useAuth } from '../context/AuthContext';
 
 interface MatchCardProps {
@@ -352,6 +353,23 @@ export function MatchCard({
               {match.matchType !== 'Solo' && match.entryFee > 0 ? '/player' : ''}
             </button>
           )}
+
+          <div className="flex items-center justify-between pt-1 text-[11px]">
+            <span className="text-zinc-500">Level 30+ · Free Fire MAX</span>
+            <a
+              href={getTournamentPath(match)}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                e.preventDefault();
+                window.dispatchEvent(
+                  new CustomEvent('jk:navigate', { detail: getTournamentPath(match) })
+                );
+              }}
+              className="text-orange-400 hover:text-orange-300 font-semibold inline-flex items-center gap-1"
+            >
+              Match Details <ArrowUpRight className="w-3 h-3" />
+            </a>
+          </div>
         </div>
       </div>
     </article>

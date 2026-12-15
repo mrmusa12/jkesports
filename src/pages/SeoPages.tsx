@@ -24,7 +24,8 @@ import {
   Users,
   Wallet,
 } from 'lucide-react';
-import championshipPhoneImg from '../assets/images/championship_gaming_phone_1797079083168.jpg';
+import championshipPhoneImg from '../assets/images/championship_gaming_phone_1797079083168.webp';
+import { getTournamentPath } from '../lib/tournamentSeo';
 import { BurmundaClassicSection } from '../components/BurmundaClassicSection';
 import { InrAmount } from '../components/InrAmount';
 import { LevelBadge } from '../components/LevelBadge';
@@ -572,10 +573,18 @@ export function TournamentResultsPage({
             {completedMatches.map((m) => (
               <div
                 key={m.id}
-                className="p-5 rounded-2xl bg-[#141418] border border-zinc-800 space-y-2"
+                className="p-5 rounded-2xl bg-[#141418] border border-zinc-800 space-y-2.5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="font-display text-lg font-bold text-white">{m.title}</h3>
+                  <h3 className="font-display text-lg font-bold text-white">
+                    <SpaAnchor
+                      href={getTournamentPath(m)}
+                      onNavigateUrl={onNavigateUrl}
+                      className="hover:text-orange-400 transition-colors"
+                    >
+                      {m.title}
+                    </SpaAnchor>
+                  </h3>
                   <span className="px-2.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 text-xs font-semibold">
                     {m.matchType}
                   </span>
@@ -588,6 +597,15 @@ export function TournamentResultsPage({
                     {m.winnersSummary}
                   </p>
                 )}
+                <div className="pt-1">
+                  <SpaAnchor
+                    href={getTournamentPath(m)}
+                    onNavigateUrl={onNavigateUrl}
+                    className="text-xs font-semibold text-orange-400 hover:text-orange-300 inline-flex items-center gap-1"
+                  >
+                    View Match Report <ArrowRight className="w-3.5 h-3.5" />
+                  </SpaAnchor>
+                </div>
               </div>
             ))}
           </div>
@@ -792,6 +810,10 @@ export function LeaderboardPage({
                           <img
                             src={row.photoURL}
                             alt={row.playerName}
+                            width={32}
+                            height={32}
+                            loading="lazy"
+                            decoding="async"
                             referrerPolicy="no-referrer"
                             className="w-8 h-8 rounded-lg object-cover border border-zinc-700 shrink-0"
                           />
@@ -839,6 +861,9 @@ export function LeaderboardPage({
                   <img
                     src={championshipPhoneImg}
                     alt={`${championship.config.prizeName} Grand Prize`}
+                    width={1376}
+                    height={768}
+                    decoding="async"
                     className="w-full h-full object-cover"
                     loading="lazy"
                   />
@@ -960,6 +985,10 @@ export function LeaderboardPage({
                       <img
                         src={entry.photoURL}
                         alt={entry.displayName}
+                        width={40}
+                        height={40}
+                        loading="lazy"
+                        decoding="async"
                         referrerPolicy="no-referrer"
                         className="w-10 h-10 rounded-xl object-cover border border-zinc-700 shrink-0"
                       />
@@ -1369,8 +1398,14 @@ export function TrustPolicyPage({
           </h1>
           <p className="text-sm sm:text-base text-zinc-300 leading-relaxed">
             JK ESPORTS is an independent Indian online gaming competition platform built for Free
-            Fire India custom room players. We run a predictable 12-match daily schedule between 6:00
-            AM IST and 11:00 PM IST across Solo, Duo, and Squad categories.
+            Fire MAX custom room players across India, with strong community roots in Jammu &amp;
+            Kashmir. We run a predictable 12-match daily schedule between 6:00 AM IST and 11:00 PM
+            IST across Solo, Duo, and Squad categories.
+          </p>
+          <p className="text-sm text-zinc-400 leading-relaxed">
+            Whether you compete from Srinagar, Jammu, Baramulla, Anantnag, or anywhere in India,
+            every JK ESPORTS room enforces verified Level 30+ UIDs, locked 10-minute Room ID
+            reveals, and auditable ₹ INR prize accounting.
           </p>
           <p className="text-xs sm:text-sm text-orange-200/90 bg-orange-500/10 border border-orange-500/25 rounded-xl px-4 py-3">
             {OFFICIAL_NON_AFFILIATION_NOTICE}
@@ -1404,6 +1439,31 @@ export function TrustPolicyPage({
           </div>
         </section>
 
+        <section className="p-6 rounded-2xl bg-[#141418] border border-zinc-800 space-y-3">
+          <h2 className="font-display text-2xl font-bold text-white">Organizer Transparency &amp; Operations</h2>
+          <ul className="space-y-2 text-sm text-zinc-300 list-disc pl-5">
+            <li>
+              <strong>Platform Name &amp; Official Domain:</strong> JK ESPORTS (https://jkesports.live)
+            </li>
+            <li>
+              <strong>Operating Hours:</strong> Daily tournaments from 6:00 AM to 11:00 PM IST; Player
+              Support Desk active 9:00 AM to 11:00 PM IST via WhatsApp ({WHATSAPP_SUPPORT_NUMBER}).
+            </li>
+            <li>
+              <strong>Community Partnerships:</strong> Open to legitimate Indian gaming creators,
+              Jammu &amp; Kashmir collegiate squads, and custom room collaborators via{' '}
+              <SpaAnchor
+                href="/contact-us"
+                onNavigateUrl={onNavigateUrl}
+                className="text-orange-400 hover:underline font-medium"
+              >
+                Contact Us
+              </SpaAnchor>
+              .
+            </li>
+          </ul>
+        </section>
+
         <DisclaimerFooterBox onNavigateUrl={onNavigateUrl} />
       </div>
     );
@@ -1420,8 +1480,8 @@ export function TrustPolicyPage({
           </h1>
           <p className="text-sm sm:text-base text-zinc-300 leading-relaxed">
             Need help with a pending Razorpay QR deposit UTR, custom room ID timing, withdrawal payout,
-            or reporting a suspicious player? Reach our support team directly using the official
-            channels below.
+            creator tournament collaboration, or reporting a suspicious player? Reach our Indian
+            support team directly using the official channels below (9:00 AM – 11:00 PM IST).
           </p>
         </section>
 
@@ -1462,7 +1522,7 @@ export function TrustPolicyPage({
             <Mail className="w-5 h-5 text-orange-400" />
             <h2 className="font-display text-lg font-bold text-white">Email Desk</h2>
             <p className="text-xs text-orange-300">{settings.supportEmail || 'support@jkesports.in'}</p>
-            <p className="text-xs text-zinc-400">Account disputes, privacy requests &amp; feedback.</p>
+            <p className="text-xs text-zinc-400">Account disputes, creator partnerships &amp; privacy requests.</p>
           </div>
         </section>
 

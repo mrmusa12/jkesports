@@ -32,6 +32,13 @@ import {
   resolveSeoRoute,
 } from './src/lib/seoConfig.ts';
 import {
+  buildTournamentSeoPayload,
+  extractTournamentSlugParam,
+  findMatchByTournamentPath,
+  getTournamentPath,
+  isTournamentIndexable,
+} from './src/lib/tournamentSeo.ts';
+import {
   LEADERBOARD_UNLOCK_MATCHES,
   resolveMonotonicLevel,
   type PlayerLevelName,
@@ -1114,92 +1121,183 @@ function injectSeoIntoHtml(rawHtml: string, reqPath: string, origin: string): {
   html: string;
   statusCode: number;
 } {
-  const { config, blogArticle, isNotFound } = resolveSeoRoute(reqPath);
   const canonicalBase = DEFAULT_PUBLIC_ORIGIN;
-  const canonicalUrl = `${canonicalBase}${config.path}`;
-  const ogType = config.ogType || 'website';
-  const safeTitle = escapeHtmlAttr(config.title);
-  const safeDesc = escapeHtmlAttr(config.description);
-  const safeKeywords = escapeHtmlAttr(config.keywords);
-  const safeRobots = escapeHtmlAttr(config.robots);
-  const safeCanonical = escapeHtmlAttr(canonicalUrl);
-  const safeHeroImage = escapeHtmlAttr(
-    `${canonicalBase}/src/assets/images/hero_bermuda_esports_1796714224386.webp`
-  );
-  const jsonLd = buildRouteJsonLd(config, origin || canonicalBase, blogArticle);
+  const safeHeroImage = escapeHtmlAttr(`${canonicalBase}/og-banner.jpg`);
   const gscToken = process.env.GOOGLE_SITE_VERIFICATION?.trim();
-  const bodyPreRender = buildCrawlerPreRenderHtml(config, blogArticle);
 
-  let html = rawHtml;
-  html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`);
-  html = html.replace(
-    /<meta\s+name="description"[\s\S]*?\/>/i,
-    `<meta name="description" content="${safeDesc}" />`
-  );
-  html = html.replace(
-    /<meta\s+name="keywords"[\s\S]*?\/>/i,
-    `<meta name="keywords" content="${safeKeywords}" />`
-  );
-  html = html.replace(
-    /<meta\s+name="robots"[\s\S]*?\/>/i,
-    `<meta name="robots" content="${safeRobots}" />`
-  );
-  html = html.replace(
-    /<link\s+rel="canonical"[\s\S]*?\/>/i,
-    `<link rel="canonical" href="${safeCanonical}" />`
-  );
-  if (
-    gscToken &&
-    !gscToken.includes('.html') &&
-    !/<meta\s+name="google-site-verification"/i.test(html)
-  ) {
+  const applySeoFields = (params: {
+    title: string;
+    description: string;
+    keywords: string;
+    robots: string;
+    canonicalUrl: string;
+    ogType: string;
+    jsonLd: string;
+    bodyPreRender: string;
+    statusCode: number;
+  }) => {
+    const safeTitle = escapeHtmlAttr(params.title);
+    const safeDesc = escapeHtmlAttr(params.description);
+    const safeKeywords = escapeHtmlAttr(params.keywords);
+    const safeRobots = escapeHtmlAttr(params.robots);
+    const safeCanonical = escapeHtmlAttr(params.canonicalUrl);
+
+    let html = rawHtml;
+    html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`);
     html = html.replace(
-      '<!--seo-verification-->',
-      `<meta name="google-site-verification" content="${escapeHtmlAttr(gscToken)}" />`
+      /<meta\s+name="description"[\s\S]*?\/>/i,
+      `<meta name="description" content="${safeDesc}" />`
     );
-  }
-  html = html.replace(
-    /<meta\s+property="og:type"[\s\S]*?\/>/i,
-    `<meta property="og:type" content="${ogType}" />`
-  );
-  html = html.replace(
-    /<meta\s+property="og:url"[\s\S]*?\/>/i,
-    `<meta property="og:url" content="${safeCanonical}" />`
-  );
-  html = html.replace(
-    /<meta\s+property="og:title"[\s\S]*?\/>/i,
-    `<meta property="og:title" content="${safeTitle}" />`
-  );
-  html = html.replace(
-    /<meta\s+property="og:description"[\s\S]*?\/>/i,
-    `<meta property="og:description" content="${safeDesc}" />`
-  );
-  html = html.replace(
-    /<meta\s+property="og:image"[\s\S]*?\/>/i,
-    `<meta property="og:image" content="${safeHeroImage}" />`
-  );
-  html = html.replace(
-    /<meta\s+name="twitter:title"[\s\S]*?\/>/i,
-    `<meta name="twitter:title" content="${safeTitle}" />`
-  );
-  html = html.replace(
-    /<meta\s+name="twitter:description"[\s\S]*?\/>/i,
-    `<meta name="twitter:description" content="${safeDesc}" />`
-  );
-  html = html.replace(
-    /<meta\s+name="twitter:image"[\s\S]*?\/>/i,
-    `<meta name="twitter:image" content="${safeHeroImage}" />`
-  );
-  html = html.replace(
-    /<script id="dynamic-seo-ld" type="application\/ld\+json">[\s\S]*?<\/script>/i,
-    `<script id="dynamic-seo-ld" type="application/ld+json">${jsonLd}</script>`
-  );
-  html = html.replace('<!--seo-body-->', bodyPreRender);
+    html = html.replace(
+      /<meta\s+name="keywords"[\s\S]*?\/>/i,
+      `<meta name="keywords" content="${safeKeywords}" />`
+    );
+    html = html.replace(
+      /<meta\s+name="robots"[\s\S]*?\/>/i,
+      `<meta name="robots" content="${safeRobots}" />`
+    );
+    html = html.replace(
+      /<link\s+rel="canonical"[\s\S]*?\/>/i,
+      `<link rel="canonical" href="${safeCanonical}" />`
+    );
+    if (
+      gscToken &&
+      !gscToken.includes('.html') &&
+      !/<meta\s+name="google-site-verification"/i.test(html)
+    ) {
+      html = html.replace(
+        '<!--seo-verification-->',
+        `<meta name="google-site-verification" content="${escapeHtmlAttr(gscToken)}" />`
+      );
+    }
+    html = html.replace(
+      /<meta\s+property="og:type"[\s\S]*?\/>/i,
+      `<meta property="og:type" content="${escapeHtmlAttr(params.ogType)}" />`
+    );
+    html = html.replace(
+      /<meta\s+property="og:url"[\s\S]*?\/>/i,
+      `<meta property="og:url" content="${safeCanonical}" />`
+    );
+    html = html.replace(
+      /<meta\s+property="og:title"[\s\S]*?\/>/i,
+      `<meta property="og:title" content="${safeTitle}" />`
+    );
+    html = html.replace(
+      /<meta\s+property="og:description"[\s\S]*?\/>/i,
+      `<meta property="og:description" content="${safeDesc}" />`
+    );
+    html = html.replace(
+      /<meta\s+property="og:image"[\s\S]*?\/>/i,
+      `<meta property="og:image" content="${safeHeroImage}" />`
+    );
+    html = html.replace(
+      /<meta\s+name="twitter:title"[\s\S]*?\/>/i,
+      `<meta name="twitter:title" content="${safeTitle}" />`
+    );
+    html = html.replace(
+      /<meta\s+name="twitter:description"[\s\S]*?\/>/i,
+      `<meta name="twitter:description" content="${safeDesc}" />`
+    );
+    html = html.replace(
+      /<meta\s+name="twitter:image"[\s\S]*?\/>/i,
+      `<meta name="twitter:image" content="${safeHeroImage}" />`
+    );
+    html = html.replace(
+      /<script id="dynamic-seo-ld" type="application\/ld\+json">[\s\S]*?<\/script>/i,
+      `<script id="dynamic-seo-ld" type="application/ld+json">${params.jsonLd}</script>`
+    );
+    html = html.replace('<!--seo-body-->', params.bodyPreRender);
 
-  return {
-    html,
-    statusCode: isNotFound ? 404 : 200,
+    return {
+      html,
+      statusCode: params.statusCode,
+    };
   };
+
+  if (extractTournamentSlugParam(reqPath) !== null) {
+    try {
+      const tState = readTournamentState();
+      const matched = findMatchByTournamentPath(reqPath, tState.matches || []);
+      if (matched) {
+        const tSeo = buildTournamentSeoPayload({
+          id: matched.id,
+          title: matched.title,
+          tournamentGroup: matched.tournamentGroup,
+          matchType: matched.matchType,
+          rewardType: matched.rewardType,
+          mapName: matched.mapName,
+          scheduledAtMs: matched.scheduledAtMs,
+          entryFee: matched.entryFee,
+          perKillReward: matched.perKillReward,
+          fixedPrizes: matched.fixedPrizes,
+          playersPerTeam: matched.playersPerTeam,
+          maxSlotsPerUser: matched.maxSlotsPerUser,
+          prizePool: matched.prizePool,
+          prizeBreakdown: matched.prizeBreakdown,
+          maxSlots: matched.maxSlots,
+          slotsFilled: matched.slotsFilled,
+          status: matched.status,
+          registrationStatus: matched.registrationStatus,
+          winnersSummary: matched.winnersSummary,
+          isSpecialEvent: matched.isSpecialEvent,
+        });
+        return applySeoFields({
+          title: tSeo.title,
+          description: tSeo.description,
+          keywords: tSeo.keywords,
+          robots: tSeo.robots,
+          canonicalUrl: tSeo.canonicalUrl,
+          ogType: 'website',
+          jsonLd: tSeo.jsonLd,
+          bodyPreRender: tSeo.ssrBodyHtml,
+          statusCode: 200,
+        });
+      }
+    } catch {
+      // Fall through cleanly to 404 resolution if tournament state read fails
+    }
+  }
+
+  const { config, blogArticle, isNotFound } = resolveSeoRoute(reqPath);
+  const canonicalUrl = `${canonicalBase}${config.path}`;
+  let dynamicTournamentLinksHtml = '';
+  if (
+    config.key === 'home' ||
+    config.key === 'free-fire-india-tournaments' ||
+    config.key === 'solo-tournaments' ||
+    config.key === 'duo-tournaments' ||
+    config.key === 'squad-tournaments' ||
+    config.key === 'per-kill-matches'
+  ) {
+    try {
+      const tState = readTournamentState();
+      const publicMatches = (tState.matches || []).filter((m) => isTournamentIndexable(m));
+      const links = publicMatches
+        .slice(0, 12)
+        .map(
+          (m) =>
+            `<a href="${getTournamentPath(m)}">${escapeHtmlAttr(m.title)} (${m.matchType})</a>`
+        )
+        .join(' | ');
+      if (links) {
+        dynamicTournamentLinksHtml = `<section aria-label="Active Tournaments"><h2>Live &amp; Upcoming Custom Rooms</h2><p>${links}</p></section>`;
+      }
+    } catch {
+      // Optional crawler links enhancement
+    }
+  }
+
+  return applySeoFields({
+    title: config.title,
+    description: config.description,
+    keywords: config.keywords,
+    robots: config.robots,
+    canonicalUrl,
+    ogType: config.ogType || 'website',
+    jsonLd: buildRouteJsonLd(config, origin || canonicalBase, blogArticle),
+    bodyPreRender: buildCrawlerPreRenderHtml(config, blogArticle, dynamicTournamentLinksHtml),
+    statusCode: isNotFound ? 404 : 200,
+  });
 }
 
 function isSpaDocumentRequest(req: Request): boolean {
@@ -1323,6 +1421,21 @@ async function startServer() {
     res.redirect(301, '/manifest.json');
   });
 
+  // Canonical 301 redirects for legacy alias URLs so duplicate URLs are never indexed
+  const aliasRedirects: Record<string, string> = {
+    '/home': '/',
+    '/matches': '/free-fire-india-tournaments',
+    '/rules': '/terms-and-conditions',
+    '/support': '/contact-us',
+    '/about': '/about-us',
+  };
+  app.get(Object.keys(aliasRedirects), (req, res) => {
+    const dest = aliasRedirects[req.path.toLowerCase()] || '/';
+    const qIdx = req.originalUrl.indexOf('?');
+    const qs = qIdx !== -1 ? req.originalUrl.slice(qIdx) : '';
+    res.redirect(301, `${dest}${qs}`);
+  });
+
   // --- Technical SEO Endpoints ---
 
   app.get('/robots.txt', (_req, res) => {
@@ -1332,9 +1445,30 @@ async function startServer() {
   });
 
   app.get('/sitemap.xml', (_req, res) => {
+    let dynamicTournamentEntries: Array<{
+      path: string;
+      priority: string;
+      changefreq: string;
+      lastmod: string;
+    }> = [];
+    try {
+      const tState = readTournamentState();
+      dynamicTournamentEntries = (tState.matches || [])
+        .filter((m) => isTournamentIndexable(m))
+        .map((m) => ({
+          path: getTournamentPath(m),
+          priority: m.status === 'completed' ? '0.6' : '0.8',
+          changefreq: m.status === 'completed' ? 'weekly' : 'daily',
+          lastmod: new Date(m.updatedAtMs || m.scheduledAtMs || Date.now())
+            .toISOString()
+            .slice(0, 10),
+        }));
+    } catch {
+      dynamicTournamentEntries = [];
+    }
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=3600');
-    res.status(200).send(buildSitemapXml(DEFAULT_PUBLIC_ORIGIN));
+    res.setHeader('Cache-Control', 'public, max-age=1800');
+    res.status(200).send(buildSitemapXml(DEFAULT_PUBLIC_ORIGIN, dynamicTournamentEntries));
   });
 
   // --- Admin Auth API ---
@@ -4928,11 +5062,14 @@ async function startServer() {
   // --- Vite / Static SPA Serving with Dynamic Route SEO Injection ---
   const distDir = path.resolve(process.cwd(), 'dist');
   const distIndexPath = path.join(distDir, 'index.html');
-  const isDevLifecycle = process.env.npm_lifecycle_event === 'dev';
+  const isDevMode =
+    process.env.npm_lifecycle_event === 'dev' || process.env.NODE_ENV === 'development';
   const isProductionMode =
-    !isDevLifecycle &&
-    (process.env.NODE_ENV === 'production' ||
-      (process.env.npm_lifecycle_event === 'start' && fs.existsSync(distIndexPath)));
+    !isDevMode && (process.env.NODE_ENV === 'production' || fs.existsSync(distIndexPath));
+
+  console.log(
+    `[JK ESPORTS] Starting server (mode=${isProductionMode ? 'production' : 'development'}, port=${PORT}, distExists=${fs.existsSync(distIndexPath)})`
+  );
 
   if (!isProductionMode) {
     const viteReadyPromise = (async () => {
@@ -5089,7 +5226,8 @@ self.addEventListener('activate', (event) => {
           } else if (
             base === 'favicon.ico' ||
             base === 'favicon.png' ||
-            base === 'apple-touch-icon.png'
+            base === 'apple-touch-icon.png' ||
+            base === 'og-banner.jpg'
           ) {
             res.setHeader('Cache-Control', 'public, max-age=86400');
           } else if (/\.(?:webp|jpg|jpeg|png|svg|woff2|js|css)$/i.test(filePath)) {
@@ -5129,17 +5267,40 @@ self.addEventListener('activate', (event) => {
   }
 
   const httpServer = app.listen(PORT, '0.0.0.0', () => {
-    console.log(`JK ESPORTS server running on http://0.0.0.0:${PORT} (http://localhost:${PORT})`);
+    console.log(
+      `JK ESPORTS server listening on http://0.0.0.0:${PORT} (mode=${isProductionMode ? 'production' : 'development'})`
+    );
   });
 
   httpServer.on('error', (err) => {
-    console.error(`JK ESPORTS HTTP server error on port ${PORT}:`, err);
+    console.error(`[JK ESPORTS] HTTP server failed to bind on 0.0.0.0:${PORT}:`, err);
     process.exit(1);
   });
+
+  const shutdown = (signal: string) => {
+    console.log(`[JK ESPORTS] Received ${signal}, closing HTTP server...`);
+    httpServer.closeAllConnections?.();
+    httpServer.close(() => {
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(0), 2000).unref();
+  };
+
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
+process.on('uncaughtException', (err) => {
+  console.error('[JK ESPORTS] Uncaught exception during startup/runtime:', err);
+  process.exit(1);
+});
+
+process.on('unhandledRejection', (reason) => {
+  console.error('[JK ESPORTS] Unhandled promise rejection:', reason);
+});
+
 startServer().catch((err) => {
-  console.error('Failed to start JK ESPORTS server:', err);
+  console.error('[JK ESPORTS] Failed to start server:', err);
   process.exit(1);
 });
 
