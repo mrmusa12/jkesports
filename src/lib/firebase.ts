@@ -1,4 +1,4 @@
-import { initializeApp } from 'firebase/app';
+import { getApp, getApps, initializeApp } from 'firebase/app';
 import {
   browserLocalPersistence,
   getAuth,
@@ -24,7 +24,9 @@ if (
   );
 }
 
-const app = initializeApp(firebaseConfig);
+const app = getApps().some((a) => a.name === '[DEFAULT]')
+  ? getApp()
+  : initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 void setPersistence(auth, browserLocalPersistence).catch((err) => {

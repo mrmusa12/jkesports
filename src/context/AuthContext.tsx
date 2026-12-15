@@ -92,7 +92,8 @@ function formatGoogleAuthError(err: unknown): string {
       : 'this domain';
 
   if (code === 'auth/unauthorized-domain') {
-    return `Google sign-in is not yet authorized for "${hostname}". Add "${hostname}" under Firebase Console → Authentication → Settings → Authorized domains (Project: theta-scheme-k4cnq).`;
+    const activeProject = auth?.app?.options?.projectId || 'your active Firebase project';
+    return `Google sign-in is not authorized for "${hostname}" in Firebase project "${activeProject}". Add "${hostname}" under Firebase Console → Authentication → Settings → Authorized domains for "${activeProject}".`;
   }
   if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
     return 'Google sign-in was cancelled. Tap Continue with Google to try again.';
@@ -135,6 +136,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const migratedUidsRef = useRef<Set<string>>(new Set());
+  const syncInFlightRef = useRef<{ uid: string; promise: Promise<UserProfile> } | null>(null);
 
   const clearAuthError = useCallback(() => setAuthError(null), []);
 
@@ -257,7 +259,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const syncFirebaseUserToApp = useCallback(
     async (fbUser: FirebaseUser, referralCode?: string): Promise<UserProfile> => {
-      let fsProfile: UserProfile | null = null;
+      if (syncInFlightRef.current && syncInFlightRef.current.uid === fbUser.uid) {
+        return syncInFlightRef.current.promise;
+      }
+      const runPromise = (async (): Promise<UserProfile> => {
+        let fsProfile: UserProfile | null = null;
       try {
         const res = await ensureUserProfile(fbUser, 'google');
         fsProfile = res.profile;
@@ -401,9 +407,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         updatedAtMs: Date.now(),
       });
 
-      setProfile(synced);
-      setNotifications(await getUserNotifications(synced.uid));
-      return synced;
+        setProfile(synced);
+        setNotifications(await getUserNotifications(synced.uid));
+        return synced;
+      })();
+
+      syncInFlightRef.current = { uid: fbUser.uid, promise: runPromise };
+      try {
+        return await runPromise;
+      } finally {
+        if (syncInFlightRef.current?.promise === runPromise) {
+          syncInFlightRef.current = null;
+        }
+      }
     },
     []
   );

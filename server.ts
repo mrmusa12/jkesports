@@ -1269,6 +1269,7 @@ async function startServer() {
     if (proto === 'https') {
       res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     }
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
@@ -5069,11 +5070,29 @@ self.addEventListener('activate', (event) => {
       }
     });
   } else {
+    // Redirect /index.html and /index.htm cleanly to / so browser URL never stays on /index.html
+    app.get(['/index.html', '/index.htm'], (req, res) => {
+      const qIdx = req.originalUrl.indexOf('?');
+      const qs = qIdx !== -1 ? req.originalUrl.slice(qIdx) : '';
+      res.redirect(301, `/${qs}`);
+    });
+
     app.use(
       express.static(distDir, {
         index: false,
         setHeaders(res, filePath) {
-          if (/\.(?:webp|jpg|jpeg|png|svg|woff2|js|css)$/i.test(filePath)) {
+          const base = path.basename(filePath).toLowerCase();
+          if (base === 'sw.js' || base === 'register_sw.js' || base === 'registersw.js') {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+          } else if (base === 'manifest.json' || base.endsWith('.html')) {
+            res.setHeader('Cache-Control', 'no-cache');
+          } else if (
+            base === 'favicon.ico' ||
+            base === 'favicon.png' ||
+            base === 'apple-touch-icon.png'
+          ) {
+            res.setHeader('Cache-Control', 'public, max-age=86400');
+          } else if (/\.(?:webp|jpg|jpeg|png|svg|woff2|js|css)$/i.test(filePath)) {
             res.setHeader('Cache-Control', 'public, max-age=2592000, immutable');
           }
         },
@@ -5091,9 +5110,11 @@ self.addEventListener('activate', (event) => {
       if (
         req.path.startsWith('/api/') ||
         req.path.startsWith('/__/') ||
+        req.path.startsWith('/assets/') ||
         req.path === '/offline.html' ||
         req.path === '/manifest.json' ||
-        req.path === '/sw.js'
+        req.path === '/sw.js' ||
+        req.path === '/registerSW.js'
       ) {
         next();
         return;

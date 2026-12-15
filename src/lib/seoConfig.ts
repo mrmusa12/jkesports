@@ -519,11 +519,15 @@ export const SEO_PAGES: Record<string, SeoPageConfig> = {
 };
 
 export function normalizePathname(rawPath: string): string {
-  const withoutQuery = rawPath.split('?')[0].split('#')[0] || '/';
-  if (withoutQuery.length > 1 && withoutQuery.endsWith('/')) {
-    return withoutQuery.slice(0, -1).toLowerCase();
+  const withoutQuery = (rawPath.split('?')[0].split('#')[0] || '/').trim();
+  const collapsed = withoutQuery.replace(/\/{2,}/g, '/');
+  const trimmed =
+    collapsed.length > 1 ? collapsed.replace(/\/+$/, '').toLowerCase() : collapsed.toLowerCase();
+  const safe = trimmed || '/';
+  if (safe === '/index.html' || safe === '/index.htm' || safe === '/default.html') {
+    return '/';
   }
-  return withoutQuery.toLowerCase() || '/';
+  return safe;
 }
 
 export function resolveSeoRoute(rawPath: string): {
@@ -538,6 +542,9 @@ export function resolveSeoRoute(rawPath: string): {
   }
 
   // Legacy path compatibility redirects/mappings so zero links ever 404
+  if (normalized === '/home') {
+    return { config: SEO_PAGES['/'], isNotFound: false };
+  }
   if (normalized === '/matches') {
     return { config: SEO_PAGES['/free-fire-india-tournaments'], isNotFound: false };
   }
@@ -683,7 +690,29 @@ ${urls}
 
 export function buildRobotsTxt(baseUrl: string): string {
   const cleanOrigin = normalizeHttpsOrigin(baseUrl);
-  return `User-agent: *
+  return `User-agent: Googlebot
+Allow: /
+Allow: /favicon.ico
+Allow: /favicon.png
+Allow: /apple-touch-icon.png
+Allow: /pwa-192x192.png
+Allow: /pwa-512x512.png
+Disallow: /admin
+Disallow: /wallet
+Disallow: /my-matches
+Disallow: /profile
+Disallow: /api/
+
+User-agent: Googlebot-Image
+Allow: /
+Allow: /favicon.ico
+Allow: /favicon.png
+Allow: /apple-touch-icon.png
+Allow: /pwa-192x192.png
+Allow: /pwa-512x512.png
+Disallow: /api/
+
+User-agent: *
 Allow: /
 Disallow: /admin
 Disallow: /wallet

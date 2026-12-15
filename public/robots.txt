@@ -1,3 +1,25 @@
+User-agent: Googlebot
+Allow: /
+Allow: /favicon.ico
+Allow: /favicon.png
+Allow: /apple-touch-icon.png
+Allow: /pwa-192x192.png
+Allow: /pwa-512x512.png
+Disallow: /admin
+Disallow: /wallet
+Disallow: /my-matches
+Disallow: /profile
+Disallow: /api/
+
+User-agent: Googlebot-Image
+Allow: /
+Allow: /favicon.ico
+Allow: /favicon.png
+Allow: /apple-touch-icon.png
+Allow: /pwa-192x192.png
+Allow: /pwa-512x512.png
+Disallow: /api/
+
 User-agent: *
 Allow: /
 Disallow: /admin

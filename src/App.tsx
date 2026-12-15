@@ -158,6 +158,18 @@ function ArenaShell() {
   const resolvedRoute = useMemo(() => resolveSeoRoute(currentPath), [currentPath]);
 
   useEffect(() => {
+    const rawPathname = window.location.pathname || '/';
+    const normalized = normalizePathname(rawPathname);
+    const canonicalPath = normalized === '/home' ? '/' : normalized;
+    if (canonicalPath === '/' && rawPathname !== '/') {
+      window.history.replaceState(
+        {},
+        '',
+        `/${window.location.search}${window.location.hash}`
+      );
+      setCurrentPath(getInitialPathname());
+    }
+
     const syncFromBrowser = () => {
       setCurrentPath(getInitialPathname());
     };

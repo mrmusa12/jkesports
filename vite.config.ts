@@ -16,7 +16,7 @@ export default defineConfig(() => {
         manifestFilename: 'manifest.json',
         includeAssets: [
           'favicon.ico',
-          'icon.svg',
+          'favicon.png',
           'apple-touch-icon.png',
           'pwa-192x192.png',
           'pwa-512x512.png',
@@ -89,7 +89,7 @@ export default defineConfig(() => {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,webp,woff2}'],
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [
-            /^\/(?:api\/|__\/|sitemap\.xml$|robots\.txt$|googlec4c3b88a8a379e77\.html$|offline\.html$)/,
+            /^\/(?:api\/|__\/|assets\/|sitemap\.xml$|robots\.txt$|googlec4c3b88a8a379e77\.html$|offline\.html$|manifest\.json$|manifest\.webmanifest$|sw\.js$|registerSW\.js$|favicon\.ico$|favicon\.png$|apple-touch-icon\.png$|pwa-.*\.png$)/,
           ],
           runtimeCaching: [
             {
