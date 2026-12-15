@@ -1,7 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
+  getRedirectResult,
   onIdTokenChanged,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type User as FirebaseUser,
 } from 'firebase/auth';
@@ -41,6 +43,8 @@ interface AuthContextValue {
   dismissLiveNotification: () => void;
   authModalOpen: boolean;
   setAuthModalOpen: (open: boolean) => void;
+  authError: string | null;
+  clearAuthError: () => void;
   loginWithGoogle: () => Promise<UserProfile>;
   loginAsAdmin: (email: string, password: string) => Promise<void>;
   claimAdmin: (email: string, password: string) => Promise<void>;
@@ -49,6 +53,66 @@ interface AuthContextValue {
   refreshSettings: () => Promise<void>;
   refreshNotifications: () => Promise<void>;
   setProfileDirect: (p: UserProfile) => void;
+}
+
+function getPendingReferralCode(): string {
+  try {
+    const s = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('jkesports_pending_ref') : '';
+    const l = typeof localStorage !== 'undefined' ? localStorage.getItem('jkesports_pending_ref') : '';
+    return (s || l || '').trim().toUpperCase();
+  } catch {
+    return '';
+  }
+}
+
+function savePendingReferralCode(code: string): void {
+  const clean = code.trim().toUpperCase();
+  try {
+    if (typeof sessionStorage !== 'undefined') sessionStorage.setItem('jkesports_pending_ref', clean);
+    if (typeof localStorage !== 'undefined') localStorage.setItem('jkesports_pending_ref', clean);
+  } catch {
+    // Ignore storage restriction
+  }
+}
+
+function clearPendingReferralCode(): void {
+  try {
+    if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem('jkesports_pending_ref');
+    if (typeof localStorage !== 'undefined') localStorage.removeItem('jkesports_pending_ref');
+  } catch {
+    // Ignore storage restriction
+  }
+}
+
+function formatGoogleAuthError(err: unknown): string {
+  const code = (err as { code?: string })?.code || '';
+  const hostname =
+    typeof window !== 'undefined' && window.location?.hostname
+      ? window.location.hostname
+      : 'this domain';
+
+  if (code === 'auth/unauthorized-domain') {
+    return `Google sign-in is not yet authorized for "${hostname}". Add "${hostname}" under Firebase Console → Authentication → Settings → Authorized domains (Project: theta-scheme-k4cnq).`;
+  }
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return 'Google sign-in was cancelled. Tap Continue with Google to try again.';
+  }
+  if (code === 'auth/popup-blocked') {
+    return 'Sign-in popup was blocked by your browser. Redirecting to Google Sign-In...';
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'Network error while connecting to Google Sign-In. Check your internet connection or disable strict ad-blockers and retry.';
+  }
+  if (code === 'auth/operation-not-allowed') {
+    return 'Google sign-in provider is disabled in Firebase Console. Enable Google under Authentication → Sign-in method.';
+  }
+  if (code === 'auth/user-disabled') {
+    return 'This Google account has been disabled.';
+  }
+  if (code === 'auth/account-exists-with-different-credential') {
+    return 'An account already exists with the same email under a different sign-in method.';
+  }
+  return err instanceof Error ? err.message : 'Google sign-in failed.';
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -69,7 +133,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [latestLiveNotification, setLatestLiveNotification] = useState<AppNotification | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
   const migratedUidsRef = useRef<Set<string>>(new Set());
+
+  const clearAuthError = useCallback(() => setAuthError(null), []);
 
   const dismissLiveNotification = useCallback(() => {
     setLatestLiveNotification(null);
@@ -283,11 +350,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (syncRes.ok) {
           const payload = (await syncRes.json()) as { user?: ServerSyncedUser };
           if (payload.user) serverUser = payload.user;
+        } else {
+          console.warn(`Backend user sync returned status ${syncRes.status}`);
         }
       } catch (err) {
         if (err instanceof Error && err.message.includes('revoked')) {
           throw err;
         }
+        console.warn('Backend user sync notice:', err);
       }
 
       const synced = await upsertGoogleUserLocal({
@@ -338,12 +408,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
-  // Persistent Auth Lifecycle + Background Return Refresh (never drops session on app minimize)
+  // Persistent Auth Lifecycle + Redirect Result + Background Return Refresh
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const ref = new URLSearchParams(window.location.search).get('ref');
       if (ref && ref.trim()) {
-        sessionStorage.setItem('jkesports_pending_ref', ref.trim().toUpperCase());
+        savePendingReferralCode(ref);
       }
     }
 
@@ -356,20 +426,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await auth.authStateReady().catch(() => undefined);
       }
 
+      try {
+        const redirectResult = await getRedirectResult(auth);
+        if (redirectResult?.user && !adminTokenRef.current) {
+          const pendingRef = getPendingReferralCode();
+          setAdminToken(null);
+          setAdminTokenSession(null);
+          await syncFirebaseUserToApp(redirectResult.user, pendingRef);
+          if (pendingRef) clearPendingReferralCode();
+          setAuthError(null);
+          setAuthModalOpen(false);
+        }
+      } catch (err) {
+        const friendly = formatGoogleAuthError(err);
+        console.error('Firebase redirect sign-in error:', err);
+        setAuthError(friendly);
+        setAuthModalOpen(true);
+      }
+
       unsubscribe = onIdTokenChanged(auth, async (fbUser) => {
         try {
           if (fbUser && !adminTokenRef.current) {
-            const pendingRef =
-              typeof sessionStorage !== 'undefined'
-                ? sessionStorage.getItem('jkesports_pending_ref') || ''
-                : '';
+            const pendingRef = getPendingReferralCode();
             await syncFirebaseUserToApp(fbUser, pendingRef);
-            if (typeof sessionStorage !== 'undefined' && pendingRef) {
-              sessionStorage.removeItem('jkesports_pending_ref');
-            }
+            if (pendingRef) clearPendingReferralCode();
           }
-        } catch {
-          // Preserve cached session seamlessly if offline/transient network hiccup
+        } catch (err) {
+          console.warn('Auth state sync notice:', err);
         } finally {
           if (!initialResolved) {
             initialResolved = true;
@@ -465,10 +548,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [authReady, profile?.uid, profile?.role, adminToken, refreshProfile]);
 
   const loginWithGoogle = useCallback(async (): Promise<UserProfile> => {
-    const pendingRef =
-      typeof sessionStorage !== 'undefined'
-        ? sessionStorage.getItem('jkesports_pending_ref') || ''
-        : '';
+    const pendingRef = getPendingReferralCode();
+    setAuthError(null);
 
     let fbUser: FirebaseUser;
     try {
@@ -476,21 +557,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       fbUser = cred.user;
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code || '';
-      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-        throw new Error('Google sign-in was cancelled. Tap Continue with Google to try again.');
-      }
       if (code === 'auth/popup-blocked') {
-        throw new Error('Sign-in popup was blocked by your browser. Please allow popups and retry.');
+        // Fallback seamlessly to full-page redirect on browsers blocking popups
+        await signInWithRedirect(auth, googleAuthProvider);
+        throw new Error('Redirecting to Google Sign-In...');
       }
-      throw new Error(err instanceof Error ? err.message : 'Google sign-in failed.');
+      const friendly = formatGoogleAuthError(err);
+      if (code === 'auth/unauthorized-domain') {
+        console.error('Firebase Auth unauthorized domain error:', {
+          hostname: typeof window !== 'undefined' ? window.location.hostname : '',
+          authDomain: auth.app.options.authDomain,
+          projectId: auth.app.options.projectId,
+        });
+      }
+      setAuthError(friendly);
+      throw new Error(friendly);
     }
 
     setAdminToken(null);
     setAdminTokenSession(null);
     const synced = await syncFirebaseUserToApp(fbUser, pendingRef);
-    if (typeof sessionStorage !== 'undefined') {
-      sessionStorage.removeItem('jkesports_pending_ref');
-    }
+    clearPendingReferralCode();
+    setAuthError(null);
     setAuthModalOpen(false);
     return synced;
   }, [syncFirebaseUserToApp]);
@@ -566,6 +654,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         dismissLiveNotification,
         authModalOpen,
         setAuthModalOpen,
+        authError,
+        clearAuthError,
         loginWithGoogle,
         loginAsAdmin,
         claimAdmin,

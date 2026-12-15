@@ -188,12 +188,13 @@ export function HomePage({
               </p>
             </div>
             <h1 className="font-display text-3xl sm:text-5xl lg:text-6xl font-extrabold text-white leading-[1.05] [text-wrap:balance]">
-              JK ESPORTS – Free Fire India Tournament Platform
+              JK ESPORTS – Free Fire MAX Tournaments in India
             </h1>
             <p className="text-sm sm:text-base text-zinc-300 max-w-2xl leading-relaxed">
-              Compete in daily Free Fire India Solo, Duo, and Squad custom room tournaments in IST.
-              Choose Per Kill matches (₹20 or ₹40 per verified kill) or Top Prize matches up to
-              ₹2,000 with transparent ₹ INR wallet payouts and verified results.
+              Compete in daily Free Fire MAX Solo, Duo, and Squad custom room tournaments across
+              India &amp; Jammu &amp; Kashmir in IST. Choose Per Kill matches (₹20 or ₹40 per
+              verified kill) or Top Prize matches up to ₹2,000 with transparent ₹ INR wallet
+              payouts and live leaderboards.
             </p>
             <div className="flex flex-wrap items-center gap-3 pt-2">
               <HomeLink
@@ -245,8 +246,8 @@ export function HomePage({
               New Player? Start in 60 Seconds
             </p>
             <p className="text-sm text-zinc-200">
-              1. Sign in with Google, Apple or Mobile → 2. Add ₹50+ via Razorpay QR → 3. Tap Join on any
-              Free Fire India room below.
+              1. Sign in with Google → 2. Add ₹50+ via Razorpay QR → 3. Tap Join on any Free Fire
+              MAX room below.
             </p>
           </div>
           <button

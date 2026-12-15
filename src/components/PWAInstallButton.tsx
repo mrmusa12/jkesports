@@ -150,7 +150,7 @@ export function PWAInstallButton({
                 </p>
                 {!isIOSSafari && (
                   <p className="text-xs text-amber-300 bg-amber-950/50 border border-amber-700/50 rounded-lg px-3 py-2">
-                    Open <strong>jkesports.ai.studio</strong> in <strong>Safari</strong> first — Apple only allows Home Screen installation from Safari.
+                    Open <strong>jkesports.live</strong> in <strong>Safari</strong> first — Apple only allows Home Screen installation from Safari.
                   </p>
                 )}
                 <p className="flex items-center gap-2.5">

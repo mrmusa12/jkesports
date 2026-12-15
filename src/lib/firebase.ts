@@ -13,12 +13,27 @@ import {
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
+if (
+  !firebaseConfig?.apiKey ||
+  !firebaseConfig?.authDomain ||
+  !firebaseConfig?.projectId ||
+  !firebaseConfig?.appId
+) {
+  console.error(
+    'Firebase configuration is incomplete. Check firebase-applet-config.json (projectId, apiKey, authDomain, appId).'
+  );
+}
+
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
-void setPersistence(auth, browserLocalPersistence).catch(() => undefined);
+void setPersistence(auth, browserLocalPersistence).catch((err) => {
+  console.warn('Firebase persistence fallback notice:', err);
+});
 
 export const googleAuthProvider = new GoogleAuthProvider();
+googleAuthProvider.addScope('email');
+googleAuthProvider.addScope('profile');
 googleAuthProvider.setCustomParameters({ prompt: 'select_account' });
 
 export const appleAuthProvider = new OAuthProvider('apple.com');

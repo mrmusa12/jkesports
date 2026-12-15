@@ -1079,7 +1079,7 @@ export function HowToJoinPage({
     {
       num: '01',
       title: 'Create Account & Save Free Fire UID (Level 30+)',
-      en: 'Sign in with Google, Apple, Email, or Mobile number. Open your Profile and enter your exact numeric Free Fire UID along with an active 10-digit Indian mobile number.',
+      en: 'Continue with Google to sign in. Open your Profile and enter your exact numeric Free Fire UID along with an active 10-digit WhatsApp mobile number.',
       hi: 'Apna Free Fire UID aur active mobile number Profile me save karein. Room join karne ke liye Free Fire ID kam se kam Level 30+ honi chahiye.',
       icon: Users,
     },

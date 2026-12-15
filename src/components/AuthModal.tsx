@@ -32,14 +32,17 @@ export function AuthModal({
 }: {
   onLoginSuccess?: (user: UserProfile) => void;
 }) {
-  const { authModalOpen, setAuthModalOpen, loginWithGoogle } = useAuth();
+  const { authModalOpen, setAuthModalOpen, authError, clearAuthError, loginWithGoogle } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   if (!authModalOpen) return null;
 
+  const activeError = error || authError || '';
+
   const handleGoogleSignIn = async () => {
     setError('');
+    clearAuthError();
     setLoading(true);
     try {
       const user = await loginWithGoogle();
@@ -49,6 +52,12 @@ export function AuthModal({
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleClose = () => {
+    setError('');
+    clearAuthError();
+    setAuthModalOpen(false);
   };
 
   return (
@@ -69,13 +78,13 @@ export function AuthModal({
                 Sign In to JK ESPORTS
               </h2>
               <p className="text-xs sm:text-sm text-zinc-400 mt-0.5">
-                Instant Google sign-in for Free Fire India tournaments.
+                Instant Google sign-in for Free Fire MAX India tournaments.
               </p>
             </div>
           </div>
           <button
             type="button"
-            onClick={() => setAuthModalOpen(false)}
+            onClick={handleClose}
             aria-label="Close sign in"
             className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800"
           >
@@ -83,10 +92,10 @@ export function AuthModal({
           </button>
         </div>
 
-        {error && (
-          <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-red-950/50 border border-red-800/60 text-red-200 text-xs">
+        {activeError && (
+          <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-red-950/50 border border-red-800/60 text-red-200 text-xs leading-relaxed">
             <AlertCircle className="w-4 h-4 shrink-0 text-red-400 mt-0.5" />
-            <span>{error}</span>
+            <span>{activeError}</span>
           </div>
         )}
 

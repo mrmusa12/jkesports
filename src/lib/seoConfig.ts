@@ -41,21 +41,20 @@ export interface SeoPageConfig {
 }
 
 export const SITE_NAME = 'JK ESPORTS';
-export const DEFAULT_PUBLIC_ORIGIN = 'https://jkesports.ai.studio';
+export const DEFAULT_PUBLIC_ORIGIN = 'https://jkesports.live';
 
 export const CORE_KEYWORDS = [
-  'Free Fire India',
-  'Free Fire India tournaments',
-  'Free Fire tournament website India',
-  'Free Fire India custom room',
-  'Free Fire India Solo tournament',
-  'Free Fire India Duo tournament',
-  'Free Fire India Squad tournament',
-  'Free Fire India per kill match',
-  'Online gaming tournaments India',
-  'Free Fire India competition',
+  'Free Fire MAX tournaments India',
+  'Free Fire tournaments Jammu Kashmir',
+  'Free Fire custom room matches',
+  'Free Fire Solo tournament',
+  'Free Fire Duo tournament',
+  'Free Fire Squad tournament',
+  'Online gaming competitions India',
+  'Esports tournaments India',
+  'Free Fire per kill tournaments',
   'JK ESPORTS',
-  'Daily Free Fire tournaments',
+  'Daily Free Fire MAX tournaments',
   'Free Fire tournament registration India',
   'Free Fire India leaderboard',
   'Free Fire tournament results',
@@ -165,17 +164,17 @@ export const SEO_PAGES: Record<string, SeoPageConfig> = {
   '/': {
     key: 'home',
     path: '/',
-    title: 'JK ESPORTS – Free Fire India Tournaments | Solo, Duo & Squad',
+    title: 'JK ESPORTS – Free Fire MAX Tournaments in India | Solo, Duo & Squad',
     description:
-      'Join JK ESPORTS for Free Fire India tournaments. Participate in Solo, Duo and Squad custom room matches, compete for prizes and check tournament results and leaderboards.',
+      "Join JK ESPORTS, India's competitive esports tournament platform. Participate in Free Fire MAX Solo, Duo and Squad tournaments, compete with players and track live leaderboards.",
     keywords: CORE_KEYWORDS,
-    h1: 'JK ESPORTS – Free Fire India Tournament Platform',
+    h1: 'JK ESPORTS – Free Fire MAX Tournaments in India',
     robots: 'index, follow',
     priority: '1.0',
     changefreq: 'daily',
     ogType: 'website',
     crawlerSummary:
-      'JK ESPORTS is an independent Indian online gaming competition platform for Free Fire India custom room tournaments in Solo, Duo, and Squad modes with verified results, ₹ INR wallet payouts, and transparent leaderboards.',
+      'JK ESPORTS is an independent Indian online gaming competition platform serving players across India and Jammu & Kashmir for Free Fire MAX custom room tournaments in Solo, Duo, and Squad modes with verified results, ₹ INR wallet payouts, and live leaderboards.',
     internalLinks: [
       { href: '/free-fire-india-tournaments', label: 'All Free Fire India Tournaments' },
       { href: '/solo-tournaments', label: 'Solo Tournaments' },
@@ -607,7 +606,7 @@ export function getAllIndexableEntries(): Array<{
   changefreq: string;
   lastmod: string;
 }> {
-  const today = '2026-12-09';
+  const today = '2026-12-15';
   const seen = new Set<string>();
   const list: Array<{ path: string; priority: string; changefreq: string; lastmod: string }> = [];
 
@@ -698,30 +697,42 @@ Sitemap: ${cleanOrigin}/sitemap.xml
 
 export function buildRouteJsonLd(
   config: SeoPageConfig,
-  origin: string,
+  _origin: string,
   blogArticle?: BlogArticleMeta
 ): string {
-  const cleanOrigin = origin.replace(/\/+$/, '') || DEFAULT_PUBLIC_ORIGIN;
+  const cleanOrigin = DEFAULT_PUBLIC_ORIGIN;
   const pageUrl = `${cleanOrigin}${config.path}`;
 
   const graph: Array<Record<string, unknown>> = [
     {
       '@type': 'WebSite',
+      '@id': `${cleanOrigin}/#website`,
       name: 'JK ESPORTS',
       url: cleanOrigin,
       inLanguage: 'en-IN',
       description:
-        'Independent Free Fire India tournament website for Solo, Duo, Squad and Per-Kill custom room competitions.',
+        "India's competitive Free Fire MAX esports tournament platform for Solo, Duo, Squad and Per-Kill custom room matches.",
     },
     {
       '@type': 'SportsOrganization',
+      '@id': `${cleanOrigin}/#organization`,
       name: 'JK ESPORTS',
       url: cleanOrigin,
-      sport: 'Free Fire India Esports',
-      areaServed: {
-        '@type': 'Country',
-        name: 'India',
+      logo: {
+        '@type': 'ImageObject',
+        url: `${cleanOrigin}/pwa-512x512.png`,
       },
+      sport: 'Free Fire MAX Esports',
+      areaServed: [
+        {
+          '@type': 'Country',
+          name: 'India',
+        },
+        {
+          '@type': 'AdministrativeArea',
+          name: 'Jammu and Kashmir',
+        },
+      ],
       contactPoint: {
         '@type': 'ContactPoint',
         contactType: 'customer support',

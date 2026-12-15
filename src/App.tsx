@@ -23,6 +23,7 @@ import { ReferPopupModal } from './components/ReferPopupModal';
 import { ASSETS, WHATSAPP_SUPPORT_URL } from './lib/constants';
 import {
   buildRouteJsonLd,
+  DEFAULT_PUBLIC_ORIGIN,
   normalizePathname,
   resolveSeoRoute,
 } from './lib/seoConfig';
@@ -170,7 +171,7 @@ function ArenaShell() {
 
   useEffect(() => {
     const { config, blogArticle } = resolvedRoute;
-    const origin = window.location.origin;
+    const origin = DEFAULT_PUBLIC_ORIGIN;
     const canonicalUrl = `${origin}${config.path}`;
 
     document.title = config.title;

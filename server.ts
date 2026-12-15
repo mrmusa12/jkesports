@@ -1047,18 +1047,65 @@ function escapeHtmlAttr(value: string): string {
     .replace(/>/g, '&gt;');
 }
 
+const PRIMARY_CANONICAL_HOST = 'jkesports.live';
+const REDIRECT_TO_PRIMARY_HOSTS = new Set([
+  'www.jkesports.live',
+  'jkesports.onrender.com',
+  'jkesports.ai.studio',
+  'www.jkesports.ai.studio',
+]);
+
+function extractRequestHostname(req: Request): string {
+  const rawHost =
+    (req.headers['x-forwarded-host'] as string | undefined)?.split(',')[0]?.trim() ||
+    req.get('host') ||
+    '';
+  return rawHost.split(':')[0].trim().toLowerCase();
+}
+
+function extractRequestProto(req: Request): string {
+  const rawProto = (req.headers['x-forwarded-proto'] as string | undefined)
+    ?.split(',')[0]
+    ?.trim()
+    ?.toLowerCase();
+  return rawProto || req.protocol || 'https';
+}
+
+function isAllowedCorsOrigin(origin: string): boolean {
+  const clean = origin.trim().replace(/\/+$/, '').toLowerCase();
+  if (
+    clean === 'https://jkesports.live' ||
+    clean === 'https://www.jkesports.live' ||
+    clean === 'https://jkesports.onrender.com' ||
+    clean === 'https://jkesports.ai.studio' ||
+    clean === 'http://localhost:3000' ||
+    clean === 'http://127.0.0.1:3000' ||
+    clean === 'http://localhost:5173' ||
+    clean === 'http://127.0.0.1:5173'
+  ) {
+    return true;
+  }
+  if (/^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*\.run\.app$/i.test(clean)) {
+    return true;
+  }
+  const envUrl = process.env.APP_URL?.trim().replace(/\/+$/, '').toLowerCase();
+  if (envUrl && envUrl !== 'my_app_url' && clean === envUrl) {
+    return true;
+  }
+  return false;
+}
+
 function resolvePublicOrigin(req: Request): string {
+  const host = extractRequestHostname(req);
+  if (host === PRIMARY_CANONICAL_HOST || REDIRECT_TO_PRIMARY_HOSTS.has(host)) {
+    return DEFAULT_PUBLIC_ORIGIN;
+  }
   const envUrl = process.env.APP_URL?.trim();
   if (envUrl && envUrl !== 'MY_APP_URL' && /^https?:\/\//i.test(envUrl)) {
-    return envUrl.replace(/\/+$/, '');
-  }
-  const forwardedProto = (req.headers['x-forwarded-proto'] as string | undefined)
-    ?.split(',')[0]
-    ?.trim();
-  const proto = forwardedProto || req.protocol || 'https';
-  const host = (req.headers['x-forwarded-host'] as string | undefined)?.split(',')[0]?.trim() || req.get('host');
-  if (host) {
-    return `${proto}://${host}`;
+    // Prefer canonical primary domain if APP_URL is configured for production
+    if (envUrl.includes('jkesports.')) {
+      return DEFAULT_PUBLIC_ORIGIN;
+    }
   }
   return DEFAULT_PUBLIC_ORIGIN;
 }
@@ -1068,14 +1115,18 @@ function injectSeoIntoHtml(rawHtml: string, reqPath: string, origin: string): {
   statusCode: number;
 } {
   const { config, blogArticle, isNotFound } = resolveSeoRoute(reqPath);
-  const canonicalUrl = `${origin}${config.path}`;
+  const canonicalBase = DEFAULT_PUBLIC_ORIGIN;
+  const canonicalUrl = `${canonicalBase}${config.path}`;
   const ogType = config.ogType || 'website';
   const safeTitle = escapeHtmlAttr(config.title);
   const safeDesc = escapeHtmlAttr(config.description);
   const safeKeywords = escapeHtmlAttr(config.keywords);
   const safeRobots = escapeHtmlAttr(config.robots);
   const safeCanonical = escapeHtmlAttr(canonicalUrl);
-  const jsonLd = buildRouteJsonLd(config, origin, blogArticle);
+  const safeHeroImage = escapeHtmlAttr(
+    `${canonicalBase}/src/assets/images/hero_bermuda_esports_1796714224386.webp`
+  );
+  const jsonLd = buildRouteJsonLd(config, origin || canonicalBase, blogArticle);
   const gscToken = process.env.GOOGLE_SITE_VERIFICATION?.trim();
   const bodyPreRender = buildCrawlerPreRenderHtml(config, blogArticle);
 
@@ -1124,12 +1175,20 @@ function injectSeoIntoHtml(rawHtml: string, reqPath: string, origin: string): {
     `<meta property="og:description" content="${safeDesc}" />`
   );
   html = html.replace(
+    /<meta\s+property="og:image"[\s\S]*?\/>/i,
+    `<meta property="og:image" content="${safeHeroImage}" />`
+  );
+  html = html.replace(
     /<meta\s+name="twitter:title"[\s\S]*?\/>/i,
     `<meta name="twitter:title" content="${safeTitle}" />`
   );
   html = html.replace(
     /<meta\s+name="twitter:description"[\s\S]*?\/>/i,
     `<meta name="twitter:description" content="${safeDesc}" />`
+  );
+  html = html.replace(
+    /<meta\s+name="twitter:image"[\s\S]*?\/>/i,
+    `<meta name="twitter:image" content="${safeHeroImage}" />`
   );
   html = html.replace(
     /<script id="dynamic-seo-ld" type="application\/ld\+json">[\s\S]*?<\/script>/i,
@@ -1174,6 +1233,7 @@ function isSpaDocumentRequest(req: Request): boolean {
 
 async function startServer() {
   const app = express();
+  app.set('trust proxy', 1);
   app.disable('x-powered-by');
   app.use(
     compression({
@@ -1185,12 +1245,75 @@ async function startServer() {
   );
   app.use(express.json({ limit: '512kb' }));
 
+  // Allowlisted CORS + Security Headers
   app.use((req, res, next) => {
+    const reqOrigin = req.headers.origin;
+    if (typeof reqOrigin === 'string' && isAllowedCorsOrigin(reqOrigin)) {
+      res.setHeader('Access-Control-Allow-Origin', reqOrigin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+      res.setHeader(
+        'Access-Control-Allow-Headers',
+        'Content-Type, Authorization, X-Requested-With'
+      );
+      res.setHeader('Access-Control-Max-Age', '86400');
+    }
+
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+
+    const proto = extractRequestProto(req);
+    if (proto === 'https') {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     if (req.path.startsWith('/api/')) {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
       res.setHeader('Pragma', 'no-cache');
+    }
+    next();
+  });
+
+  // Loop-free permanent 301 canonical redirects to https://jkesports.live
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      next();
+      return;
+    }
+    const p = req.path || '/';
+    if (
+      p.startsWith('/api/') ||
+      p.startsWith('/__/') ||
+      p.startsWith('/.well-known/') ||
+      p === '/googlec4c3b88a8a379e77.html'
+    ) {
+      next();
+      return;
+    }
+
+    const host = extractRequestHostname(req);
+    const proto = extractRequestProto(req);
+    if (
+      !host ||
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '0.0.0.0' ||
+      host.endsWith('.run.app')
+    ) {
+      next();
+      return;
+    }
+
+    const isAltProductionHost = REDIRECT_TO_PRIMARY_HOSTS.has(host);
+    const isInsecurePrimary = host === PRIMARY_CANONICAL_HOST && proto === 'http';
+    if (isAltProductionHost || isInsecurePrimary) {
+      res.redirect(301, `https://${PRIMARY_CANONICAL_HOST}${req.originalUrl || '/'}`);
+      return;
     }
     next();
   });
