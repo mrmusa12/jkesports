@@ -331,8 +331,10 @@ function ArenaShell() {
     ldScript.textContent = buildRouteJsonLd(config, origin, blogArticle);
   }, [resolvedRoute, isTournamentPath, matchedTournament, loadingMatches, winners]);
 
-  const loadArenaData = useCallback(async () => {
-    setLoadingMatches(true);
+  const loadArenaData = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoadingMatches(true);
+    }
     try {
       const [mList, wList] = await Promise.all([getMatches(), getPublicWinners()]);
       setMatches(mList);
@@ -340,7 +342,9 @@ function ArenaShell() {
     } catch (e) {
       console.error('Failed to load arena data:', e);
     } finally {
-      setLoadingMatches(false);
+      if (!silent) {
+        setLoadingMatches(false);
+      }
     }
   }, []);
 
@@ -366,6 +370,25 @@ function ArenaShell() {
       void loadJoined();
     }
   }, [authReady, loadJoined]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof EventSource === 'undefined') return;
+    let source: EventSource | null = null;
+    try {
+      source = new EventSource('/api/tournaments/stream');
+      source.addEventListener('matches_updated', () => {
+        void loadArenaData(true);
+        if (profile) {
+          void loadJoined();
+        }
+      });
+    } catch {
+      // Ignore SSE fallback issues cleanly
+    }
+    return () => {
+      source?.close();
+    };
+  }, [loadArenaData, loadJoined, profile]);
 
   const joinedMatchIds = useMemo(
     () => new Set(joinedMatches.map((j) => j.matchId)),

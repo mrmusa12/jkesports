@@ -3,6 +3,7 @@ import { Calendar } from 'lucide-react';
 import type { MatchParticipant, MatchType, RewardType, TournamentMatch } from '../types';
 import { isBurmundaClassicMatch } from '../lib/burmundaConfig';
 import { BurmundaClassicSection } from '../components/BurmundaClassicSection';
+import { LiveSequenceBanner } from '../components/LiveSequenceBanner';
 import { MatchCard } from '../components/MatchCard';
 import { TimetableSection } from '../components/TimetableSection';
 
@@ -101,6 +102,14 @@ export function MatchesPage({
           ))}
         </div>
       </div>
+
+      <LiveSequenceBanner
+        matches={matches}
+        joinedMatchIds={joinedMatchIds}
+        joinedMatches={joinedMatches}
+        onJoinClick={onJoinClick}
+        onNavigate={onNavigate}
+      />
 
       {/* Mode & Match Type Filters */}
       <div className="flex flex-wrap items-center justify-between gap-3">

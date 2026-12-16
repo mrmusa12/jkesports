@@ -21,7 +21,11 @@ import {
   getMatchImage,
   OFFICIAL_NON_AFFILIATION_NOTICE,
 } from '../lib/constants';
-import { getMatchRegistrationState, isInExtraJoiningWindow } from '../lib/sequentialEngine';
+import {
+  getMatchDisplayStatus,
+  getMatchRegistrationState,
+  isInExtraJoiningWindow,
+} from '../lib/sequentialEngine';
 import {
   getTournamentPath,
   getTournamentPrizeSummary,
@@ -51,6 +55,7 @@ export function TournamentDetailPage({
   const { settings } = useAuth();
   const artworkSrc = getMatchImage(match.matchType, settings.modeArtwork, match.customImageUrl);
   const regState = getMatchRegistrationState(match);
+  const displayStatus = getMatchDisplayStatus(match);
   const extraInfo = isInExtraJoiningWindow(match);
   const availableSlots = Math.max(0, match.maxSlots - match.slotsFilled);
   const fillPct = Math.min(100, Math.round((match.slotsFilled / Math.max(1, match.maxSlots)) * 100));
@@ -121,13 +126,17 @@ export function TournamentDetailPage({
   });
 
   const statusText = isJoined
-    ? `Joined (${joinedBooking?.slotsBooked || 1} slot${(joinedBooking?.slotsBooked || 1) > 1 ? 's' : ''})`
+    ? displayStatus === 'ongoing'
+      ? `LIVE · Joined (${joinedBooking?.slotsBooked || 1})`
+      : `Joined (${joinedBooking?.slotsBooked || 1} slot${(joinedBooking?.slotsBooked || 1) > 1 ? 's' : ''})`
+    : displayStatus === 'ongoing'
+    ? 'LIVE · Ongoing Match'
     : regState === 'cancelled'
     ? 'Cancelled'
     : regState === 'completed'
     ? 'Completed'
     : regState === 'full'
-    ? 'Lobby Full'
+    ? 'Lobby Full · Awaiting Start'
     : regState === 'paused'
     ? 'Registration Paused'
     : regState === 'closed'
@@ -300,7 +309,7 @@ export function TournamentDetailPage({
                   <Check className="w-4 h-4" />
                   Joined — View Room ID &amp; Password
                 </button>
-              ) : regState === 'open' ? (
+              ) : regState === 'open' && displayStatus !== 'ongoing' ? (
                 <button
                   type="button"
                   onClick={() => onJoinClick(match)}

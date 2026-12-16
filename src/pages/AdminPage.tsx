@@ -19,8 +19,10 @@ import {
   KeyRound,
   Link2,
   Mail,
+  Play,
   Plus,
   QrCode,
+  Radio,
   RefreshCw,
   RotateCcw,
   ScrollText,
@@ -61,20 +63,20 @@ import {
   validateTimetableSlots,
 } from '../lib/timetableConfig';
 import {
+  getMatchDisplayStatus,
   getMatchRegistrationState,
+  getTournamentSequenceOverview,
   isInExtraJoiningWindow,
 } from '../lib/sequentialEngine';
 import { requestGmailMonitorOAuthToken } from '../lib/gmailOAuth';
 import {
   formatExactDecimalInr,
   GMAIL_MONITOR_EMAIL,
+  RAZORPAY_STATIC_QR_ID,
+  VERIFIED_RAZORPAY_PAYEE_NAME,
+  VERIFIED_RAZORPAY_QR_IMAGE_URL,
+  VERIFIED_RAZORPAY_UPI_DESTINATION,
 } from '../lib/razorpayGmailVerifier';
-import {
-  decodeAndAuditQrImage,
-  isBlockedLegacyDestinationText,
-  validateReplacementRazorpayQrId,
-  type QrImageAuditResult,
-} from '../lib/qrAudit';
 import { InrAmount } from '../components/InrAmount';
 import { LevelBadge } from '../components/LevelBadge';
 import {
@@ -122,6 +124,7 @@ import {
   savePlatformSettings,
   type AdminPaymentVerificationSnapshot,
 } from '../services/localDatabase';
+import { syncVerifiedDepositCreditToFirestore } from '../services/firestoreService';
 import type {
   AuditLogEntry,
   BurmundaEntryFee,
@@ -357,6 +360,7 @@ export function AdminPage({
     | 'all'
     | 'pending'
     | 'success'
+    | 'auto_credited'
     | 'monitoring'
     | 'under_review'
     | 'unmatched'
@@ -369,14 +373,6 @@ export function AdminPage({
   const [pvPaiseMinInput, setPvPaiseMinInput] = useState('1');
   const [pvPaiseMaxInput, setPvPaiseMaxInput] = useState('99');
   const [pvExpiryMinInput, setPvExpiryMinInput] = useState('15');
-  const [pvQrIdInput, setPvQrIdInput] = useState(settings.razorpayQrId || '');
-  const [pvQrImageInput, setPvQrImageInput] = useState(settings.razorpayQrImageUrl || '');
-  const [pvQrPayeeInput, setPvQrPayeeInput] = useState(settings.qrVerifiedPayeeName || '');
-  const [pvQrUpiInput, setPvQrUpiInput] = useState(settings.qrVerifiedUpiDestination || '');
-  const [pvQrVerifiedInput, setPvQrVerifiedInput] = useState(
-    Boolean(settings.qrDestinationVerified)
-  );
-  const [pvQrAudit, setPvQrAudit] = useState<QrImageAuditResult | null>(null);
   const [pvResolveDepositChoice, setPvResolveDepositChoice] = useState<Record<string, string>>({});
   const [pvTestResults, setPvTestResults] = useState<{
     total: number;
@@ -499,11 +495,6 @@ export function AdminPage({
         setPvPaiseMinInput(String(pv.gmailConfig.paiseMinOffset ?? 1));
         setPvPaiseMaxInput(String(pv.gmailConfig.paiseMaxOffset ?? 99));
         setPvExpiryMinInput(String(pv.gmailConfig.reservationExpiryMinutes ?? 15));
-        setPvQrIdInput(pv.gmailConfig.razorpayQrId || '');
-        setPvQrImageInput(pv.razorpayQrImageUrl || '');
-        setPvQrPayeeInput(pv.qrVerifiedPayeeName || '');
-        setPvQrUpiInput(pv.qrVerifiedUpiDestination || '');
-        setPvQrVerifiedInput(Boolean(pv.qrDestinationVerified));
       }
       if (champ) {
         setChampState({
@@ -677,6 +668,11 @@ export function AdminPage({
   const handleApproveDep = async (d: DepositRequest) => {
     try {
       await adminApproveDeposit(d, profile.uid);
+      await syncVerifiedDepositCreditToFirestore({
+        ...d,
+        status: 'approved',
+        reviewedBy: profile.email || profile.uid,
+      });
       await Promise.all([loadAdminData(), refreshProfile()]);
       notifyToast(`Approved ₹${d.amount} deposit for ${d.userName}. Wallet credited.`);
     } catch (err) {
@@ -909,10 +905,13 @@ export function AdminPage({
       | 'open_registration'
       | 'pause_registration'
       | 'close_registration'
+      | 'start_match'
       | 'mark_full'
       | 'mark_completed'
       | 'unlock_next'
-      | 'set_capacity',
+      | 'set_capacity'
+      | 'recover_unlock_next'
+      | 'recover_recreate_slot',
     payload?: { maxSlots?: number },
     successLabel?: string
   ) => {
@@ -1098,13 +1097,20 @@ export function AdminPage({
     (pvState?.stats.underReviewCount || 0) +
     (pvState?.stats.unmatchedCount || 0) +
     (pvState?.stats.duplicateCount || 0);
+  const autoCreditedDeposits = (pvState?.deposits || deposits).filter(
+    (d) => d.status === 'approved' && Boolean(d.reviewedBy?.startsWith('AUTO_GMAIL'))
+  );
+  const sequenceOverview = getTournamentSequenceOverview(matches);
 
   const handleConnectGmailMonitor = async () => {
     setPvBusy(true);
     try {
       const oauthResult = await requestGmailMonitorOAuthToken();
       const connected = await adminConnectGmailMonitor(oauthResult.accessToken);
-      await loadAdminData();
+      for (const dep of connected.creditedDeposits || []) {
+        await syncVerifiedDepositCreditToFirestore(dep);
+      }
+      await Promise.all([loadAdminData(), refreshProfile()]);
       if (connected.syncError) {
         notifyError(
           new Error(`Connected ${connected.connectedEmail}, sync note: ${connected.syncError}`)
@@ -1136,6 +1142,9 @@ export function AdminPage({
     setPvBusy(true);
     try {
       const res = await adminSyncGmailPayments();
+      for (const dep of res.creditedDeposits || []) {
+        await syncVerifiedDepositCreditToFirestore(dep);
+      }
       await Promise.all([loadAdminData(), refreshProfile()]);
       notifyToast(
         `Synced ${res.processedMessages} email(s): ${res.autoCreditedCount} auto-credited, ${res.matchedMonitoringCount} monitoring match, ${res.unmatchedCount} unmatched.`
@@ -1158,33 +1167,6 @@ export function AdminPage({
       const pMin = Math.max(1, Math.min(99, Math.round(Number(pvPaiseMinInput) || 1)));
       const pMax = Math.max(pMin, Math.min(99, Math.round(Number(pvPaiseMaxInput) || 99)));
       const expMins = Math.max(2, Math.min(120, Math.round(Number(pvExpiryMinInput) || 15)));
-      const cleanQrId = pvQrIdInput.trim();
-      const cleanQrImg = pvQrImageInput.trim();
-      const cleanPayee = pvQrPayeeInput.trim();
-      const cleanUpi = pvQrUpiInput.trim();
-
-      for (const candidate of [cleanQrId, cleanQrImg, cleanPayee, cleanUpi]) {
-        if (candidate && isBlockedLegacyDestinationText(candidate)) {
-          throw new Error(
-            'Blocked: Legacy @ptyes UPI destination or quarantined QR ID cannot be saved.'
-          );
-        }
-      }
-
-      if (pvQrVerifiedInput) {
-        const idCheck = validateReplacementRazorpayQrId(cleanQrId);
-        if (!idCheck.valid) {
-          throw new Error(idCheck.error || 'Enter a valid replacement Razorpay Merchant QR ID.');
-        }
-        if (!cleanQrImg) {
-          throw new Error('Upload the replacement Razorpay Merchant QR image first.');
-        }
-        if (!cleanPayee || !cleanUpi) {
-          throw new Error(
-            'Enter the Recipient Name and UPI Destination confirmed from an external UPI app scan.'
-          );
-        }
-      }
 
       await adminUpdatePaymentVerificationConfig({
         mode: nextMode,
@@ -1192,11 +1174,6 @@ export function AdminPage({
         paiseMaxOffset: pMax,
         reservationExpiryMinutes: expMins,
         minDepositInr: minDepVal,
-        razorpayQrId: cleanQrId,
-        razorpayQrImageUrl: cleanQrImg,
-        qrDestinationVerified: Boolean(pvQrVerifiedInput && cleanQrId && cleanQrImg),
-        qrVerifiedPayeeName: cleanPayee,
-        qrVerifiedUpiDestination: cleanUpi,
       });
       await Promise.all([loadAdminData(), refreshSettings()]);
       notifyToast(
@@ -1222,11 +1199,14 @@ export function AdminPage({
         notifyError(new Error('Select a pending deposit to match first.'));
         return;
       }
-      await adminResolveUnmatchedPayment({
+      const resolved = await adminResolveUnmatchedPayment({
         unmatchedId,
         action,
         depositId: action === 'approve_match' ? chosenDepositId : undefined,
       });
+      for (const dep of resolved.creditedDeposits || []) {
+        await syncVerifiedDepositCreditToFirestore(dep);
+      }
       await Promise.all([loadAdminData(), refreshProfile()]);
       notifyToast(
         action === 'approve_match'
@@ -1656,6 +1636,17 @@ export function AdminPage({
                       : 'Pending first sync'}
                   </p>
                 </div>
+                <div className="sm:col-span-2 p-3 rounded-xl bg-zinc-900 border border-zinc-800 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-zinc-500">Gmail Read-Only Email Matching</p>
+                    <p className="text-[11px] text-zinc-400">
+                      Verifies SPF/DKIM/DMARC, QR ID ({RAZORPAY_STATIC_QR_ID}), exact paid amount, payment status, and user-submitted UTR / Transaction ID. Mismatches remain Under Review.
+                    </p>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase border bg-emerald-500/15 text-emerald-300 border-emerald-500/40">
+                    gmail.readonly
+                  </span>
+                </div>
               </div>
 
               {pvState?.gmailConfig.lastError && (
@@ -1701,12 +1692,12 @@ export function AdminPage({
                   className="min-h-[42px] px-4 bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 disabled:opacity-60"
                 >
                   <FlaskConical className="w-4 h-4" />
-                  Run 12-Scenario Test Suite
+                  Run 15-Scenario Test Suite
                 </button>
               </div>
             </div>
 
-            {/* Mode & Static QR / Paise Rules */}
+            {/* Mode & Permanent Razorpay QR */}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -1719,22 +1710,14 @@ export function AdminPage({
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h2 className="font-display text-xl font-bold text-white">
-                    Verification Mode &amp; Verified Razorpay QR
+                    Verification Mode &amp; Permanent Razorpay QR
                   </h2>
                   <p className="text-xs text-zinc-400">
-                    {pvState?.qrDestinationVerified && pvState.gmailConfig.razorpayQrId ? (
-                      <>
-                        Active Verified QR:{' '}
-                        <span className="font-mono-num text-emerald-300 font-semibold">
-                          {pvState.gmailConfig.razorpayQrId}
-                        </span>{' '}
-                        → {pvState.qrVerifiedPayeeName} ({pvState.qrVerifiedUpiDestination})
-                      </>
-                    ) : (
-                      <span className="text-amber-300 font-medium">
-                        Legacy QR quarantined — upload &amp; verify replacement Razorpay Merchant QR below.
-                      </span>
-                    )}
+                    Locked Permanent QR:{' '}
+                    <span className="font-mono-num text-emerald-300 font-semibold">
+                      {RAZORPAY_STATIC_QR_ID}
+                    </span>{' '}
+                    → {VERIFIED_RAZORPAY_PAYEE_NAME} ({VERIFIED_RAZORPAY_UPI_DESTINATION})
                   </p>
                 </div>
                 <QrCode className="w-5 h-5 text-amber-400 shrink-0" />
@@ -1827,148 +1810,32 @@ export function AdminPage({
                 </div>
               </div>
 
-              {/* Replacement Razorpay Merchant QR Configuration & Pixel Audit */}
-              <div className="p-3.5 rounded-xl bg-zinc-900/90 border border-zinc-800 space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[11px] text-zinc-400 mb-1">
-                      Replacement Razorpay QR ID *
-                    </label>
-                    <input
-                      type="text"
-                      value={pvQrIdInput}
-                      onChange={(e) => {
-                        setPvQrIdInput(e.target.value);
-                        setPvQrVerifiedInput(false);
-                      }}
-                      placeholder="e.g. qr_NEWMERCHANTID"
-                      className="w-full min-h-[40px] px-3 bg-[#141418] border border-zinc-800 rounded-xl text-xs text-white font-mono-num"
-                    />
-                  </div>
-                  <div>
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <label className="text-[11px] text-zinc-400">
-                        Verified Razorpay QR Image *
-                      </label>
-                      <label className="text-[11px] font-semibold text-orange-400 cursor-pointer hover:underline">
-                        Upload &amp; Scan QR
-                        <input
-                          type="file"
-                          accept="image/*"
-                          className="hidden"
-                          onChange={async (e) => {
-                            const file = e.target.files?.[0];
-                            e.target.value = '';
-                            if (!file) return;
-                            try {
-                              const dataUrl = await compressArtworkFile(file);
-                              const audit = await decodeAndAuditQrImage(dataUrl);
-                              setPvQrAudit(audit);
-                              setPvQrVerifiedInput(false);
-                              if (audit.error) {
-                                notifyError(new Error(audit.error));
-                                return;
-                              }
-                              setPvQrImageInput(dataUrl);
-                              if (audit.destination?.payeeName) {
-                                setPvQrPayeeInput(audit.destination.payeeName);
-                              }
-                              if (audit.destination?.upiId) {
-                                setPvQrUpiInput(audit.destination.upiId);
-                              }
-                              notifyToast(
-                                'QR decoded cleanly. Confirm recipient in an external UPI app before activating.'
-                              );
-                            } catch (err) {
-                              notifyError(err, 'Could not scan QR image.');
-                            }
-                          }}
-                        />
-                      </label>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        value={pvQrImageInput}
-                        onChange={(e) => {
-                          setPvQrImageInput(e.target.value);
-                          setPvQrVerifiedInput(false);
-                        }}
-                        placeholder="Upload PNG/JPG downloaded from Razorpay Merchant Dashboard"
-                        className="flex-1 min-h-[40px] px-3 bg-[#141418] border border-zinc-800 rounded-xl text-xs text-white"
-                      />
-                      {pvQrImageInput && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPvQrImageInput('');
-                            setPvQrAudit(null);
-                            setPvQrVerifiedInput(false);
-                          }}
-                          className="min-h-[40px] px-3 rounded-xl bg-zinc-800 text-xs text-zinc-300"
-                        >
-                          Clear
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                {pvQrAudit && pvQrAudit.decoded && pvQrAudit.destination && (
-                  <div
-                    className={`p-2.5 rounded-lg border text-[11px] space-y-1 ${
-                      pvQrAudit.error
-                        ? 'bg-red-950/50 border-red-700/60 text-red-200'
-                        : 'bg-emerald-950/40 border-emerald-700/50 text-emerald-200'
-                    }`}
-                  >
-                    <p className="font-semibold">
-                      Decoded QR Destination ({pvQrAudit.destination.scheme.toUpperCase()}):
-                    </p>
-                    <p className="font-mono-num break-all">
-                      {pvQrAudit.destination.rawPayload}
-                    </p>
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[11px] text-zinc-400 mb-1">
-                      External UPI App Recipient Name *
-                    </label>
-                    <input
-                      type="text"
-                      value={pvQrPayeeInput}
-                      onChange={(e) => setPvQrPayeeInput(e.target.value)}
-                      placeholder="e.g. Digital Cash Market / JK ESPORTS"
-                      className="w-full min-h-[40px] px-3 bg-[#141418] border border-zinc-800 rounded-xl text-xs text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] text-zinc-400 mb-1">
-                      External UPI App Destination VPA *
-                    </label>
-                    <input
-                      type="text"
-                      value={pvQrUpiInput}
-                      onChange={(e) => setPvQrUpiInput(e.target.value)}
-                      placeholder="e.g. merchant@razorpay (never @ptyes)"
-                      className="w-full min-h-[40px] px-3 bg-[#141418] border border-zinc-800 rounded-xl text-xs text-white font-mono-num"
-                    />
-                  </div>
-                </div>
-
-                <label className="flex items-start gap-2 text-xs text-zinc-200 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={pvQrVerifiedInput}
-                    onChange={(e) => setPvQrVerifiedInput(e.target.checked)}
-                    className="mt-0.5 rounded border-zinc-600 bg-zinc-900 text-emerald-500"
+              {/* Locked Permanent Razorpay Merchant QR */}
+              <div className="p-3.5 rounded-xl bg-zinc-900/90 border border-emerald-500/35 flex items-center gap-3.5">
+                <div className="w-16 h-16 rounded-xl bg-white p-1 shrink-0 overflow-hidden">
+                  <img
+                    src={VERIFIED_RAZORPAY_QR_IMAGE_URL}
+                    alt={`Permanent Razorpay QR ${RAZORPAY_STATIC_QR_ID}`}
+                    className="w-full h-full object-contain"
                   />
-                  <span>
-                    I scanned this QR image from an external UPI app (GPay / PhonePe / Paytm) and verified that the recipient name &amp; UPI destination match our intended Razorpay merchant account.
-                  </span>
-                </label>
+                </div>
+                <div className="min-w-0 space-y-1 text-xs">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold uppercase">
+                      Permanent QR Locked
+                    </span>
+                    <span className="font-mono-num font-bold text-white">
+                      {RAZORPAY_STATIC_QR_ID}
+                    </span>
+                  </div>
+                  <p className="text-zinc-300 truncate">
+                    Payee: <strong className="text-white">{VERIFIED_RAZORPAY_PAYEE_NAME}</strong> ·{' '}
+                    <span className="font-mono-num text-amber-300">{VERIFIED_RAZORPAY_UPI_DESTINATION}</span>
+                  </p>
+                  <p className="text-[11px] text-zinc-400">
+                    Read-only Gmail monitor: <span className="font-mono-num text-zinc-200">{GMAIL_MONITOR_EMAIL}</span> · Only QR payments matched to user UTR &amp; email are credited.
+                  </p>
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1998,12 +1865,13 @@ export function AdminPage({
           </div>
 
           {/* Filter KPI Strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-9 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-10 gap-2.5">
             {(
               [
                 { id: 'all', label: 'All Deposits', count: pvState?.stats.totalDeposits ?? deposits.length },
                 { id: 'pending', label: 'Pending', count: pvState?.stats.pendingCount ?? pendingDeposits.length },
                 { id: 'success', label: 'SUCCESS', count: pvState?.stats.successfulCount ?? 0 },
+                { id: 'auto_credited', label: 'Auto Credits', count: autoCreditedDeposits.length },
                 { id: 'monitoring', label: 'Monitoring', count: pvState?.stats.matchedMonitoringCount ?? 0 },
                 { id: 'under_review', label: 'Under Review', count: pvState?.stats.underReviewCount ?? 0 },
                 { id: 'unmatched', label: 'Unmatched', count: pvState?.stats.unmatchedCount ?? 0 },
@@ -2012,7 +1880,7 @@ export function AdminPage({
                 {
                   id: 'tests',
                   label: 'Test Suite',
-                  count: pvTestResults ? `${pvTestResults.passedCount}/${pvTestResults.total}` : '12',
+                  count: pvTestResults ? `${pvTestResults.passedCount}/${pvTestResults.total}` : '15',
                 },
               ] as const
             ).map((card) => (
@@ -2041,7 +1909,7 @@ export function AdminPage({
                     Automated Payment Verification Scenario Suite
                   </h3>
                   <p className="text-xs text-zinc-400">
-                    Runs isolated end-to-end checks against unique paise locking, SPF/DKIM/DMARC auth, duplicate Payment ID blocking, concurrency, and Monitoring Only Mode without altering live wallets.
+                    Runs isolated end-to-end checks against unique paise locking, UTR-required &amp; UTR-mismatch review holds, permanent QR ID matching, SPF/DKIM/DMARC auth, duplicate Payment ID/UTR blocking, concurrency, and Monitoring Only Mode without altering live wallets.
                   </p>
                 </div>
                 <button
@@ -2051,7 +1919,7 @@ export function AdminPage({
                   className="min-h-[42px] px-4 bg-emerald-600 text-white text-xs font-semibold rounded-xl inline-flex items-center gap-1.5"
                 >
                   <FlaskConical className="w-4 h-4" />
-                  {pvBusy ? 'Running...' : 'Execute All 12 Scenarios'}
+                  {pvBusy ? 'Running...' : 'Execute All 15 Scenarios'}
                 </button>
               </div>
               {pvTestResults ? (
@@ -2094,7 +1962,7 @@ export function AdminPage({
                 </div>
               ) : (
                 <p className="text-xs text-zinc-400">
-                  Click &ldquo;Execute All 12 Scenarios&rdquo; to verify ₹1 deposit, ₹100.11 vs ₹100.09 disambiguation, duplicate Payment ID rejection, wrong-amount protection, 5-user concurrency, delayed payment recovery, disconnected Gmail behavior, and spoofed header rejection.
+                  Click &ldquo;Execute All 15 Scenarios&rdquo; to verify ₹1 deposit, UTR matching, out-of-order email reconciliation, UTR mismatch &amp; wrong QR ID holds, duplicate Payment ID/UTR rejection, 5-user concurrency, disconnected Gmail behavior, and spoofed header rejection.
                 </p>
               )}
             </div>
@@ -2287,8 +2155,8 @@ export function AdminPage({
           )}
 
           {/* Deposits Verification Ledger Table */}
-          {(['all', 'pending', 'success', 'monitoring', 'under_review'] as const).includes(
-            pvFilter as 'all' | 'pending' | 'success' | 'monitoring' | 'under_review'
+          {(['all', 'pending', 'success', 'auto_credited', 'monitoring', 'under_review'] as const).includes(
+            pvFilter as 'all' | 'pending' | 'success' | 'auto_credited' | 'monitoring' | 'under_review'
           ) && (
             <div className="rounded-2xl bg-[#141418] border border-zinc-800 overflow-x-auto">
               <table className="w-full text-left border-collapse">
@@ -2309,6 +2177,9 @@ export function AdminPage({
                       if (pvFilter === 'pending') return d.status === 'pending';
                       if (pvFilter === 'success') {
                         return d.status === 'approved' || d.verificationStatus === 'success';
+                      }
+                      if (pvFilter === 'auto_credited') {
+                        return d.status === 'approved' && Boolean(d.reviewedBy?.startsWith('AUTO_GMAIL'));
                       }
                       if (pvFilter === 'monitoring') {
                         return d.verificationStatus === 'matched_monitoring';
@@ -2343,6 +2214,11 @@ export function AdminPage({
                               SPF:{d.emailAuthSummary.spf} · DKIM:{d.emailAuthSummary.dkim} · DMARC:{d.emailAuthSummary.dmarc}
                             </p>
                           )}
+                          {d.emailUtrOrReference && (
+                            <p className="text-[10px] text-emerald-300 mt-0.5">
+                              Email Ref/UTR: {d.emailUtrOrReference}
+                            </p>
+                          )}
                         </td>
                         <td className="py-3.5 px-4 font-mono-num text-zinc-200">
                           {d.utrNumber || 'Awaiting UTR'}
@@ -2352,6 +2228,11 @@ export function AdminPage({
                             verificationStatus={d.verificationStatus}
                             depositStatus={d.status}
                           />
+                          {d.reviewedBy?.startsWith('AUTO_GMAIL') && (
+                            <p className="text-[10px] text-emerald-300 font-semibold">
+                              Auto-Credited ({d.reviewedBy})
+                            </p>
+                          )}
                           {d.verificationNotes && (
                             <p className="text-[11px] text-zinc-400 max-w-xs">{d.verificationNotes}</p>
                           )}
@@ -2564,6 +2445,180 @@ export function AdminPage({
             </div>
           </div>
 
+          {/* Live Sequential Queue Console */}
+          <div className="p-5 rounded-2xl bg-[#141418] border border-orange-500/35 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-display text-xl font-bold text-white">
+                  Automatic Match Sequence Console (Solo → Duo → Squad)
+                </h3>
+                <p className="text-xs text-zinc-400">
+                  Strictly one tournament open at a time · Next match unlocks ONLY after active match is marked COMPLETED.
+                </p>
+              </div>
+              <span className="px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-700 text-[11px] font-semibold text-zinc-300 font-mono-num">
+                Queue Remaining: {sequenceOverview.upcomingQueue.length + (sequenceOverview.activeMatch ? 1 : 0)}
+              </span>
+            </div>
+
+            {sequenceOverview.activeMatch &&
+              getMatchDisplayStatus(sequenceOverview.activeMatch) === 'full' && (
+                <div className="p-4 rounded-xl bg-amber-950/45 border border-amber-500/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-1">
+                    <p className="text-xs font-bold uppercase tracking-wide text-amber-300">
+                      FULL MATCH ALERT · Ready to Start
+                    </p>
+                    <p className="text-sm text-white font-semibold">
+                      {sequenceOverview.activeMatch.title} reached {sequenceOverview.activeMatch.slotsFilled}/{sequenceOverview.activeMatch.maxSlots} capacity!
+                    </p>
+                    <p className="text-xs text-amber-200/80">
+                      Registration is automatically closed. Share Room ID &amp; Password, click Start Match (Live), and mark Completed after the match finishes.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => void openMatchSubpanel('room', sequenceOverview.activeMatch!)}
+                      className="min-h-[38px] px-3.5 rounded-xl bg-zinc-900 border border-zinc-700 text-xs font-semibold text-zinc-100 inline-flex items-center gap-1.5"
+                    >
+                      <KeyRound className="w-3.5 h-3.5 text-orange-400" />
+                      Room ID/Pass
+                    </button>
+                    <button
+                      type="button"
+                      disabled={seqBusyId === sequenceOverview.activeMatch.id}
+                      onClick={() =>
+                        void handleSeqControl(
+                          sequenceOverview.activeMatch!.id,
+                          'start_match',
+                          undefined,
+                          `${sequenceOverview.activeMatch!.title} is now LIVE · ONGOING.`
+                        )
+                      }
+                      className="min-h-[38px] px-3.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-emerald-500 disabled:opacity-50"
+                    >
+                      <Play className="w-3.5 h-3.5" />
+                      Start Match (Live)
+                    </button>
+                  </div>
+                </div>
+              )}
+
+            {sequenceOverview.pendingRecoveryMatch && (
+              <div className="p-4 rounded-xl bg-red-950/40 border border-red-600/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <p className="text-xs font-bold uppercase tracking-wide text-red-300">
+                    Cancelled Match Recovery Required
+                  </p>
+                  <p className="text-sm text-white font-semibold">
+                    {sequenceOverview.pendingRecoveryMatch.title} ({sequenceOverview.pendingRecoveryMatch.matchType}) was cancelled.
+                  </p>
+                  <p className="text-xs text-red-200/80">
+                    Queue is safely held (next match will NOT skip automatically). Choose how to resume the sequence:
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={seqBusyId === sequenceOverview.pendingRecoveryMatch.id}
+                    onClick={() =>
+                      void handleSeqControl(
+                        sequenceOverview.pendingRecoveryMatch!.id,
+                        'recover_recreate_slot',
+                        undefined,
+                        `Re-created ${sequenceOverview.pendingRecoveryMatch!.matchType} slot and opened registration.`
+                      )
+                    }
+                    className="min-h-[38px] px-3.5 rounded-xl bg-orange-600 text-white text-xs font-semibold hover:bg-orange-500 disabled:opacity-50"
+                  >
+                    Re-create Same Mode Slot
+                  </button>
+                  <button
+                    type="button"
+                    disabled={seqBusyId === sequenceOverview.pendingRecoveryMatch.id}
+                    onClick={() =>
+                      void handleSeqControl(
+                        sequenceOverview.pendingRecoveryMatch!.id,
+                        'recover_unlock_next',
+                        undefined,
+                        `Unlocked next match after cancelled ${sequenceOverview.pendingRecoveryMatch!.title}.`
+                      )
+                    }
+                    className="min-h-[38px] px-3.5 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-100 text-xs font-semibold hover:bg-zinc-800 disabled:opacity-50"
+                  >
+                    Unlock Next Match in Queue
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+              <div className="p-4 rounded-xl bg-zinc-900/90 border border-zinc-800 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                    Active Match
+                  </span>
+                  {sequenceOverview.activeMatch && (
+                    <span className="px-2 py-0.5 rounded bg-orange-500/15 border border-orange-500/40 text-orange-300 font-bold uppercase text-[10px]">
+                      {getMatchDisplayStatus(sequenceOverview.activeMatch)}
+                    </span>
+                  )}
+                </div>
+                {sequenceOverview.activeMatch ? (
+                  <>
+                    <p className="text-sm font-bold text-white">
+                      {sequenceOverview.activeMatch.title}
+                    </p>
+                    <p className="text-zinc-400">
+                      Mode: <strong className="text-zinc-200">{sequenceOverview.activeMatch.matchType}</strong> · Joined:{' '}
+                      <strong className="font-mono-num text-white">
+                        {sequenceOverview.activeMatch.slotsFilled}/{sequenceOverview.activeMatch.maxSlots}
+                      </strong>{' '}
+                      · Available:{' '}
+                      <strong className="font-mono-num text-emerald-400">
+                        {Math.max(
+                          0,
+                          sequenceOverview.activeMatch.maxSlots - sequenceOverview.activeMatch.slotsFilled
+                        )}
+                      </strong>
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-zinc-400">No active match right now.</p>
+                )}
+              </div>
+
+              <div className="p-4 rounded-xl bg-zinc-900/90 border border-zinc-800 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                    Next Match in Queue
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-zinc-950 border border-zinc-700 text-zinc-300 font-bold uppercase text-[10px]">
+                    Locked Until Completed
+                  </span>
+                </div>
+                {sequenceOverview.nextMatch ? (
+                  <>
+                    <p className="text-sm font-bold text-white">
+                      {sequenceOverview.nextMatch.title}
+                    </p>
+                    <p className="text-zinc-400">
+                      Mode: <strong className="text-zinc-200">{sequenceOverview.nextMatch.matchType}</strong> · Entry:{' '}
+                      <strong className="font-mono-num text-zinc-200">
+                        ₹{sequenceOverview.nextMatch.entryFee}
+                      </strong>
+                      {sequenceOverview.nextMatch.cycleNumber
+                        ? ` · Cycle ${sequenceOverview.nextMatch.cycleNumber}`
+                        : ''}
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-zinc-400">Next Solo → Duo → Squad cycle auto-generates upon completion.</p>
+                )}
+              </div>
+            </div>
+          </div>
+
           {/* Solo / Duo / Squad Mode Artwork Manager */}
           <div className="p-4 sm:p-5 rounded-2xl bg-[#141418] border border-zinc-800 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2679,6 +2734,7 @@ export function AdminPage({
               const t2 = m.fixedPrizes?.[2] ?? 0;
               const t3 = m.fixedPrizes?.[3] ?? 0;
               const regState = getMatchRegistrationState(m);
+              const displayStatus = getMatchDisplayStatus(m);
               const extraInfo = isInExtraJoiningWindow(m);
               const capVal = capacityDrafts[m.id] ?? String(m.maxSlots);
               const isBusy = seqBusyId === m.id;
@@ -2686,7 +2742,11 @@ export function AdminPage({
                 <div
                   key={m.id}
                   className={`p-4 rounded-2xl bg-[#141418] border space-y-3 ${
-                    regState === 'open' ? 'border-emerald-600/50' : 'border-zinc-800'
+                    displayStatus === 'ongoing'
+                      ? 'border-emerald-400/70'
+                      : regState === 'open'
+                      ? 'border-emerald-600/50'
+                      : 'border-zinc-800'
                   }`}
                 >
                   <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -2703,8 +2763,10 @@ export function AdminPage({
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <span
-                            className={`inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold uppercase border ${
-                              regState === 'open'
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase border ${
+                              displayStatus === 'ongoing'
+                                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50'
+                                : regState === 'open'
                                 ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
                                 : regState === 'locked'
                                 ? 'bg-zinc-900 text-zinc-400 border-zinc-700'
@@ -2715,7 +2777,10 @@ export function AdminPage({
                                 : 'bg-zinc-800 text-zinc-300 border-zinc-700'
                             }`}
                           >
-                            {regState === 'open' && (extraInfo.activeInWindow || extraInfo.pastStartExtended)
+                            {displayStatus === 'ongoing' && <Radio className="w-3 h-3 animate-pulse" />}
+                            {displayStatus === 'ongoing'
+                              ? 'LIVE · ONGOING'
+                              : regState === 'open' && (extraInfo.activeInWindow || extraInfo.pastStartExtended)
                               ? 'OPEN (+10m EXTRA)'
                               : regState}
                           </span>
@@ -2798,134 +2863,190 @@ export function AdminPage({
                   </div>
 
                   {/* Sequential Unlock & Capacity Controls Bar */}
-                  {m.status !== 'cancelled' && (
-                    <div className="pt-3 border-t border-zinc-800/80 flex flex-wrap items-center justify-between gap-2.5">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {m.status !== 'completed' && (
-                          <>
-                            <button
-                              type="button"
-                              disabled={isBusy || regState === 'open' || m.slotsFilled >= m.maxSlots}
-                              onClick={() =>
-                                void handleSeqControl(
-                                  m.id,
-                                  'open_registration',
-                                  undefined,
-                                  `Opened registration for ${m.title}.`
-                                )
-                              }
-                              className="min-h-[34px] px-2.5 rounded-lg bg-emerald-600/20 border border-emerald-600/40 text-emerald-300 text-[11px] font-semibold disabled:opacity-40"
-                            >
-                              Open Registration
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isBusy || regState === 'paused'}
-                              onClick={() =>
-                                void handleSeqControl(
-                                  m.id,
-                                  'pause_registration',
-                                  undefined,
-                                  `Paused registration for ${m.title}.`
-                                )
-                              }
-                              className="min-h-[34px] px-2.5 rounded-lg bg-amber-600/20 border border-amber-600/40 text-amber-300 text-[11px] font-semibold disabled:opacity-40"
-                            >
-                              Pause Registration
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isBusy || regState === 'closed'}
-                              onClick={() =>
-                                void handleSeqControl(
-                                  m.id,
-                                  'close_registration',
-                                  undefined,
-                                  `Closed registration for ${m.title}.`
-                                )
-                              }
-                              className="min-h-[34px] px-2.5 rounded-lg bg-red-600/20 border border-red-600/40 text-red-300 text-[11px] font-semibold disabled:opacity-40"
-                            >
-                              Close Registration
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isBusy || regState === 'full'}
-                              onClick={() =>
-                                void handleSeqControl(
-                                  m.id,
-                                  'mark_full',
-                                  undefined,
-                                  `${m.title} marked FULL and next match unlocked.`
-                                )
-                              }
-                              className="min-h-[34px] px-2.5 rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-200 text-[11px] font-semibold disabled:opacity-40"
-                            >
-                              Mark Match Full
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() =>
-                                void handleSeqControl(
-                                  m.id,
-                                  'mark_completed',
-                                  undefined,
-                                  `${m.title} marked COMPLETED.`
-                                )
-                              }
-                              className="min-h-[34px] px-2.5 rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-200 text-[11px] font-semibold disabled:opacity-40"
-                            >
-                              Mark Match Completed
-                            </button>
-                          </>
-                        )}
+                  {m.status === 'cancelled' && m.recoveryResolved !== true ? (
+                    <div className="pt-3 border-t border-red-800/40 flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] text-red-300 font-semibold">
+                        Cancelled match holding queue — choose admin recovery action:
+                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
                           disabled={isBusy}
                           onClick={() =>
                             void handleSeqControl(
                               m.id,
-                              'unlock_next',
+                              'recover_recreate_slot',
                               undefined,
-                              `Unlocked next eligible tournament after ${m.title}.`
+                              `Re-created ${m.matchType} slot and opened registration.`
                             )
                           }
-                          className="min-h-[34px] px-2.5 rounded-lg bg-orange-500/20 border border-orange-500/40 text-orange-300 text-[11px] font-semibold disabled:opacity-40"
+                          className="min-h-[34px] px-3 rounded-lg bg-orange-600 text-white text-[11px] font-semibold hover:bg-orange-500 disabled:opacity-40"
+                        >
+                          Re-create Same Mode Slot
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() =>
+                            void handleSeqControl(
+                              m.id,
+                              'recover_unlock_next',
+                              undefined,
+                              `Unlocked next match in sequence after ${m.title}.`
+                            )
+                          }
+                          className="min-h-[34px] px-3 rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-200 text-[11px] font-semibold hover:bg-zinc-700 disabled:opacity-40"
                         >
                           Unlock Next Match
                         </button>
                       </div>
-
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[11px] text-zinc-400">Capacity:</span>
-                        <input
-                          type="number"
-                          min={Math.max(2, m.slotsFilled)}
-                          max={200}
-                          value={capVal}
-                          onChange={(e) =>
-                            setCapacityDrafts((prev) => ({ ...prev, [m.id]: e.target.value }))
-                          }
-                          className="w-16 min-h-[32px] px-2 bg-zinc-900 border border-zinc-700 rounded-lg text-xs text-white font-mono-num"
-                        />
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() =>
-                            void handleSeqControl(
-                              m.id,
-                              'set_capacity',
-                              { maxSlots: Number(capVal) || m.maxSlots },
-                              `Updated capacity for ${m.title}.`
-                            )
-                          }
-                          className="min-h-[32px] px-2.5 rounded-lg bg-zinc-800 border border-zinc-700 text-[11px] font-semibold text-zinc-200 hover:bg-zinc-700"
-                        >
-                          Set Player Capacity
-                        </button>
-                      </div>
                     </div>
+                  ) : (
+                    m.status !== 'cancelled' && (
+                      <div className="pt-3 border-t border-zinc-800/80 flex flex-wrap items-center justify-between gap-2.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {m.status !== 'completed' && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={isBusy || m.status === 'live' || regState === 'open' || m.slotsFilled >= m.maxSlots}
+                                onClick={() =>
+                                  void handleSeqControl(
+                                    m.id,
+                                    'open_registration',
+                                    undefined,
+                                    `Opened registration for ${m.title}.`
+                                  )
+                                }
+                                className="min-h-[34px] px-2.5 rounded-lg bg-emerald-600/20 border border-emerald-600/40 text-emerald-300 text-[11px] font-semibold disabled:opacity-40"
+                              >
+                                Open Registration
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusy || m.status === 'live'}
+                                onClick={() =>
+                                  void handleSeqControl(
+                                    m.id,
+                                    'start_match',
+                                    undefined,
+                                    `${m.title} is now LIVE · ONGOING.`
+                                  )
+                                }
+                                className="min-h-[34px] px-2.5 rounded-lg bg-emerald-600 text-white text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-40"
+                              >
+                                <Play className="w-3 h-3" />
+                                Start Match (Live)
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusy || regState === 'paused'}
+                                onClick={() =>
+                                  void handleSeqControl(
+                                    m.id,
+                                    'pause_registration',
+                                    undefined,
+                                    `Paused registration for ${m.title}.`
+                                  )
+                                }
+                                className="min-h-[34px] px-2.5 rounded-lg bg-amber-600/20 border border-amber-600/40 text-amber-300 text-[11px] font-semibold disabled:opacity-40"
+                              >
+                                Pause Registration
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusy || regState === 'closed'}
+                                onClick={() =>
+                                  void handleSeqControl(
+                                    m.id,
+                                    'close_registration',
+                                    undefined,
+                                    `Closed registration for ${m.title}.`
+                                  )
+                                }
+                                className="min-h-[34px] px-2.5 rounded-lg bg-red-600/20 border border-red-600/40 text-red-300 text-[11px] font-semibold disabled:opacity-40"
+                              >
+                                Close Registration
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusy || regState === 'full'}
+                                onClick={() =>
+                                  void handleSeqControl(
+                                    m.id,
+                                    'mark_full',
+                                    undefined,
+                                    `${m.title} marked FULL. Next match stays locked until Completed.`
+                                  )
+                                }
+                                className="min-h-[34px] px-2.5 rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-200 text-[11px] font-semibold disabled:opacity-40"
+                              >
+                                Mark Match Full
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() =>
+                                  void handleSeqControl(
+                                    m.id,
+                                    'mark_completed',
+                                    undefined,
+                                    `${m.title} marked COMPLETED.`
+                                  )
+                                }
+                                className="min-h-[34px] px-2.5 rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-200 text-[11px] font-semibold disabled:opacity-40"
+                              >
+                                Mark Match Completed
+                              </button>
+                            </>
+                          )}
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() =>
+                              void handleSeqControl(
+                                m.id,
+                                'unlock_next',
+                                undefined,
+                                `Unlocked next eligible tournament after ${m.title}.`
+                              )
+                            }
+                            className="min-h-[34px] px-2.5 rounded-lg bg-orange-500/20 border border-orange-500/40 text-orange-300 text-[11px] font-semibold disabled:opacity-40"
+                          >
+                            Unlock Next Match
+                          </button>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[11px] text-zinc-400">Capacity:</span>
+                          <input
+                            type="number"
+                            min={Math.max(2, m.slotsFilled)}
+                            max={200}
+                            value={capVal}
+                            onChange={(e) =>
+                              setCapacityDrafts((prev) => ({ ...prev, [m.id]: e.target.value }))
+                            }
+                            className="w-16 min-h-[32px] px-2 bg-zinc-900 border border-zinc-700 rounded-lg text-xs text-white font-mono-num"
+                          />
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() =>
+                              void handleSeqControl(
+                                m.id,
+                                'set_capacity',
+                                { maxSlots: Number(capVal) || m.maxSlots },
+                                `Updated capacity for ${m.title}.`
+                              )
+                            }
+                            className="min-h-[32px] px-2.5 rounded-lg bg-zinc-800 border border-zinc-700 text-[11px] font-semibold text-zinc-200 hover:bg-zinc-700"
+                          >
+                            Set Player Capacity
+                          </button>
+                        </div>
+                      </div>
+                    )
                   )}
                 </div>
               );
@@ -3589,29 +3710,79 @@ export function AdminPage({
             Platform &amp; Payment Settings
           </h2>
 
-          <div className="p-4 rounded-xl bg-zinc-900 border border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <p className="text-xs font-semibold uppercase tracking-wider text-amber-400">
-                Active Deposit Method · Verified Razorpay Merchant QR Only
-              </p>
-              <p className="text-xs text-zinc-300">
-                QR Status:{' '}
-                <span className="font-mono-num text-white font-bold">
-                  {settings.qrDestinationVerified && settings.razorpayQrId
-                    ? `Verified (${settings.razorpayQrId})`
-                    : 'Paused — Verification Required'}
-                </span>{' '}
-                · Gmail Monitor:{' '}
-                <span className="font-mono-num text-emerald-300">{GMAIL_MONITOR_EMAIL}</span>
-              </p>
+          <div className="p-4 rounded-xl bg-zinc-900 border border-zinc-800 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1">
+                <p className="text-xs font-semibold uppercase tracking-wider text-amber-400">
+                  Active Deposit Method · Verified Razorpay Merchant QR &amp; Gmail Automation
+                </p>
+                <p className="text-xs text-zinc-300">
+                  QR Status:{' '}
+                  <span className="font-mono-num text-white font-bold">
+                    {settings.qrDestinationVerified && settings.razorpayQrId
+                      ? `Verified (${settings.razorpayQrId})`
+                      : 'Paused — Verification Required'}
+                  </span>
+                </p>
+                <p className="text-xs text-zinc-300">
+                  Gmail Monitor ({GMAIL_MONITOR_EMAIL}):{' '}
+                  <span
+                    className={`font-semibold ${
+                      pvState?.gmailConfig.connected ? 'text-emerald-300' : 'text-amber-300'
+                    }`}
+                  >
+                    {pvState?.gmailConfig.connected
+                      ? `Connected (${pvState.gmailConfig.connectedEmail || GMAIL_MONITOR_EMAIL})`
+                      : `Disconnected (${pvState?.gmailConfig.syncStatus || 'disconnected'})`}
+                  </span>{' '}
+                  · Mode:{' '}
+                  <span className="font-semibold text-white">
+                    {pvState?.gmailConfig.mode === 'automatic_credit'
+                      ? 'Automatic Credit'
+                      : 'Monitoring Only'}
+                  </span>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTab('verification')}
+                className="min-h-[40px] px-4 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-semibold hover:bg-amber-500/25 shrink-0"
+              >
+                Manage QR &amp; Gmail Sync
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setTab('verification')}
-              className="min-h-[40px] px-4 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-semibold hover:bg-amber-500/25 shrink-0"
-            >
-              Manage QR &amp; Gmail Sync
-            </button>
+
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <button
+                type="button"
+                disabled={pvBusy}
+                onClick={() => void handleConnectGmailMonitor()}
+                className="min-h-[38px] px-3.5 rounded-xl bg-gradient-to-r from-red-600 to-orange-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60"
+              >
+                <Link2 className="w-3.5 h-3.5" />
+                {pvState?.gmailConfig.connected ? 'Reconnect Gmail' : 'Connect Gmail'}
+              </button>
+              <button
+                type="button"
+                disabled={pvBusy || !pvState?.gmailConfig.connected}
+                onClick={() => void handleSyncGmailNow()}
+                className="min-h-[38px] px-3.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${pvBusy ? 'animate-spin' : ''}`} />
+                Sync Now
+              </button>
+              {pvState?.gmailConfig.connected && (
+                <button
+                  type="button"
+                  disabled={pvBusy}
+                  onClick={() => void handleDisconnectGmailMonitor()}
+                  className="min-h-[38px] px-3.5 rounded-xl bg-zinc-950 border border-zinc-700 text-zinc-200 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60"
+                >
+                  <Unlink className="w-3.5 h-3.5" />
+                  Disconnect Gmail
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

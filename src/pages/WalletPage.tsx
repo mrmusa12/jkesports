@@ -257,6 +257,7 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
         restoreDraftIfPresent(true);
         void loadWalletData();
+        void refreshProfile();
       }
     };
     window.addEventListener('visibilitychange', onResume);
@@ -265,7 +266,18 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
       window.removeEventListener('visibilitychange', onResume);
       window.removeEventListener('focus', onResume);
     };
-  }, [loadWalletData, restoreDraftIfPresent]);
+  }, [loadWalletData, refreshProfile, restoreDraftIfPresent]);
+
+  // Auto-refresh pending / under-review deposits every 15s so Gmail confirmation updates wallet balance live
+  useEffect(() => {
+    if (!profile) return;
+    const hasPendingDeposit = deposits.some((d) => d.status === 'pending');
+    if (!hasPendingDeposit) return;
+    const poll = window.setInterval(() => {
+      void Promise.all([loadWalletData(), refreshProfile()]);
+    }, 15_000);
+    return () => window.clearInterval(poll);
+  }, [deposits, loadWalletData, profile, refreshProfile]);
 
   const handleReserveUniqueAmount = useCallback(
     async (requestedAmt: number, forceNew = false) => {
@@ -446,9 +458,9 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
       clearDepositDraft();
       setFeedback({
         type: 'ok',
-        text: `UTR ${cleanUtr} submitted for requested ₹${activeAmount} (Paid ₹${payableText}, Ref: ${effectiveReservation.id}). Status remains PENDING until Razorpay Gmail confirmation verifies your payment.`,
+        text: `UTR ${cleanUtr} submitted for ₹${activeAmount} (Paid ₹${payableText}, Ref: ${effectiveReservation.id}). Status is Under Review until the Razorpay payment-success email in Gmail matches your transaction reference, amount, and status.`,
       });
-      await loadWalletData();
+      await Promise.all([loadWalletData(), refreshProfile()]);
     } catch (err: unknown) {
       setFeedback({
         type: 'err',
@@ -621,10 +633,10 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
               <span className="font-bold text-amber-400">Step 1:</span> Enter amount &amp; lock unique paise
             </div>
             <div className="p-3 rounded-xl bg-[#141418] border border-zinc-800 text-zinc-300">
-              <span className="font-bold text-amber-400">Step 2:</span> Scan verified Razorpay QR &amp; pay EXACT amount
+              <span className="font-bold text-amber-400">Step 2:</span> Scan Permanent Razorpay QR &amp; pay EXACT amount
             </div>
             <div className="p-3 rounded-xl bg-[#141418] border border-zinc-800 text-zinc-300">
-              <span className="font-bold text-amber-400">Step 3:</span> Submit your UTR reference
+              <span className="font-bold text-amber-400">Step 3:</span> Submit your UTR / Transaction ID
             </div>
           </div>
 
@@ -778,7 +790,7 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
                       <div className="p-4 rounded-xl bg-[#141418] border border-amber-500/40 text-left space-y-2.5 w-full sm:max-w-[230px]">
                         <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-300 uppercase tracking-wider">
                           <QrCode className="w-3.5 h-3.5" />
-                          Razorpay Merchant QR
+                          Permanent Razorpay QR
                         </div>
                         <p className="font-mono-num text-xs text-zinc-300">
                           QR ID: <span className="text-white font-bold">{qrIdLabel}</span>
@@ -973,14 +985,14 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
                     className="w-full min-h-[48px] px-3.5 bg-zinc-900 border border-zinc-800 rounded-xl text-base text-white font-mono-num tracking-wider focus:outline-none focus:border-amber-500"
                   />
                   <p className="text-[11px] text-zinc-500 mt-1">
-                    8–30 alphanumeric characters ({utrNumber.length} entered) · Duplicate UTRs are blocked
+                    8–30 alphanumeric characters or Razorpay pay_... ID ({utrNumber.length} entered) · Duplicate IDs are blocked
                   </p>
                 </div>
 
                 <div className="p-3.5 rounded-xl bg-amber-950/30 border border-amber-800/50 text-xs text-amber-200 flex items-start gap-2.5 leading-relaxed">
                   <Clock className="w-4 h-4 shrink-0 text-amber-400 mt-0.5" />
                   <span>
-                    Submitting UTR keeps your deposit <strong className="text-white">PENDING</strong>. Wallet credit happens ONLY after Razorpay payment confirmation in Gmail verifies the exact paid amount (and credits only the requested ₹{activeAmount}).
+                    Submitting your UTR keeps your deposit <strong className="text-white">Under Review</strong>. Wallet credit happens ONLY after the Razorpay success email in Gmail verifies a matching transaction reference, exact paid amount, and payment status (never from UTR or screenshots alone).
                   </span>
                 </div>
 

@@ -16,6 +16,7 @@ import {
   getIstDayEpochMs,
 } from './src/lib/timetableConfig.ts';
 import {
+  buildNextSequenceCycleRecords,
   EXTRA_JOINING_WINDOW_MS,
   findNextEligibleMatchId,
   reconcileSequentialLocks,
@@ -60,6 +61,7 @@ import {
   createDefaultGmailConfig,
   expireStaleReservations,
   processRazorpayEmailsInState,
+  reconcileAwaitingUtrDepositInFinance,
   reserveUniqueDepositInFinance,
   runPaymentVerificationTestSuite,
   type DuplicatePaymentAlertRecord,
@@ -68,11 +70,6 @@ import {
   type UnmatchedTransactionRecord,
   type VerifiableDepositRecord,
 } from './src/lib/paymentVerificationEngine.ts';
-import {
-  isBlockedLegacyDestinationText,
-  isQuarantinedQrId,
-  validateReplacementRazorpayQrId,
-} from './src/lib/qrAudit.ts';
 import firebaseConfig from './firebase-applet-config.json' with { type: 'json' };
 
 function resolveServerPort(): number {
@@ -265,6 +262,7 @@ interface ServerFinanceState {
   qrVerifiedAtMs?: number;
   processedGmailMessageIds: string[];
   processedPaymentIds: string[];
+  processedUtrs: string[];
   unmatchedTransactions: UnmatchedTransactionRecord[];
   duplicatePaymentAlerts: DuplicatePaymentAlertRecord[];
   failedVerifications: FailedVerificationRecord[];
@@ -350,11 +348,27 @@ interface ServerNotificationsState {
 
 const loginAttempts = new Map<string, LoginRateRecord>();
 const sseClients = new Map<string, Set<Response>>();
+const tournamentSseClients = new Set<Response>();
 let tournamentMutexQueue: Promise<unknown> = Promise.resolve();
 let usersMutexQueue: Promise<unknown> = Promise.resolve();
 let financeMutexQueue: Promise<unknown> = Promise.resolve();
 let securityMutexQueue: Promise<unknown> = Promise.resolve();
 let notifMutexQueue: Promise<unknown> = Promise.resolve();
+
+function broadcastTournamentUpdate(reason: string, matchId?: string): void {
+  const payload = `event: matches_updated\ndata: ${JSON.stringify({
+    updatedAtMs: Date.now(),
+    reason,
+    matchId: matchId || null,
+  })}\n\n`;
+  for (const res of tournamentSseClients) {
+    try {
+      res.write(payload);
+    } catch {
+      // Drop broken pipe quietly on close
+    }
+  }
+}
 
 function withTournamentLock<T>(task: () => Promise<T> | T): Promise<T> {
   const run = tournamentMutexQueue.then(() => task(), () => task());
@@ -454,6 +468,9 @@ function buildInitialServerMatches(
       totalPayout: 0,
       status: 'upcoming',
       registrationStatus: idx === 0 ? 'open' : 'locked',
+      sequenceOrder: idx + 1,
+      cycleNumber: 1,
+      recoveryResolved: false,
       unlockedAtMs: idx === 0 ? now : undefined,
       hasRoomCredentials: false,
       winnersSummary: '',
@@ -471,22 +488,64 @@ function readTournamentState(): ServerTournamentState {
     if (fs.existsSync(TOURNAMENT_FILE)) {
       const parsed = JSON.parse(fs.readFileSync(TOURNAMENT_FILE, 'utf8')) as ServerTournamentState;
       if (Array.isArray(parsed.matches) && parsed.matches.length > 0) {
-        const normalizedMatches = parsed.matches.map((m) => {
+        const presetIndexById = new Map(BURMUNDA_PRESETS.map((p, idx) => [p.id, idx]));
+        const allUntouchedDefaults =
+          parsed.matches.length === BURMUNDA_PRESETS.length &&
+          parsed.matches.every(
+            (m) =>
+              presetIndexById.has(m.id) &&
+              m.status === 'upcoming' &&
+              (m.slotsFilled || 0) === 0 &&
+              (typeof m.sequenceOrder !== 'number' ||
+                parsed.version !== 2)
+          );
+
+        if (allUntouchedDefaults) {
+          const upgraded: ServerTournamentState = {
+            version: 2,
+            matches: buildInitialServerMatches(now, DEFAULT_TIMETABLE_SLOTS),
+            participants: Array.isArray(parsed.participants) ? parsed.participants : [],
+            updatedAtMs: now,
+          };
+          writeTournamentState(upgraded);
+          return upgraded;
+        }
+
+        const normalizedMatches = parsed.matches.map((m, idx) => {
+          const presetIdx = presetIndexById.get(m.id);
+          const inferredSeq =
+            typeof m.sequenceOrder === 'number' && Number.isFinite(m.sequenceOrder)
+              ? m.sequenceOrder
+              : presetIdx !== undefined
+              ? presetIdx + 1
+              : idx + 1;
+          const inferredCycle =
+            typeof m.cycleNumber === 'number' && Number.isFinite(m.cycleNumber)
+              ? m.cycleNumber
+              : 1;
+
+          let nextMatch: ServerStoredMatch = {
+            ...m,
+            sequenceOrder: inferredSeq,
+            cycleNumber: inferredCycle,
+          };
+
           if (m.tournamentGroup === 'burmunda_classic') {
             const preset = BURMUNDA_PRESETS.find((p) => p.id === m.id);
             if (preset && m.prizeBreakdown !== preset.prizeBreakdown) {
-              return { ...m, prizeBreakdown: preset.prizeBreakdown };
+              nextMatch = { ...nextMatch, prizeBreakdown: preset.prizeBreakdown };
             }
           } else if (m.prizeBreakdown && (/\bk\d/i.test(m.prizeBreakdown) || m.prizeBreakdown.includes('₭'))) {
-            return {
-              ...m,
+            nextMatch = {
+              ...nextMatch,
               prizeBreakdown: formatPrizeBreakdown(m.rewardType, m.perKillReward, m.fixedPrizes),
             };
           }
-          return m;
+          return nextMatch;
         });
+
         return {
-          version: parsed.version || 1,
+          version: parsed.version || 2,
           matches: reconcileSequentialLocks(normalizedMatches, { now }),
           participants: Array.isArray(parsed.participants) ? parsed.participants : [],
           updatedAtMs: parsed.updatedAtMs || now,
@@ -497,7 +556,7 @@ function readTournamentState(): ServerTournamentState {
     // Re-seed safely if file unreadable
   }
   const initial: ServerTournamentState = {
-    version: 1,
+    version: 2,
     matches: buildInitialServerMatches(now),
     participants: [],
     updatedAtMs: now,
@@ -567,40 +626,12 @@ function readFinanceState(): ServerFinanceState {
   const now = Date.now();
   const parsed = readJsonAtomic<Partial<ServerFinanceState>>(FINANCE_FILE, () => ({}));
   const defaults = createDefaultGmailConfig();
-  const rawQrId = (parsed.gmailConfig?.razorpayQrId || '').trim();
-  const rawQrImage =
-    typeof parsed.razorpayQrImageUrl === 'string' ? parsed.razorpayQrImageUrl.trim() : '';
-  const rawPayee =
-    typeof parsed.qrVerifiedPayeeName === 'string' ? parsed.qrVerifiedPayeeName.trim() : '';
-  const rawUpiDest =
-    typeof parsed.qrVerifiedUpiDestination === 'string'
-      ? parsed.qrVerifiedUpiDestination.trim()
-      : '';
-  const legacyCompromised =
-    isQuarantinedQrId(rawQrId) ||
-    isBlockedLegacyDestinationText(rawQrId) ||
-    isBlockedLegacyDestinationText(rawQrImage) ||
-    isBlockedLegacyDestinationText(rawPayee) ||
-    isBlockedLegacyDestinationText(rawUpiDest);
 
-  const shouldUseVerifiedDefault =
-    legacyCompromised || !rawQrImage || !rawQrId;
-
-  const safeQrId = shouldUseVerifiedDefault ? RAZORPAY_STATIC_QR_ID : rawQrId;
-  const safeQrImage = shouldUseVerifiedDefault
-    ? VERIFIED_RAZORPAY_QR_IMAGE_URL
-    : rawQrImage;
-  const safePayee = shouldUseVerifiedDefault
-    ? VERIFIED_RAZORPAY_PAYEE_NAME
-    : rawPayee || VERIFIED_RAZORPAY_PAYEE_NAME;
-  const safeUpiDest = shouldUseVerifiedDefault
-    ? VERIFIED_RAZORPAY_UPI_DESTINATION
-    : rawUpiDest || VERIFIED_RAZORPAY_UPI_DESTINATION;
-  const safeVerified = shouldUseVerifiedDefault
-    ? true
-    : Boolean(parsed.qrDestinationVerified) &&
-      Boolean(safeQrId) &&
-      Boolean(safeQrImage);
+  const safeQrId = RAZORPAY_STATIC_QR_ID;
+  const safeQrImage = VERIFIED_RAZORPAY_QR_IMAGE_URL;
+  const safePayee = VERIFIED_RAZORPAY_PAYEE_NAME;
+  const safeUpiDest = VERIFIED_RAZORPAY_UPI_DESTINATION;
+  const safeVerified = true;
 
   const mergedConfig: GmailMonitorConfig = {
     ...defaults,
@@ -628,12 +659,15 @@ function readFinanceState(): ServerFinanceState {
     qrDestinationVerified: safeVerified,
     qrVerifiedPayeeName: safePayee,
     qrVerifiedUpiDestination: safeUpiDest,
-    qrVerifiedAtMs: safeVerified ? (parsed.qrVerifiedAtMs || now) : undefined,
+    qrVerifiedAtMs: parsed.qrVerifiedAtMs || now,
     processedGmailMessageIds: Array.isArray(parsed.processedGmailMessageIds)
       ? parsed.processedGmailMessageIds
       : [],
     processedPaymentIds: Array.isArray(parsed.processedPaymentIds)
       ? parsed.processedPaymentIds
+      : [],
+    processedUtrs: Array.isArray(parsed.processedUtrs)
+      ? parsed.processedUtrs
       : [],
     unmatchedTransactions: Array.isArray(parsed.unmatchedTransactions)
       ? parsed.unmatchedTransactions
@@ -1336,7 +1370,12 @@ async function startServer() {
   app.use(
     compression({
       filter: (req, res) => {
-        if (req.path === '/api/notifications/stream') return false;
+        if (
+          req.path === '/api/notifications/stream' ||
+          req.path === '/api/tournaments/stream'
+        ) {
+          return false;
+        }
         return compression.filter(req, res);
       },
     })
@@ -2007,6 +2046,8 @@ async function startServer() {
                 now: syncNow,
                 gmailConnected: Boolean(gmailOAuthVault && syncNow < gmailOAuthVault.expiresAtMs),
                 mode: fin.gmailConfig.mode,
+                requireSubmittedUtr: true,
+                expectedQrId: RAZORPAY_STATIC_QR_ID,
               },
               {
                 makeId: makeServerId,
@@ -2107,19 +2148,13 @@ async function startServer() {
 
   app.get('/api/settings/public', async (_req, res) => {
     const fin = await withFinanceLock(() => readFinanceState());
-    const activeVerified = Boolean(
-      fin.qrDestinationVerified &&
-        fin.razorpayQrImageUrl &&
-        fin.gmailConfig.razorpayQrId &&
-        !isQuarantinedQrId(fin.gmailConfig.razorpayQrId)
-    );
     res.json({
       minDepositInr: fin.minDepositInr,
-      razorpayQrId: activeVerified ? fin.gmailConfig.razorpayQrId : '',
-      razorpayQrImageUrl: activeVerified ? fin.razorpayQrImageUrl : '',
-      qrDestinationVerified: activeVerified,
-      qrVerifiedPayeeName: activeVerified ? fin.qrVerifiedPayeeName : '',
-      qrVerifiedUpiDestination: activeVerified ? fin.qrVerifiedUpiDestination : '',
+      razorpayQrId: RAZORPAY_STATIC_QR_ID,
+      razorpayQrImageUrl: VERIFIED_RAZORPAY_QR_IMAGE_URL,
+      qrDestinationVerified: true,
+      qrVerifiedPayeeName: VERIFIED_RAZORPAY_PAYEE_NAME,
+      qrVerifiedUpiDestination: VERIFIED_RAZORPAY_UPI_DESTINATION,
       mode: fin.gmailConfig.mode,
       paiseMinOffset: fin.gmailConfig.paiseMinOffset,
       paiseMaxOffset: fin.gmailConfig.paiseMaxOffset,
@@ -2132,27 +2167,11 @@ async function startServer() {
     if (!admin) return;
     const incomingQrId =
       typeof req.body?.razorpayQrId === 'string' ? req.body.razorpayQrId.trim() : undefined;
-    const incomingQrImg =
-      typeof req.body?.razorpayQrImageUrl === 'string'
-        ? req.body.razorpayQrImageUrl.trim().slice(0, 350000)
-        : undefined;
-    const incomingPayee =
-      typeof req.body?.qrVerifiedPayeeName === 'string'
-        ? req.body.qrVerifiedPayeeName.trim().slice(0, 120)
-        : undefined;
-    const incomingUpi =
-      typeof req.body?.qrVerifiedUpiDestination === 'string'
-        ? req.body.qrVerifiedUpiDestination.trim().slice(0, 120)
-        : undefined;
-
-    for (const candidate of [incomingQrId, incomingQrImg, incomingPayee, incomingUpi]) {
-      if (candidate && isBlockedLegacyDestinationText(candidate)) {
-        res.status(400).json({
-          error:
-            'Blocked: Legacy @ptyes UPI destination or quarantined QR ID cannot be used.',
-        });
-        return;
-      }
+    if (incomingQrId && incomingQrId !== RAZORPAY_STATIC_QR_ID) {
+      res.status(400).json({
+        error: `Permanent Razorpay QR (${RAZORPAY_STATIC_QR_ID}) is locked and cannot be replaced.`,
+      });
+      return;
     }
 
     const updated = await withFinanceLock(() => {
@@ -2160,32 +2179,28 @@ async function startServer() {
       if (Number.isFinite(Number(req.body?.minDepositInr))) {
         fin.minDepositInr = Math.max(1, Math.min(100000, Math.round(Number(req.body.minDepositInr))));
       }
-      if (incomingQrId !== undefined) {
-        fin.gmailConfig.razorpayQrId = incomingQrId;
-      }
-      if (incomingQrImg !== undefined) {
-        fin.razorpayQrImageUrl = incomingQrImg;
-        if (!incomingQrImg) {
-          fin.qrDestinationVerified = false;
-          fin.gmailConfig.qrDestinationVerified = false;
-        }
-      }
-      if (incomingPayee !== undefined) fin.qrVerifiedPayeeName = incomingPayee;
-      if (incomingUpi !== undefined) fin.qrVerifiedUpiDestination = incomingUpi;
+      fin.gmailConfig.razorpayQrId = RAZORPAY_STATIC_QR_ID;
+      fin.razorpayQrImageUrl = VERIFIED_RAZORPAY_QR_IMAGE_URL;
+      fin.qrDestinationVerified = true;
+      fin.gmailConfig.qrDestinationVerified = true;
+      fin.qrVerifiedPayeeName = VERIFIED_RAZORPAY_PAYEE_NAME;
+      fin.gmailConfig.qrVerifiedPayeeName = VERIFIED_RAZORPAY_PAYEE_NAME;
+      fin.qrVerifiedUpiDestination = VERIFIED_RAZORPAY_UPI_DESTINATION;
+      fin.gmailConfig.qrVerifiedUpiDestination = VERIFIED_RAZORPAY_UPI_DESTINATION;
       fin.updatedAtMs = Date.now();
       writeFinanceState(fin);
       return {
         minDepositInr: fin.minDepositInr,
-        razorpayQrId: fin.gmailConfig.razorpayQrId,
-        razorpayQrImageUrl: fin.razorpayQrImageUrl,
-        qrDestinationVerified: fin.qrDestinationVerified,
+        razorpayQrId: RAZORPAY_STATIC_QR_ID,
+        razorpayQrImageUrl: VERIFIED_RAZORPAY_QR_IMAGE_URL,
+        qrDestinationVerified: true,
       };
     });
     await appendAuditLog({
       actorUid: admin.email,
       actorRole: 'admin',
       action: 'DEPOSIT_SETTINGS_UPDATED',
-      details: `minDeposit=₹${updated.minDepositInr}, qrId=${updated.razorpayQrId || 'none'}, verified=${updated.qrDestinationVerified}`,
+      details: `minDeposit=₹${updated.minDepositInr}, qrId=${RAZORPAY_STATIC_QR_ID} (locked)`,
     });
     res.json(updated);
   });
@@ -2378,85 +2393,182 @@ async function startServer() {
 
     const displayName = user?.displayName || verified.displayName || 'Player';
 
-    const outcome = await withFinanceLock(() => {
-      const fin = readFinanceState();
-      const now = Date.now();
-      if (!fin.qrDestinationVerified || !fin.razorpayQrImageUrl || !fin.gmailConfig.razorpayQrId) {
-        return {
-          status: 400 as const,
-          error:
-            'Deposits are paused until Admin uploads and verifies the replacement Razorpay Merchant QR.',
-        };
-      }
-      const minDep = Math.max(1, fin.minDepositInr || 50);
-      if (!Number.isFinite(rawAmount) || rawAmount < minDep || rawAmount > 100000) {
-        return {
-          status: 400 as const,
-          error: `Deposit amount must be between ₹${minDep} and ₹1,00,000.`,
-        };
-      }
+    const pendingNotifications: Array<{
+      userId: string;
+      title: string;
+      message: string;
+      category: 'wallet' | 'system';
+    }> = [];
+    const pendingAudits: Array<{
+      actorUid: string;
+      actorRole: 'user' | 'system';
+      action: string;
+      targetId?: string;
+      details: string;
+      amountInr?: number;
+    }> = [];
 
-      expireStaleReservations(fin, now);
+    const outcome = await withUsersLock(async () =>
+      withFinanceLock(async () =>
+        withTournamentLock(() => {
+          const fin = readFinanceState();
+          const uState = readUsersState();
+          const tState = readTournamentState();
+          const now = Date.now();
+          const minDep = Math.max(1, fin.minDepositInr || 50);
+          if (!Number.isFinite(rawAmount) || rawAmount < minDep || rawAmount > 100000) {
+            return {
+              status: 400 as const,
+              error: `Deposit amount must be between ₹${minDep} and ₹1,00,000.`,
+            };
+          }
 
-      const dup = fin.deposits.find(
-        (d) => d.normalizedUtr === normalizedUtr && d.id !== reservationId
-      );
-      if (dup) {
-        return {
-          status: 409 as const,
-          duplicate: true as const,
-          existingId: dup.id,
-          existingStatus: dup.status,
-        };
-      }
+          expireStaleReservations(fin, now);
 
-      if (reservationId) {
-        const resIdx = fin.deposits.findIndex(
-          (d) => d.id === reservationId && d.userId === verified.uid
-        );
-        if (resIdx === -1) {
-          return { status: 404 as const, error: 'Deposit reservation not found. Generate a fresh QR amount.' };
-        }
-        const reserved = fin.deposits[resIdx];
-        if (reserved.status !== 'pending') {
-          return { status: 409 as const, error: 'This deposit has already been finalized.' };
-        }
-        if (
-          reserved.reservationStatus === 'expired' ||
-          reserved.reservationStatus === 'cancelled' ||
-          (typeof reserved.reservationExpiresAtMs === 'number' && reserved.reservationExpiresAtMs <= now)
-        ) {
+          const alreadyUsedUtr =
+            fin.processedUtrs.includes(normalizedUtr) ||
+            fin.processedPaymentIds.includes(normalizedUtr);
+          if (alreadyUsedUtr) {
+            return {
+              status: 409 as const,
+              duplicate: true as const,
+              existingId: normalizedUtr,
+              existingStatus: 'approved',
+            };
+          }
+
+          const dup = fin.deposits.find(
+            (d) =>
+              d.id !== reservationId &&
+              (d.normalizedUtr === normalizedUtr ||
+                (d.emailUtrOrReference &&
+                  d.emailUtrOrReference.replace(/\s+/g, '').toUpperCase() === normalizedUtr) ||
+                (d.razorpayPaymentId &&
+                  d.razorpayPaymentId.replace(/\s+/g, '').toUpperCase() === normalizedUtr))
+          );
+          if (dup) {
+            return {
+              status: 409 as const,
+              duplicate: true as const,
+              existingId: dup.id,
+              existingStatus: dup.status,
+            };
+          }
+
+          let targetDep: ServerDepositRecord;
+          if (reservationId) {
+            const resIdx = fin.deposits.findIndex(
+              (d) => d.id === reservationId && d.userId === verified.uid
+            );
+            if (resIdx === -1) {
+              return { status: 404 as const, error: 'Deposit reservation not found. Generate a fresh QR amount.' };
+            }
+            const reserved = fin.deposits[resIdx];
+            if (reserved.status !== 'pending') {
+              return { status: 409 as const, error: 'This deposit has already been finalized.' };
+            }
+            if (
+              reserved.reservationStatus === 'expired' ||
+              reserved.reservationStatus === 'cancelled' ||
+              (typeof reserved.reservationExpiresAtMs === 'number' && reserved.reservationExpiresAtMs <= now)
+            ) {
+              return {
+                status: 410 as const,
+                error: 'Deposit reservation expired. Generate a fresh unique payable amount before submitting.',
+              };
+            }
+            targetDep = reserved;
+          } else {
+            // Fallback reservation if caller submitted directly without prior /reserve
+            targetDep = reserveUniqueDepositInFinance(fin, {
+              uid: verified.uid,
+              displayName,
+              requestedAmountInr: rawAmount,
+              now,
+              makeId: makeServerId,
+            });
+          }
+
+          targetDep.utrNumber = normalizedUtr;
+          targetDep.normalizedUtr = normalizedUtr;
+          targetDep.reservationStatus = 'utr_submitted';
+          targetDep.updatedAtMs = now;
+
+          let autoCredited = false;
+          if (targetDep.razorpayPaymentId && targetDep.emailAuthSummary?.passed) {
+            const vaultValid = Boolean(gmailOAuthVault && now < gmailOAuthVault.expiresAtMs);
+            const recon = reconcileAwaitingUtrDepositInFinance(
+              fin,
+              uState.users,
+              targetDep,
+              {
+                now,
+                gmailConnected: vaultValid,
+                mode: fin.gmailConfig.mode,
+                requireSubmittedUtr: true,
+                expectedQrId: RAZORPAY_STATIC_QR_ID,
+              },
+              {
+                makeId: makeServerId,
+                onDepositCredited: (dep) => {
+                  const { creditedNotifs } = evaluateReferralRewardsInFinance(
+                    dep.userId,
+                    fin,
+                    uState,
+                    tState
+                  );
+                  for (const cn of creditedNotifs) {
+                    pendingNotifications.push({
+                      userId: cn.userId,
+                      title: cn.title,
+                      message: cn.message,
+                      category: 'wallet',
+                    });
+                  }
+                },
+                onNotifyUser: (userId, title, message) => {
+                  pendingNotifications.push({ userId, title, message, category: 'wallet' });
+                },
+                onNotifyAdmin: (title, message) => {
+                  pendingNotifications.push({
+                    userId: 'ADMIN_DEPOSITS',
+                    title,
+                    message,
+                    category: 'wallet',
+                  });
+                },
+                onAudit: (action, targetId, details, amountInr) => {
+                  pendingAudits.push({
+                    actorUid: GMAIL_MONITOR_EMAIL,
+                    actorRole: 'system',
+                    action,
+                    targetId,
+                    details: `[utr_submit_reconcile] ${details}`,
+                    amountInr,
+                  });
+                },
+              }
+            );
+            autoCredited = recon.outcome === 'credited';
+          } else {
+            targetDep.verificationStatus = 'under_review';
+            targetDep.verificationNotes =
+              'UTR submitted. Under Review until Razorpay payment-success email in Gmail confirms matching transaction reference, amount, and status.';
+          }
+
+          fin.updatedAtMs = now;
+          uState.updatedAtMs = now;
+          writeFinanceState(fin);
+          writeUsersState(uState);
           return {
-            status: 410 as const,
-            error: 'Deposit reservation expired. Generate a fresh unique payable amount before submitting.',
+            status: 201 as const,
+            duplicate: false as const,
+            record: targetDep,
+            autoCredited,
           };
-        }
-        reserved.utrNumber = normalizedUtr;
-        reserved.normalizedUtr = normalizedUtr;
-        reserved.reservationStatus = 'utr_submitted';
-        reserved.verificationStatus =
-          reserved.verificationStatus === 'matched_monitoring' ? 'matched_monitoring' : 'pending';
-        reserved.updatedAtMs = now;
-        fin.updatedAtMs = now;
-        writeFinanceState(fin);
-        return { status: 201 as const, duplicate: false as const, record: reserved };
-      }
-
-      // Fallback reservation if caller submitted directly without prior /reserve
-      const record = reserveUniqueDepositInFinance(fin, {
-        uid: verified.uid,
-        displayName,
-        requestedAmountInr: rawAmount,
-        now,
-        makeId: makeServerId,
-      });
-      record.utrNumber = normalizedUtr;
-      record.normalizedUtr = normalizedUtr;
-      record.reservationStatus = 'utr_submitted';
-      fin.updatedAtMs = now;
-      writeFinanceState(fin);
-      return { status: 201 as const, duplicate: false as const, record };
-    });
+        })
+      )
+    );
 
     if ('error' in outcome) {
       res.status(outcome.status).json({ error: outcome.error });
@@ -2481,14 +2593,21 @@ async function startServer() {
         amountInr: rawAmount,
       });
       res.status(409).json({
-        error: `Duplicate UTR rejected: UTR ${normalizedUtr} has already been submitted (${outcome.existingStatus}).`,
+        error: `Duplicate UTR rejected: Transaction / UTR ${normalizedUtr} has already been used (${outcome.existingStatus}).`,
       });
       return;
     }
 
+    for (const n of pendingNotifications) {
+      await pushServerNotification(n);
+    }
+    for (const a of pendingAudits) {
+      await appendAuditLog(a);
+    }
+
     await pushServerNotification({
       userId: 'ADMIN_DEPOSITS',
-      title: 'New Razorpay QR UTR Submitted',
+      title: outcome.autoCredited ? 'UTR Verified & Auto-Credited' : 'New Razorpay QR UTR Under Review',
       message: `${displayName} submitted UTR ${normalizedUtr} for ₹${outcome.record.amount} (Payable: ₹${formatExactDecimalInr(outcome.record.payablePaise || inrToPaise(outcome.record.amount))}).`,
       category: 'wallet',
     });
@@ -2497,11 +2616,13 @@ async function startServer() {
       actorRole: 'user',
       action: 'DEPOSIT_SUBMITTED',
       targetId: outcome.record.id,
-      details: `UTR ${normalizedUtr} (awaiting Gmail verification, never auto-approved by UTR alone)`,
+      details: outcome.autoCredited
+        ? `UTR ${normalizedUtr} matched pre-received Razorpay Gmail email and auto-credited wallet.`
+        : `UTR ${normalizedUtr} marked Under Review awaiting Razorpay Gmail verification.`,
       amountInr: outcome.record.amount,
     });
 
-    res.status(201).json({ deposit: outcome.record });
+    res.status(201).json({ deposit: outcome.record, autoCredited: outcome.autoCredited });
   });
 
   app.get('/api/admin/deposits', async (req, res) => {
@@ -2543,6 +2664,18 @@ async function startServer() {
           }
 
           if (decision === 'approve') {
+            if (dep.razorpayPaymentId && fin.processedPaymentIds.includes(dep.razorpayPaymentId)) {
+              return {
+                status: 409,
+                body: { error: `Razorpay Payment ID ${dep.razorpayPaymentId} already credited.` },
+              };
+            }
+            if (dep.normalizedUtr && fin.processedUtrs.includes(dep.normalizedUtr)) {
+              return {
+                status: 409,
+                body: { error: `UTR ${dep.normalizedUtr} already credited.` },
+              };
+            }
             const uIdx = uState.users.findIndex((u) => u.uid === dep.userId);
             if (uIdx === -1) {
               return { status: 404, body: { error: 'Player account not found.' } };
@@ -2560,6 +2693,15 @@ async function startServer() {
             dep.updatedAtMs = now;
             if (dep.razorpayPaymentId && !fin.processedPaymentIds.includes(dep.razorpayPaymentId)) {
               fin.processedPaymentIds.unshift(dep.razorpayPaymentId);
+            }
+            if (dep.normalizedUtr && !fin.processedUtrs.includes(dep.normalizedUtr)) {
+              fin.processedUtrs.unshift(dep.normalizedUtr);
+            }
+            if (dep.emailUtrOrReference) {
+              const normEmailUtr = dep.emailUtrOrReference.replace(/\s+/g, '').toUpperCase();
+              if (normEmailUtr && !fin.processedUtrs.includes(normEmailUtr)) {
+                fin.processedUtrs.unshift(normEmailUtr);
+              }
             }
             uState.users[uIdx].walletBalance = Math.max(
               0,
@@ -2688,10 +2830,10 @@ async function startServer() {
           connected: vaultValid && fin.gmailConfig.connected,
         },
         minDepositInr: fin.minDepositInr,
-        razorpayQrImageUrl: fin.razorpayQrImageUrl,
-        qrDestinationVerified: fin.qrDestinationVerified,
-        qrVerifiedPayeeName: fin.qrVerifiedPayeeName,
-        qrVerifiedUpiDestination: fin.qrVerifiedUpiDestination,
+        razorpayQrImageUrl: VERIFIED_RAZORPAY_QR_IMAGE_URL,
+        qrDestinationVerified: true,
+        qrVerifiedPayeeName: VERIFIED_RAZORPAY_PAYEE_NAME,
+        qrVerifiedUpiDestination: VERIFIED_RAZORPAY_UPI_DESTINATION,
         qrVerifiedAtMs: fin.qrVerifiedAtMs,
         deposits: sortedDeps.slice(0, 250),
         unmatchedTransactions: fin.unmatchedTransactions.slice(0, 150),
@@ -2779,7 +2921,12 @@ async function startServer() {
       });
 
       const syncOut = await executeGmailSyncNow('connect');
-      res.json({ connectedEmail, syncResult: syncOut.result, syncError: syncOut.error });
+      res.json({
+        connectedEmail,
+        syncResult: syncOut.result,
+        creditedDeposits: syncOut.result?.creditedDeposits || [],
+        syncError: syncOut.error,
+      });
     } catch (err: unknown) {
       res.status(500).json({
         error: err instanceof Error ? err.message : 'Failed to connect Gmail monitor.',
@@ -2855,106 +3002,26 @@ async function startServer() {
           Math.min(100000, Math.round(Number(req.body.minDepositInr)))
         );
       }
-      if (typeof req.body?.razorpayQrImageUrl === 'string') {
-        const cleanImg = req.body.razorpayQrImageUrl.trim().slice(0, 350000);
-        if (cleanImg && isBlockedLegacyDestinationText(cleanImg)) {
-          return {
-            status: 400 as const,
-            body: {
-              error:
-                'Blocked: QR image contains quarantined legacy UPI/QR data.',
-            },
-          };
-        }
-        fin.razorpayQrImageUrl = cleanImg;
+      const incomingQrId =
+        typeof req.body?.razorpayQrId === 'string' ? req.body.razorpayQrId.trim() : '';
+      if (incomingQrId && incomingQrId !== RAZORPAY_STATIC_QR_ID) {
+        return {
+          status: 400 as const,
+          body: {
+            error: `Permanent Razorpay QR (${RAZORPAY_STATIC_QR_ID}) is locked and cannot be changed.`,
+          },
+        };
       }
 
-      if (typeof req.body?.razorpayQrId === 'string') {
-        const cleanQrId = req.body.razorpayQrId.trim();
-        if (cleanQrId) {
-          const qrCheck = validateReplacementRazorpayQrId(cleanQrId);
-          if (!qrCheck.valid) {
-            return {
-              status: 400 as const,
-              body: { error: qrCheck.error || 'Invalid Razorpay QR ID.' },
-            };
-          }
-          fin.gmailConfig.razorpayQrId = qrCheck.clean;
-        } else {
-          fin.gmailConfig.razorpayQrId = '';
-        }
-      }
-
-      if (typeof req.body?.qrVerifiedPayeeName === 'string') {
-        const cleanPayee = req.body.qrVerifiedPayeeName.trim().slice(0, 120);
-        if (isBlockedLegacyDestinationText(cleanPayee)) {
-          return {
-            status: 400 as const,
-            body: { error: 'Blocked: Legacy payee destination is not permitted.' },
-          };
-        }
-        fin.qrVerifiedPayeeName = cleanPayee;
-        fin.gmailConfig.qrVerifiedPayeeName = cleanPayee;
-      }
-
-      if (typeof req.body?.qrVerifiedUpiDestination === 'string') {
-        const cleanUpi = req.body.qrVerifiedUpiDestination.trim().slice(0, 120);
-        if (isBlockedLegacyDestinationText(cleanUpi)) {
-          return {
-            status: 400 as const,
-            body: {
-              error:
-                'Blocked: Legacy @ptyes UPI destination cannot be activated.',
-            },
-          };
-        }
-        fin.qrVerifiedUpiDestination = cleanUpi;
-        fin.gmailConfig.qrVerifiedUpiDestination = cleanUpi;
-      }
-
-      if (typeof req.body?.qrDestinationVerified === 'boolean') {
-        if (req.body.qrDestinationVerified) {
-          const qrCheck = validateReplacementRazorpayQrId(fin.gmailConfig.razorpayQrId || '');
-          if (!qrCheck.valid) {
-            return {
-              status: 400 as const,
-              body: {
-                error:
-                  qrCheck.error ||
-                  'Enter a valid replacement Razorpay Merchant QR ID before activating.',
-              },
-            };
-          }
-          if (!fin.razorpayQrImageUrl) {
-            return {
-              status: 400 as const,
-              body: {
-                error:
-                  'Upload and scan the replacement Razorpay Merchant QR image before activating.',
-              },
-            };
-          }
-          if (!fin.qrVerifiedPayeeName || !fin.qrVerifiedUpiDestination) {
-            return {
-              status: 400 as const,
-              body: {
-                error:
-                  'Confirm both the verified Razorpay Recipient Name and UPI Destination from an external UPI app scan before activating.',
-              },
-            };
-          }
-          fin.qrDestinationVerified = true;
-          fin.gmailConfig.qrDestinationVerified = true;
-          fin.qrVerifiedAtMs = now;
-        } else {
-          fin.qrDestinationVerified = false;
-          fin.gmailConfig.qrDestinationVerified = false;
-          fin.qrVerifiedAtMs = undefined;
-        }
-      } else if (!fin.razorpayQrImageUrl || !fin.gmailConfig.razorpayQrId) {
-        fin.qrDestinationVerified = false;
-        fin.gmailConfig.qrDestinationVerified = false;
-      }
+      fin.gmailConfig.razorpayQrId = RAZORPAY_STATIC_QR_ID;
+      fin.razorpayQrImageUrl = VERIFIED_RAZORPAY_QR_IMAGE_URL;
+      fin.qrVerifiedPayeeName = VERIFIED_RAZORPAY_PAYEE_NAME;
+      fin.gmailConfig.qrVerifiedPayeeName = VERIFIED_RAZORPAY_PAYEE_NAME;
+      fin.qrVerifiedUpiDestination = VERIFIED_RAZORPAY_UPI_DESTINATION;
+      fin.gmailConfig.qrVerifiedUpiDestination = VERIFIED_RAZORPAY_UPI_DESTINATION;
+      fin.qrDestinationVerified = true;
+      fin.gmailConfig.qrDestinationVerified = true;
+      fin.qrVerifiedAtMs = fin.qrVerifiedAtMs || now;
 
       fin.updatedAtMs = now;
       writeFinanceState(fin);
@@ -2977,7 +3044,7 @@ async function startServer() {
         actorUid: admin.email,
         actorRole: 'admin',
         action: 'PAYMENT_VERIFICATION_CONFIG_UPDATED',
-        details: `mode=${mode}, qrId=${result.body.gmailConfig.razorpayQrId || 'none'}, qrVerified=${result.body.qrDestinationVerified}, paise=${result.body.gmailConfig.paiseMinOffset}..${result.body.gmailConfig.paiseMaxOffset}, expiry=${result.body.gmailConfig.reservationExpiryMinutes}m, minDep=₹${result.body.minDepositInr}`,
+        details: `mode=${mode}, qrId=${RAZORPAY_STATIC_QR_ID} (locked), paise=${result.body.gmailConfig.paiseMinOffset}..${result.body.gmailConfig.paiseMaxOffset}, expiry=${result.body.gmailConfig.reservationExpiryMinutes}m, minDep=₹${result.body.minDepositInr}`,
       });
     }
     res.status(result.status).json(result.body);
@@ -3012,7 +3079,10 @@ async function startServer() {
       res.status(400).json({ error: syncOut.error || 'Gmail sync failed.' });
       return;
     }
-    res.json({ result: syncOut.result });
+    res.json({
+      result: syncOut.result,
+      creditedDeposits: syncOut.result?.creditedDeposits || [],
+    });
   });
 
   app.post('/api/admin/payment-verification/resolve', async (req, res) => {
@@ -3055,6 +3125,15 @@ async function startServer() {
             if (fin.processedPaymentIds.includes(rec.paymentId)) {
               return { status: 409 as const, body: { error: `Payment ID ${rec.paymentId} already credited.` } };
             }
+            const normRecUtr = rec.utrOrReference
+              ? rec.utrOrReference.replace(/\s+/g, '').toUpperCase()
+              : '';
+            if (normRecUtr && fin.processedUtrs.includes(normRecUtr)) {
+              return { status: 409 as const, body: { error: `Transaction/UTR ${normRecUtr} already credited.` } };
+            }
+            if (dep.normalizedUtr && fin.processedUtrs.includes(dep.normalizedUtr)) {
+              return { status: 409 as const, body: { error: `User UTR ${dep.normalizedUtr} already credited.` } };
+            }
             const player = uState.users.find((u) => u.uid === dep.userId);
             if (!player) {
               return { status: 404 as const, body: { error: 'Player account not found.' } };
@@ -3068,10 +3147,17 @@ async function startServer() {
             );
 
             fin.processedPaymentIds.unshift(rec.paymentId);
+            if (normRecUtr && !fin.processedUtrs.includes(normRecUtr)) {
+              fin.processedUtrs.unshift(normRecUtr);
+            }
+            if (dep.normalizedUtr && !fin.processedUtrs.includes(dep.normalizedUtr)) {
+              fin.processedUtrs.unshift(dep.normalizedUtr);
+            }
             dep.status = 'approved';
             dep.reservationStatus = 'completed';
             dep.verificationStatus = 'success';
             dep.razorpayPaymentId = rec.paymentId;
+            if (rec.utrOrReference) dep.emailUtrOrReference = rec.utrOrReference;
             dep.gmailMessageId = rec.gmailMessageId;
             dep.actualPaidPaise = rec.amountPaise;
             dep.actualPaidInr = rec.payableAmountInr;
@@ -3111,7 +3197,7 @@ async function startServer() {
 
             return {
               status: 200 as const,
-              body: { record: rec, deposit: dep },
+              body: { record: rec, deposit: dep, creditedDeposits: [dep] },
               notifs: [
                 {
                   userId: dep.userId,
@@ -4082,6 +4168,7 @@ async function startServer() {
       targetId: matchId,
       details: `Verified ${result.processed} player stats for ${result.matchTitle}`,
     });
+    broadcastTournamentUpdate('results_verified', matchId);
 
     res.json({ ok: true, processed: result.processed });
   });
@@ -4510,7 +4597,33 @@ async function startServer() {
     res.json({ user: result });
   });
 
-  // --- Sequential Tournament Unlock Backend API (Atomic Single-Flight Lock) ---
+  // --- Sequential Tournament Unlock Backend API (Atomic Single-Flight Lock + Live SSE) ---
+
+  app.get('/api/tournaments/stream', (req, res) => {
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+
+    tournamentSseClients.add(res);
+    res.write(
+      `event: connected\ndata: ${JSON.stringify({ connected: true, serverTimeMs: Date.now() })}\n\n`
+    );
+
+    const heartbeat = setInterval(() => {
+      try {
+        res.write(': heartbeat\n\n');
+      } catch {
+        // Ignore broken pipe
+      }
+    }, 25000);
+
+    req.on('close', () => {
+      clearInterval(heartbeat);
+      tournamentSseClients.delete(res);
+    });
+  });
 
   app.get('/api/tournaments', async (_req, res) => {
     const state = await withTournamentLock(() => {
@@ -4524,207 +4637,345 @@ async function startServer() {
   });
 
   app.post('/api/tournaments/join', async (req, res) => {
-      const authHeader = req.headers.authorization || '';
-      const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-      const verified = bearer ? await verifyFirebaseIdToken(bearer) : null;
+    const authHeader = req.headers.authorization || '';
+    const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const verified = bearer ? await verifyFirebaseIdToken(bearer) : null;
 
-      let joinFee = 0;
-      let joinTitle = '';
-      let joinMatchType = 'Solo';
-      let joinSlots = 1;
+    const result = await withUsersLock(async () =>
+      withFinanceLock(async () =>
+        withTournamentLock(() => {
+          const now = Date.now();
+          const state = readTournamentState();
+          const uState = readUsersState();
+          const fin = readFinanceState();
 
-      const result = await withTournamentLock(() => {
-      const now = Date.now();
-      const state = readTournamentState();
-      const matchId = typeof req.body?.matchId === 'string' ? req.body.matchId.trim() : '';
-      const uid = typeof req.body?.uid === 'string' ? req.body.uid.trim() : '';
-      const displayName =
-        typeof req.body?.displayName === 'string' ? req.body.displayName.trim().slice(0, 60) : '';
-      const ffUid = typeof req.body?.ffUid === 'string' ? req.body.ffUid.trim().slice(0, 24) : '';
-      const mobileNumber =
-        typeof req.body?.mobileNumber === 'string'
-          ? req.body.mobileNumber.replace(/\D/g, '').slice(0, 15)
-          : '';
-      const slotsRequested = Math.floor(Number(req.body?.slotsRequested ?? 1));
-      const rawTeammates = Array.isArray(req.body?.teammateUids) ? req.body.teammateUids : [];
+          const matchId = typeof req.body?.matchId === 'string' ? req.body.matchId.trim() : '';
+          const uid = typeof req.body?.uid === 'string' ? req.body.uid.trim() : '';
+          const displayName =
+            typeof req.body?.displayName === 'string' ? req.body.displayName.trim().slice(0, 60) : '';
+          const ffUid = typeof req.body?.ffUid === 'string' ? req.body.ffUid.trim().slice(0, 24) : '';
+          const mobileNumber =
+            typeof req.body?.mobileNumber === 'string'
+              ? req.body.mobileNumber.replace(/\D/g, '').slice(0, 15)
+              : '';
+          const slotsRequested = Math.floor(Number(req.body?.slotsRequested ?? 1));
+          const rawTeammates = Array.isArray(req.body?.teammateUids) ? req.body.teammateUids : [];
 
-      if (!matchId || !uid || ffUid.length < 5 || mobileNumber.length < 10) {
-        return {
-          status: 400,
-          body: { error: 'Valid matchId, player uid, Free Fire UID, and WhatsApp Number are required.' },
-        };
-      }
+          if (!matchId || !uid || ffUid.length < 5 || mobileNumber.length < 10) {
+            return {
+              status: 400,
+              body: { error: 'Valid matchId, player uid, Free Fire UID, and WhatsApp Number are required.' },
+              notifs: [] as Array<{ userId: string; title: string; message: string; category: 'match' | 'wallet' | 'room' | 'system' }>,
+              becameFull: false,
+              fullMatchTitle: '',
+              fullMatchId: '',
+              slotsDisplay: '',
+            };
+          }
 
-      const mIdx = state.matches.findIndex((m) => m.id === matchId);
-      if (mIdx === -1) {
-        return { status: 404, body: { error: 'Tournament match not found.' } };
-      }
+          const mIdx = state.matches.findIndex((m) => m.id === matchId);
+          if (mIdx === -1) {
+            return {
+              status: 404,
+              body: { error: 'Tournament match not found.' },
+              notifs: [],
+              becameFull: false,
+              fullMatchTitle: '',
+              fullMatchId: '',
+              slotsDisplay: '',
+            };
+          }
 
-      const curMatch = state.matches[mIdx];
-      const regStatus: MatchRegistrationStatus = curMatch.registrationStatus || 'locked';
+          const curMatch = state.matches[mIdx];
+          const regStatus: MatchRegistrationStatus = curMatch.registrationStatus || 'locked';
 
-      if (curMatch.status === 'cancelled' || regStatus === 'cancelled') {
-        return { status: 409, body: { error: 'This tournament has been cancelled.' } };
-      }
-      if (curMatch.status === 'completed' || regStatus === 'completed') {
-        return { status: 409, body: { error: 'This tournament is already completed.' } };
-      }
-      if (regStatus === 'locked') {
-        return {
-          status: 403,
-          body: {
-            error:
-              'Tournament is locked (Coming Soon). Complete or fill the currently active tournament first.',
-          },
-        };
-      }
-      if (regStatus === 'paused') {
-        return { status: 403, body: { error: 'Registration is temporarily paused by admin.' } };
-      }
-      if (regStatus === 'closed') {
-        return { status: 403, body: { error: 'Registration has been closed by admin.' } };
-      }
-      if (regStatus === 'full' || curMatch.slotsFilled >= curMatch.maxSlots) {
-        return { status: 409, body: { error: 'All slots in this tournament are FULL.' } };
-      }
+          if (curMatch.status === 'cancelled' || regStatus === 'cancelled') {
+            return {
+              status: 409,
+              body: { error: 'This tournament has been cancelled.' },
+              notifs: [],
+              becameFull: false,
+              fullMatchTitle: '',
+              fullMatchId: '',
+              slotsDisplay: '',
+            };
+          }
+          if (curMatch.status === 'completed' || regStatus === 'completed') {
+            return {
+              status: 409,
+              body: { error: 'This tournament is already completed.' },
+              notifs: [],
+              becameFull: false,
+              fullMatchTitle: '',
+              fullMatchId: '',
+              slotsDisplay: '',
+            };
+          }
+          if (curMatch.status === 'live') {
+            return {
+              status: 409,
+              body: { error: 'This match is already ongoing (Live). Registration is closed.' },
+              notifs: [],
+              becameFull: false,
+              fullMatchTitle: '',
+              fullMatchId: '',
+              slotsDisplay: '',
+            };
+          }
+          if (regStatus === 'locked') {
+            return {
+              status: 403,
+              body: {
+                error:
+                  'Tournament is locked (Upcoming). Complete the currently active tournament first.',
+              },
+              notifs: [],
+              becameFull: false,
+              fullMatchTitle: '',
+              fullMatchId: '',
+              slotsDisplay: '',
+            };
+          }
+          if (regStatus === 'paused') {
+            return {
+              status: 403,
+              body: { error: 'Registration is temporarily paused by admin.' },
+              notifs: [],
+              becameFull: false,
+              fullMatchTitle: '',
+              fullMatchId: '',
+              slotsDisplay: '',
+            };
+          }
+          if (regStatus === 'closed') {
+            return {
+              status: 403,
+              body: { error: 'Registration has been closed by admin.' },
+              notifs: [],
+              becameFull: false,
+              fullMatchTitle: '',
+              fullMatchId: '',
+              slotsDisplay: '',
+            };
+          }
+          if (regStatus === 'full' || curMatch.slotsFilled >= curMatch.maxSlots) {
+            return {
+              status: 409,
+              body: { error: 'All slots in this tournament are FULL.' },
+              notifs: [],
+              becameFull: false,
+              fullMatchTitle: '',
+              fullMatchId: '',
+              slotsDisplay: '',
+            };
+          }
 
-      const maxAllowed =
-        curMatch.maxSlotsPerUser || MODE_TEAM_RULES[curMatch.matchType].maxSlotsPerUser;
-      if (!Number.isFinite(slotsRequested) || slotsRequested < 1 || slotsRequested > maxAllowed) {
-        return {
-          status: 400,
-          body: {
-            error: `For ${curMatch.matchType} matches, you can book between 1 and ${maxAllowed} slot(s).`,
-          },
-        };
-      }
+          const maxAllowed =
+            curMatch.maxSlotsPerUser || MODE_TEAM_RULES[curMatch.matchType].maxSlotsPerUser;
+          if (!Number.isFinite(slotsRequested) || slotsRequested < 1 || slotsRequested > maxAllowed) {
+            return {
+              status: 400,
+              body: {
+                error: `For ${curMatch.matchType} matches, you can book between 1 and ${maxAllowed} slot(s).`,
+              },
+              notifs: [],
+              becameFull: false,
+              fullMatchTitle: '',
+              fullMatchId: '',
+              slotsDisplay: '',
+            };
+          }
 
-      if (curMatch.slotsFilled + slotsRequested > curMatch.maxSlots) {
-        return {
-          status: 409,
-          body: { error: 'Not enough remaining slots in this match.' },
-        };
-      }
+          if (curMatch.slotsFilled + slotsRequested > curMatch.maxSlots) {
+            return {
+              status: 409,
+              body: { error: 'Not enough remaining slots in this match.' },
+              notifs: [],
+              becameFull: false,
+              fullMatchTitle: '',
+              fullMatchId: '',
+              slotsDisplay: '',
+            };
+          }
 
-      const duplicate = state.participants.some(
-        (p) => p.matchId === curMatch.id && p.uid === uid && p.paymentStatus === 'paid'
-      );
-      if (duplicate) {
-        return {
-          status: 409,
-          body: { error: 'You have already joined this tournament. Duplicate bookings are blocked.' },
-        };
-      }
+          const duplicate = state.participants.some(
+            (p) => p.matchId === curMatch.id && p.uid === uid && p.paymentStatus === 'paid'
+          );
+          if (duplicate) {
+            return {
+              status: 409,
+              body: { error: 'You have already joined this tournament. Duplicate bookings are blocked.' },
+              notifs: [],
+              becameFull: false,
+              fullMatchTitle: '',
+              fullMatchId: '',
+              slotsDisplay: '',
+            };
+          }
 
-      const totalFee = calculateBookingFee(curMatch.entryFee, slotsRequested);
-      joinFee = totalFee;
-      joinTitle = curMatch.title;
-      joinMatchType = curMatch.matchType;
-      joinSlots = slotsRequested;
+          const totalFee = calculateBookingFee(curMatch.entryFee, slotsRequested);
+          const verifiedUserIdx =
+            verified && verified.uid === uid
+              ? uState.users.findIndex((u) => u.uid === verified.uid)
+              : -1;
 
-      const cleanTeammates = rawTeammates
-        .filter((x: unknown): x is string => typeof x === 'string')
-        .map((id: string) => id.trim().slice(0, 24))
-        .filter(Boolean)
-        .slice(0, Math.max(0, slotsRequested - 1));
-
-      curMatch.slotsFilled += slotsRequested;
-      curMatch.totalCollected = (curMatch.totalCollected || 0) + totalFee;
-      curMatch.updatedAtMs = now;
-
-      let preferNextId: string | undefined;
-      if (curMatch.slotsFilled >= curMatch.maxSlots) {
-        curMatch.registrationStatus = 'full';
-        preferNextId = findNextEligibleMatchId(state.matches, curMatch.id) || undefined;
-      }
-
-      const participant: ServerStoredParticipant = {
-        uid,
-        matchId: curMatch.id,
-        matchTitle: curMatch.title,
-        matchType: curMatch.matchType,
-        rewardType: curMatch.rewardType,
-        displayName: displayName || `Player_${uid.slice(-4)}`,
-        ffUid,
-        mobileNumber,
-        slotsBooked: slotsRequested,
-        teammateUids: cleanTeammates,
-        entryFee: curMatch.entryFee,
-        totalPaid: totalFee,
-        paymentStatus: 'paid',
-        joinedAtMs: now,
-      };
-      state.participants.unshift(participant);
-      state.matches = reconcileSequentialLocks(state.matches, {
-        now,
-        preferMatchId: preferNextId,
-      });
-      state.updatedAtMs = now;
-      writeTournamentState(state);
-
-      return {
-        status: 200,
-        body: {
-          participant,
-          match: state.matches.find((m) => m.id === curMatch.id),
-          matches: sortChronologicalIds(state.matches),
-          autoUnlockedMatchId: preferNextId || null,
-        },
-      };
-    });
-
-    if (result.status === 200 && verified && verified.uid === req.body?.uid && joinFee >= 0) {
-      const refNotifs = await withUsersLock(async () =>
-        withFinanceLock(async () =>
-          withTournamentLock(() => {
-            const uState = readUsersState();
-            const fin = readFinanceState();
-            const tState = readTournamentState();
-            const uIdx = uState.users.findIndex((u) => u.uid === verified.uid);
-            const now = Date.now();
-            if (uIdx !== -1) {
-              if (joinFee > 0) {
-                uState.users[uIdx].walletBalance = Math.max(
-                  0,
-                  Math.round((uState.users[uIdx].walletBalance || 0) - joinFee)
-                );
-                uState.users[uIdx].totalSpent = Math.round((uState.users[uIdx].totalSpent || 0) + joinFee);
-                uState.users[uIdx].updatedAtMs = now;
-                fin.transactions.unshift({
-                  id: makeServerId('tx'),
-                  userId: verified.uid,
-                  userName: uState.users[uIdx].displayName,
-                  type: 'spend',
-                  amount: joinFee,
-                  status: 'completed',
-                  description: `Joined ${joinTitle} (${joinMatchType} · ${joinSlots} slot${joinSlots > 1 ? 's' : ''})`,
-                  referenceId: String(req.body?.matchId || ''),
-                  createdAtMs: now,
-                });
-              }
-              const { creditedNotifs } = evaluateReferralRewardsInFinance(
-                verified.uid,
-                fin,
-                uState,
-                tState
-              );
-              uState.updatedAtMs = now;
-              fin.updatedAtMs = now;
-              writeUsersState(uState);
-              writeFinanceState(fin);
-              return creditedNotifs;
+          if (verifiedUserIdx !== -1 && totalFee > 0) {
+            const serverBal = uState.users[verifiedUserIdx].walletBalance || 0;
+            if (serverBal < totalFee) {
+              return {
+                status: 400,
+                body: {
+                  error: `Insufficient wallet balance (₹${serverBal}). Need ₹${totalFee} to join.`,
+                },
+                notifs: [],
+                becameFull: false,
+                fullMatchTitle: '',
+                fullMatchId: '',
+                slotsDisplay: '',
+              };
             }
-            return [];
-          })
-        )
-      );
-      for (const n of refNotifs) {
+          }
+
+          const cleanTeammates = rawTeammates
+            .filter((x: unknown): x is string => typeof x === 'string')
+            .map((id: string) => id.trim().slice(0, 24))
+            .filter(Boolean)
+            .slice(0, Math.max(0, slotsRequested - 1));
+
+          curMatch.slotsFilled += slotsRequested;
+          curMatch.totalCollected = (curMatch.totalCollected || 0) + totalFee;
+          curMatch.updatedAtMs = now;
+
+          let becameFull = false;
+          if (curMatch.slotsFilled >= curMatch.maxSlots) {
+            curMatch.registrationStatus = 'full';
+            becameFull = true;
+          }
+
+          const participant: ServerStoredParticipant = {
+            uid,
+            matchId: curMatch.id,
+            matchTitle: curMatch.title,
+            matchType: curMatch.matchType,
+            rewardType: curMatch.rewardType,
+            displayName: displayName || `Player_${uid.slice(-4)}`,
+            ffUid,
+            mobileNumber,
+            slotsBooked: slotsRequested,
+            teammateUids: cleanTeammates,
+            entryFee: curMatch.entryFee,
+            totalPaid: totalFee,
+            paymentStatus: 'paid',
+            joinedAtMs: now,
+          };
+          state.participants.unshift(participant);
+          // Hold queue when FULL — do NOT unlock next match until Admin marks COMPLETED
+          state.matches = reconcileSequentialLocks(state.matches, {
+            now,
+            allowAutoUnlock: false,
+          });
+          state.updatedAtMs = now;
+          writeTournamentState(state);
+
+          const notifs: Array<{
+            userId: string;
+            title: string;
+            message: string;
+            category: 'match' | 'wallet' | 'room' | 'system';
+          }> = [];
+
+          if (becameFull) {
+            notifs.push({
+              userId: 'ADMIN_DEPOSITS',
+              title: `Match FULL: ${curMatch.title}`,
+              message: `${curMatch.matchType} lobby reached ${curMatch.slotsFilled}/${curMatch.maxSlots} capacity. Registration closed automatically — share Room ID/Password & Start Match!`,
+              category: 'match',
+            });
+          }
+
+          if (verifiedUserIdx !== -1) {
+            if (totalFee > 0) {
+              uState.users[verifiedUserIdx].walletBalance = Math.max(
+                0,
+                Math.round((uState.users[verifiedUserIdx].walletBalance || 0) - totalFee)
+              );
+              uState.users[verifiedUserIdx].totalSpent = Math.round(
+                (uState.users[verifiedUserIdx].totalSpent || 0) + totalFee
+              );
+              uState.users[verifiedUserIdx].updatedAtMs = now;
+              fin.transactions.unshift({
+                id: makeServerId('tx'),
+                userId: verified!.uid,
+                userName: uState.users[verifiedUserIdx].displayName,
+                type: 'spend',
+                amount: totalFee,
+                status: 'completed',
+                description: `Joined ${curMatch.title} (${curMatch.matchType} · ${slotsRequested} slot${slotsRequested > 1 ? 's' : ''})`,
+                referenceId: curMatch.id,
+                createdAtMs: now,
+              });
+            }
+            const { creditedNotifs } = evaluateReferralRewardsInFinance(
+              verified!.uid,
+              fin,
+              uState,
+              state
+            );
+            for (const cn of creditedNotifs) {
+              notifs.push({
+                userId: cn.userId,
+                title: cn.title,
+                message: cn.message,
+                category: 'wallet',
+              });
+            }
+            uState.updatedAtMs = now;
+            fin.updatedAtMs = now;
+            writeUsersState(uState);
+            writeFinanceState(fin);
+          }
+
+          return {
+            status: 200,
+            body: {
+              participant,
+              match: state.matches.find((m) => m.id === curMatch.id),
+              matches: sortChronologicalIds(state.matches),
+              autoUnlockedMatchId: null,
+              becameFull,
+            },
+            notifs,
+            becameFull,
+            fullMatchTitle: curMatch.title,
+            fullMatchId: curMatch.id,
+            slotsDisplay: `${curMatch.slotsFilled}/${curMatch.maxSlots}`,
+          };
+        })
+      )
+    );
+
+    if (result.status === 200) {
+      for (const n of result.notifs) {
         await pushServerNotification(n);
       }
+      if (result.becameFull) {
+        await appendAuditLog({
+          actorUid: 'system',
+          actorRole: 'system',
+          action: 'MATCH_FULL_CAPACITY',
+          targetId: result.fullMatchId,
+          details: `${result.fullMatchTitle} reached ${result.slotsDisplay}; registration auto-closed (awaiting match start & completion).`,
+        });
+      }
+      broadcastTournamentUpdate(result.becameFull ? 'match_full' : 'match_joined', matchIdFromBody(req));
     }
 
     res.status(result.status).json(result.body);
   });
+
+  function matchIdFromBody(req: Request): string | undefined {
+    return typeof req.body?.matchId === 'string' ? req.body.matchId.trim() : undefined;
+  }
 
   app.get('/api/tournaments/:id/participants', async (req, res) => {
     if (!requireAdminAuth(req, res)) return;
@@ -4749,6 +5000,7 @@ async function startServer() {
           state.matches[mIdx].scheduledAtMs = schedMs;
           state.matches[mIdx].unlockAtMs = schedMs - 10 * 60 * 1000;
           state.matches[mIdx].extraWindowEndMs = schedMs + EXTRA_JOINING_WINDOW_MS;
+          state.matches[mIdx].sequenceOrder = slot.slotNumber;
           state.matches[mIdx].updatedAtMs = now;
         }
       }
@@ -4757,6 +5009,7 @@ async function startServer() {
       writeTournamentState(state);
       return sortChronologicalIds(state.matches);
     });
+    broadcastTournamentUpdate('timetable_synced');
     res.json({ matches: result });
   });
 
@@ -4796,6 +5049,11 @@ async function startServer() {
       const resolvedBreakdown =
         (typeof input.prizeBreakdown === 'string' && input.prizeBreakdown.trim()) ||
         formatPrizeBreakdown(rewardType, resolvedPerKill, resolvedFixed);
+
+      const maxSeq = state.matches.reduce(
+        (max, m, i) => Math.max(max, typeof m.sequenceOrder === 'number' ? m.sequenceOrder : i + 1),
+        0
+      );
 
       const existingIdx = id ? state.matches.findIndex((m) => m.id === id) : -1;
       let savedId = id;
@@ -4854,6 +5112,9 @@ async function startServer() {
           totalPayout: 0,
           status: 'upcoming',
           registrationStatus: 'locked',
+          sequenceOrder: maxSeq + 1,
+          cycleNumber: 1,
+          recoveryResolved: false,
           hasRoomCredentials: false,
           winnersSummary: '',
           isSpecialEvent: Boolean(input.isSpecialEvent),
@@ -4872,181 +5133,447 @@ async function startServer() {
       return { id: savedId, matches: sortChronologicalIds(state.matches) };
     });
 
+    broadcastTournamentUpdate('match_saved', result.id);
     res.json(result);
   });
 
   app.post('/api/tournaments/:id/admin-action', async (req, res) => {
-    if (!requireAdminAuth(req, res)) return;
+    const admin = requireAdminAuth(req, res);
+    if (!admin) return;
     const matchId = req.params.id;
     const action = typeof req.body?.action === 'string' ? req.body.action : '';
 
-    const result = await withTournamentLock(() => {
-      const now = Date.now();
-      const state = readTournamentState();
-      const mIdx = state.matches.findIndex((m) => m.id === matchId);
-      if (mIdx === -1) {
-        return { status: 404, body: { error: 'Tournament match not found.' } };
-      }
+    const result = await withUsersLock(async () =>
+      withFinanceLock(async () =>
+        withTournamentLock(() => {
+          const now = Date.now();
+          const state = readTournamentState();
+          const uState = readUsersState();
+          const fin = readFinanceState();
 
-      const cur = state.matches[mIdx];
-      let preferMatchId: string | undefined;
-      let allowAutoUnlock = true;
-
-      switch (action) {
-        case 'open_registration': {
-          if (cur.status === 'completed' || cur.status === 'cancelled') {
+          const mIdx = state.matches.findIndex((m) => m.id === matchId);
+          if (mIdx === -1) {
             return {
-              status: 400,
-              body: { error: 'Cannot open registration on a completed or cancelled match.' },
+              status: 404,
+              body: { error: 'Tournament match not found.' },
+              notifs: [] as Array<{
+                userId: string;
+                title: string;
+                message: string;
+                category: 'match' | 'wallet' | 'room' | 'system';
+              }>,
+              auditDetails: '',
             };
           }
-          if (cur.slotsFilled >= cur.maxSlots) {
-            return {
-              status: 400,
-              body: { error: 'Match slots are full. Increase player capacity before opening.' },
-            };
-          }
-          cur.registrationStatus = 'open';
-          cur.unlockedAtMs = now;
-          cur.updatedAtMs = now;
-          preferMatchId = cur.id;
-          break;
-        }
 
-        case 'pause_registration': {
-          if (cur.status === 'completed' || cur.status === 'cancelled') {
-            return { status: 400, body: { error: 'Match has already ended.' } };
-          }
-          cur.registrationStatus = 'paused';
-          cur.updatedAtMs = now;
-          allowAutoUnlock = false;
-          break;
-        }
+          const cur = state.matches[mIdx];
+          let preferMatchId: string | undefined;
+          let allowAutoUnlock = true;
+          const notifs: Array<{
+            userId: string;
+            title: string;
+            message: string;
+            category: 'match' | 'wallet' | 'room' | 'system';
+          }> = [];
+          let auditDetails = `${action} on ${cur.title}`;
 
-        case 'close_registration': {
-          if (cur.status === 'completed' || cur.status === 'cancelled') {
-            return { status: 400, body: { error: 'Match has already ended.' } };
-          }
-          cur.registrationStatus = 'closed';
-          cur.updatedAtMs = now;
-          allowAutoUnlock = false;
-          break;
-        }
-
-        case 'mark_full': {
-          if (cur.status === 'completed' || cur.status === 'cancelled') {
-            return { status: 400, body: { error: 'Match has already ended.' } };
-          }
-          cur.registrationStatus = 'full';
-          if (cur.slotsFilled < cur.maxSlots) {
-            cur.maxSlots = Math.max(cur.slotsFilled, 1);
-          }
-          cur.updatedAtMs = now;
-          preferMatchId = findNextEligibleMatchId(state.matches, cur.id) || undefined;
-          break;
-        }
-
-        case 'mark_completed': {
-          cur.status = 'completed';
-          cur.registrationStatus = 'completed';
-          if (typeof req.body?.winnersSummary === 'string' && req.body.winnersSummary.trim()) {
-            cur.winnersSummary = req.body.winnersSummary.trim();
-          }
-          if (typeof req.body?.totalPayout === 'number' && req.body.totalPayout >= 0) {
-            cur.totalPayout = req.body.totalPayout;
-          }
-          cur.updatedAtMs = now;
-          // Only unlock next if no other match is already active/open
-          const alreadyOpen = state.matches.some(
-            (m) => m.id !== cur.id && m.registrationStatus === 'open'
-          );
-          if (!alreadyOpen) {
-            preferMatchId = findNextEligibleMatchId(state.matches, cur.id) || undefined;
-          }
-          break;
-        }
-
-        case 'unlock_next': {
-          const nextId = findNextEligibleMatchId(state.matches, cur.id);
-          if (!nextId) {
-            return { status: 400, body: { error: 'No eligible upcoming tournament available to unlock.' } };
-          }
-          preferMatchId = nextId;
-          break;
-        }
-
-        case 'set_capacity': {
-          const nextCapacity = Math.round(Number(req.body?.maxSlots));
-          if (!Number.isFinite(nextCapacity) || nextCapacity < Math.max(2, cur.slotsFilled) || nextCapacity > 200) {
-            return {
-              status: 400,
-              body: {
-                error: `Capacity must be between ${Math.max(2, cur.slotsFilled)} (current filled slots) and 200.`,
-              },
-            };
-          }
-          cur.maxSlots = nextCapacity;
-          cur.updatedAtMs = now;
-          if (cur.slotsFilled >= cur.maxSlots && cur.status !== 'completed' && cur.status !== 'cancelled') {
-            cur.registrationStatus = 'full';
-            preferMatchId = findNextEligibleMatchId(state.matches, cur.id) || undefined;
-          } else if (cur.registrationStatus === 'full' && cur.slotsFilled < cur.maxSlots) {
-            cur.registrationStatus = 'locked';
-          }
-          break;
-        }
-
-        case 'save_room': {
-          cur.hasRoomCredentials = true;
-          cur.updatedAtMs = now;
-          break;
-        }
-
-        case 'cancel_match': {
-          cur.status = 'cancelled';
-          cur.registrationStatus = 'cancelled';
-          cur.updatedAtMs = now;
-          for (const p of state.participants) {
-            if (p.matchId === cur.id && p.paymentStatus === 'paid') {
-              p.paymentStatus = 'refunded';
+          switch (action) {
+            case 'open_registration': {
+              if (cur.status === 'completed' || cur.status === 'cancelled') {
+                return {
+                  status: 400,
+                  body: { error: 'Cannot open registration on a completed or cancelled match.' },
+                  notifs: [],
+                  auditDetails: '',
+                };
+              }
+              if (cur.status === 'live') {
+                return {
+                  status: 400,
+                  body: { error: 'Match is already live/ongoing.' },
+                  notifs: [],
+                  auditDetails: '',
+                };
+              }
+              if (cur.slotsFilled >= cur.maxSlots) {
+                return {
+                  status: 400,
+                  body: { error: 'Match slots are full. Increase player capacity before opening.' },
+                  notifs: [],
+                  auditDetails: '',
+                };
+              }
+              cur.registrationStatus = 'open';
+              cur.unlockedAtMs = now;
+              cur.updatedAtMs = now;
+              preferMatchId = cur.id;
+              break;
             }
-          }
-          const alreadyOpen = state.matches.some(
-            (m) => m.id !== cur.id && m.registrationStatus === 'open'
-          );
-          if (!alreadyOpen) {
-            preferMatchId = findNextEligibleMatchId(state.matches, cur.id) || undefined;
-          }
-          break;
-        }
 
-        case 'delete_match': {
-          state.matches = state.matches.filter((m) => m.id !== matchId);
-          state.participants = state.participants.filter((p) => p.matchId !== matchId);
-          break;
-        }
+            case 'pause_registration': {
+              if (cur.status === 'completed' || cur.status === 'cancelled') {
+                return {
+                  status: 400,
+                  body: { error: 'Match has already ended.' },
+                  notifs: [],
+                  auditDetails: '',
+                };
+              }
+              cur.registrationStatus = 'paused';
+              cur.updatedAtMs = now;
+              allowAutoUnlock = false;
+              break;
+            }
 
-        default:
-          return { status: 400, body: { error: 'Unsupported admin tournament action.' } };
+            case 'close_registration': {
+              if (cur.status === 'completed' || cur.status === 'cancelled') {
+                return {
+                  status: 400,
+                  body: { error: 'Match has already ended.' },
+                  notifs: [],
+                  auditDetails: '',
+                };
+              }
+              cur.registrationStatus = 'closed';
+              cur.updatedAtMs = now;
+              allowAutoUnlock = false;
+              break;
+            }
+
+            case 'start_match': {
+              if (cur.status === 'completed' || cur.status === 'cancelled') {
+                return {
+                  status: 400,
+                  body: { error: 'Cannot start a completed or cancelled match.' },
+                  notifs: [],
+                  auditDetails: '',
+                };
+              }
+              cur.status = 'live';
+              cur.startedAtMs = cur.startedAtMs || now;
+              cur.registrationStatus = cur.slotsFilled >= cur.maxSlots ? 'full' : 'closed';
+              cur.updatedAtMs = now;
+              allowAutoUnlock = false;
+              notifs.push({
+                userId: 'ALL',
+                title: `LIVE NOW: ${cur.title}`,
+                message: `${cur.matchType} match is now LIVE! Joined players can view Room ID & Password inside My Matches.`,
+                category: 'match',
+              });
+              break;
+            }
+
+            case 'mark_full': {
+              if (cur.status === 'completed' || cur.status === 'cancelled') {
+                return {
+                  status: 400,
+                  body: { error: 'Match has already ended.' },
+                  notifs: [],
+                  auditDetails: '',
+                };
+              }
+              cur.registrationStatus = 'full';
+              if (cur.slotsFilled < cur.maxSlots) {
+                cur.maxSlots = Math.max(cur.slotsFilled, 1);
+              }
+              cur.updatedAtMs = now;
+              // Hold queue until admin starts & marks COMPLETED
+              allowAutoUnlock = false;
+              notifs.push({
+                userId: 'ADMIN_DEPOSITS',
+                title: `Match FULL: ${cur.title}`,
+                message: `${cur.title} (${cur.matchType}) is marked FULL (${cur.slotsFilled}/${cur.maxSlots}). Next match stays locked until this match is Completed.`,
+                category: 'match',
+              });
+              break;
+            }
+
+            case 'mark_completed': {
+              cur.status = 'completed';
+              cur.registrationStatus = 'completed';
+              cur.completedAtMs = now;
+              if (typeof req.body?.winnersSummary === 'string' && req.body.winnersSummary.trim()) {
+                cur.winnersSummary = req.body.winnersSummary.trim();
+              }
+              if (typeof req.body?.totalPayout === 'number' && req.body.totalPayout >= 0) {
+                cur.totalPayout = req.body.totalPayout;
+              }
+              cur.updatedAtMs = now;
+
+              // Ensure infinite Solo -> Duo -> Squad queue: append next cycle if queue runs out
+              let nextCandidateId = findNextEligibleMatchId(state.matches, cur.id);
+              if (!nextCandidateId) {
+                const nextCycleMatches = buildNextSequenceCycleRecords(
+                  state.matches,
+                  now,
+                  BURMUNDA_PRESETS
+                ) as ServerStoredMatch[];
+                state.matches.push(...nextCycleMatches);
+                nextCandidateId = findNextEligibleMatchId(state.matches, cur.id);
+                auditDetails += ` + auto-generated next Solo/Duo/Squad cycle`;
+              }
+
+              const queueOccupied = state.matches.some(
+                (m) =>
+                  m.id !== cur.id &&
+                  (m.status === 'live' ||
+                    m.registrationStatus === 'open' ||
+                    (m.status === 'cancelled' && m.recoveryResolved !== true))
+              );
+              if (!queueOccupied && nextCandidateId) {
+                preferMatchId = nextCandidateId;
+                const nextMatchObj = state.matches.find((m) => m.id === nextCandidateId);
+                if (nextMatchObj) {
+                  notifs.push({
+                    userId: 'ALL',
+                    title: `Registration Open: ${nextMatchObj.matchType} Match!`,
+                    message: `${nextMatchObj.title} (Entry ₹${nextMatchObj.entryFee}) is now OPEN for registration!`,
+                    category: 'match',
+                  });
+                }
+              }
+              break;
+            }
+
+            case 'unlock_next': {
+              let nextId = findNextEligibleMatchId(state.matches, cur.id);
+              if (!nextId) {
+                const nextCycleMatches = buildNextSequenceCycleRecords(
+                  state.matches,
+                  now,
+                  BURMUNDA_PRESETS
+                ) as ServerStoredMatch[];
+                state.matches.push(...nextCycleMatches);
+                nextId = findNextEligibleMatchId(state.matches, cur.id);
+              }
+              if (!nextId) {
+                return {
+                  status: 400,
+                  body: { error: 'No eligible upcoming tournament available to unlock.' },
+                  notifs: [],
+                  auditDetails: '',
+                };
+              }
+              preferMatchId = nextId;
+              break;
+            }
+
+            case 'set_capacity': {
+              const nextCapacity = Math.round(Number(req.body?.maxSlots));
+              if (
+                !Number.isFinite(nextCapacity) ||
+                nextCapacity < Math.max(2, cur.slotsFilled) ||
+                nextCapacity > 200
+              ) {
+                return {
+                  status: 400,
+                  body: {
+                    error: `Capacity must be between ${Math.max(2, cur.slotsFilled)} (current filled slots) and 200.`,
+                  },
+                  notifs: [],
+                  auditDetails: '',
+                };
+              }
+              cur.maxSlots = nextCapacity;
+              cur.updatedAtMs = now;
+              if (
+                cur.slotsFilled >= cur.maxSlots &&
+                cur.status !== 'completed' &&
+                cur.status !== 'cancelled'
+              ) {
+                cur.registrationStatus = 'full';
+                allowAutoUnlock = false;
+              } else if (cur.registrationStatus === 'full' && cur.slotsFilled < cur.maxSlots) {
+                cur.registrationStatus = 'locked';
+              }
+              break;
+            }
+
+            case 'save_room': {
+              cur.hasRoomCredentials = true;
+              cur.updatedAtMs = now;
+              allowAutoUnlock = false;
+              break;
+            }
+
+            case 'cancel_match': {
+              cur.status = 'cancelled';
+              cur.registrationStatus = 'cancelled';
+              cur.recoveryResolved = false;
+              cur.updatedAtMs = now;
+              let refundedUsersCount = 0;
+
+              for (const p of state.participants) {
+                if (p.matchId === cur.id && p.paymentStatus === 'paid') {
+                  p.paymentStatus = 'refunded';
+                  refundedUsersCount += 1;
+                  const refundAmount = p.totalPaid || p.entryFee;
+                  if (refundAmount > 0) {
+                    const uIdx = uState.users.findIndex((u) => u.uid === p.uid);
+                    if (uIdx !== -1) {
+                      uState.users[uIdx].walletBalance =
+                        (uState.users[uIdx].walletBalance || 0) + refundAmount;
+                      uState.users[uIdx].updatedAtMs = now;
+                    }
+                    fin.transactions.unshift({
+                      id: makeServerId('tx'),
+                      userId: p.uid,
+                      userName: p.displayName,
+                      type: 'refund',
+                      amount: refundAmount,
+                      status: 'completed',
+                      description: `Match Cancelled Refund: ${cur.title}`,
+                      referenceId: cur.id,
+                      createdAtMs: now,
+                    });
+                    notifs.push({
+                      userId: p.uid,
+                      title: 'Match Cancelled — Refunded',
+                      message: `${cur.title} was cancelled. ₹${refundAmount} refunded to your wallet.`,
+                      category: 'match',
+                    });
+                  }
+                }
+              }
+
+              uState.updatedAtMs = now;
+              fin.updatedAtMs = now;
+              writeUsersState(uState);
+              writeFinanceState(fin);
+
+              // Do NOT skip automatically; require admin recovery action
+              allowAutoUnlock = false;
+              notifs.push({
+                userId: 'ADMIN_DEPOSITS',
+                title: `Cancelled Match Needs Recovery: ${cur.title}`,
+                message: `Refunded ${refundedUsersCount} participant(s). Sequence is held until you choose "Unlock Next Match" or "Re-create Same Mode Slot" in Admin Console.`,
+                category: 'match',
+              });
+              auditDetails += ` (refunded=${refundedUsersCount}, queue held for admin recovery)`;
+              break;
+            }
+
+            case 'recover_unlock_next': {
+              if (cur.status !== 'cancelled') {
+                return {
+                  status: 400,
+                  body: { error: 'Recovery is only applicable to a cancelled match.' },
+                  notifs: [],
+                  auditDetails: '',
+                };
+              }
+              cur.recoveryResolved = true;
+              cur.updatedAtMs = now;
+              let nextId = findNextEligibleMatchId(state.matches, cur.id);
+              if (!nextId) {
+                const nextCycleMatches = buildNextSequenceCycleRecords(
+                  state.matches,
+                  now,
+                  BURMUNDA_PRESETS
+                ) as ServerStoredMatch[];
+                state.matches.push(...nextCycleMatches);
+                nextId = findNextEligibleMatchId(state.matches, cur.id);
+              }
+              if (nextId) {
+                preferMatchId = nextId;
+              }
+              break;
+            }
+
+            case 'recover_recreate_slot': {
+              if (cur.status !== 'cancelled') {
+                return {
+                  status: 400,
+                  body: { error: 'Recovery is only applicable to a cancelled match.' },
+                  notifs: [],
+                  auditDetails: '',
+                };
+              }
+              cur.recoveryResolved = true;
+              cur.updatedAtMs = now;
+              const replacementId = `${cur.id}_re_${now.toString(36)}`;
+              const replacementMatch: ServerStoredMatch = {
+                ...cur,
+                id: replacementId,
+                title: `${cur.title.replace(/\s*\(Re-opened\)$/i, '')} (Re-opened)`,
+                slotsFilled: 0,
+                totalCollected: 0,
+                totalPayout: 0,
+                status: 'upcoming',
+                registrationStatus: 'open',
+                sequenceOrder: cur.sequenceOrder,
+                cycleNumber: cur.cycleNumber || 1,
+                recoveryResolved: false,
+                startedAtMs: undefined,
+                completedAtMs: undefined,
+                unlockedAtMs: now,
+                hasRoomCredentials: false,
+                winnersSummary: '',
+                createdAtMs: now,
+                updatedAtMs: now,
+              };
+              const cancelledSeq =
+                typeof cur.sequenceOrder === 'number' ? cur.sequenceOrder : mIdx + 1;
+              cur.sequenceOrder = cancelledSeq - 0.001;
+              replacementMatch.sequenceOrder = cancelledSeq;
+              state.matches.splice(mIdx + 1, 0, replacementMatch);
+              preferMatchId = replacementId;
+              auditDetails += ` -> created replacement ${replacementId}`;
+              break;
+            }
+
+            case 'delete_match': {
+              state.matches = state.matches.filter((m) => m.id !== matchId);
+              state.participants = state.participants.filter((p) => p.matchId !== matchId);
+              break;
+            }
+
+            default:
+              return {
+                status: 400,
+                body: { error: 'Unsupported admin tournament action.' },
+                notifs: [],
+                auditDetails: '',
+              };
+          }
+
+          state.matches = reconcileSequentialLocks(state.matches, {
+            now,
+            preferMatchId,
+            allowAutoUnlock,
+          });
+          state.updatedAtMs = now;
+          writeTournamentState(state);
+
+          return {
+            status: 200,
+            body: {
+              matches: sortChronologicalIds(state.matches),
+              unlockedMatchId:
+                state.matches.find((m) => m.registrationStatus === 'open')?.id || null,
+            },
+            notifs,
+            auditDetails,
+          };
+        })
+      )
+    );
+
+    if (result.status === 200) {
+      for (const n of result.notifs) {
+        await pushServerNotification(n);
       }
-
-      state.matches = reconcileSequentialLocks(state.matches, {
-        now,
-        preferMatchId,
-        allowAutoUnlock,
-      });
-      state.updatedAtMs = now;
-      writeTournamentState(state);
-
-      return {
-        status: 200,
-        body: {
-          matches: sortChronologicalIds(state.matches),
-          unlockedMatchId:
-            state.matches.find((m) => m.registrationStatus === 'open')?.id || null,
-        },
-      };
-    });
+      if (result.auditDetails) {
+        await appendAuditLog({
+          actorUid: admin.email,
+          actorRole: 'admin',
+          action: 'ADMIN_TOURNAMENT_ACTION',
+          targetId: matchId,
+          details: result.auditDetails,
+        });
+      }
+      broadcastTournamentUpdate(`admin_${action}`, matchId);
+    }
 
     res.status(result.status).json(result.body);
   });

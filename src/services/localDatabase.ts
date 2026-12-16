@@ -21,6 +21,7 @@ import {
   validateTimetableSlots,
 } from '../lib/timetableConfig';
 import {
+  buildNextSequenceCycleRecords,
   EXTRA_JOINING_WINDOW_MS,
   findNextEligibleMatchId,
   reconcileSequentialLocks,
@@ -128,12 +129,21 @@ interface StoredWithdrawal extends Omit<WithdrawalRequest, 'createdAt' | 'update
 interface StoredMatch
   extends Omit<
     TournamentMatch,
-    'scheduledAt' | 'unlockAt' | 'unlockedAt' | 'extraWindowEnd' | 'createdAt' | 'updatedAt'
+    | 'scheduledAt'
+    | 'unlockAt'
+    | 'unlockedAt'
+    | 'extraWindowEnd'
+    | 'startedAt'
+    | 'completedAt'
+    | 'createdAt'
+    | 'updatedAt'
   > {
   scheduledAtMs: number;
   unlockAtMs: number;
   unlockedAtMs?: number;
   extraWindowEndMs?: number;
+  startedAtMs?: number;
+  completedAtMs?: number;
   createdAtMs: number;
   updatedAtMs: number;
 }
@@ -439,6 +449,9 @@ function buildBurmundaInitialMatches(
       totalPayout: 0,
       status: 'upcoming',
       registrationStatus: idx === 0 ? 'open' : 'locked',
+      sequenceOrder: idx + 1,
+      cycleNumber: 1,
+      recoveryResolved: false,
       unlockedAtMs: idx === 0 ? now : undefined,
       hasRoomCredentials: false,
       winnersSummary: '',
@@ -744,6 +757,51 @@ function migrateDbNonDestructively(db: LocalDbState): boolean {
     }
   }
 
+  if ((db.burmundaSeedVersion || 0) < 10) {
+    const now = Date.now();
+    const presetIdxById = new Map(BURMUNDA_PRESETS.map((p, idx) => [p.id, idx]));
+    const allUntouchedBc =
+      db.matches.length > 0 &&
+      db.matches.every(
+        (m) => presetIdxById.has(m.id) && m.slotsFilled === 0 && m.status === 'upcoming'
+      );
+
+    if (allUntouchedBc) {
+      db.timetable = DEFAULT_TIMETABLE_SLOTS.map((s) => ({ ...s }));
+      const slotByMatchId = new Map(db.timetable.map((s) => [s.matchId, s]));
+      db.matches = db.matches.map((m) => {
+        const idx = presetIdxById.get(m.id) ?? 0;
+        const slot = slotByMatchId.get(m.id) || DEFAULT_TIMETABLE_SLOTS[idx];
+        const schedMs = slot ? getIstDayEpochMs(now, slot.startMinutesIst) : m.scheduledAtMs;
+        return {
+          ...m,
+          sequenceOrder: idx + 1,
+          cycleNumber: 1,
+          recoveryResolved: false,
+          scheduledAtMs: schedMs,
+          unlockAtMs: schedMs - 10 * 60 * 1000,
+          extraWindowEndMs: schedMs + EXTRA_JOINING_WINDOW_MS,
+          registrationStatus: idx === 0 ? 'open' : 'locked',
+          unlockedAtMs: idx === 0 ? m.unlockedAtMs || now : undefined,
+          updatedAtMs: now,
+        };
+      });
+      db.matches = reconcileSequentialLocks(db.matches, { now, preferMatchId: BURMUNDA_PRESETS[0]?.id });
+    } else {
+      db.matches = db.matches.map((m, idx) => {
+        const pIdx = presetIdxById.get(m.id);
+        return {
+          ...m,
+          sequenceOrder: m.sequenceOrder ?? (pIdx !== undefined ? pIdx + 1 : 1000 + idx),
+          cycleNumber: m.cycleNumber ?? 1,
+          recoveryResolved: m.recoveryResolved ?? (m.status === 'cancelled'),
+        };
+      });
+    }
+    db.burmundaSeedVersion = 10;
+    changed = true;
+  }
+
   return changed;
 }
 
@@ -805,7 +863,17 @@ function toWithdrawal(w: StoredWithdrawal): WithdrawalRequest {
 }
 
 function toMatch(m: StoredMatch): TournamentMatch {
-  const { scheduledAtMs, unlockAtMs, unlockedAtMs, extraWindowEndMs, createdAtMs, updatedAtMs, ...rest } = m;
+  const {
+    scheduledAtMs,
+    unlockAtMs,
+    unlockedAtMs,
+    extraWindowEndMs,
+    startedAtMs,
+    completedAtMs,
+    createdAtMs,
+    updatedAtMs,
+    ...rest
+  } = m;
   return {
     ...rest,
     scheduledAt: Timestamp.fromMillis(scheduledAtMs),
@@ -814,6 +882,8 @@ function toMatch(m: StoredMatch): TournamentMatch {
     extraWindowEnd: Timestamp.fromMillis(
       extraWindowEndMs ?? scheduledAtMs + EXTRA_JOINING_WINDOW_MS
     ),
+    startedAt: startedAtMs ? Timestamp.fromMillis(startedAtMs) : undefined,
+    completedAt: completedAtMs ? Timestamp.fromMillis(completedAtMs) : undefined,
     createdAt: Timestamp.fromMillis(createdAtMs),
     updatedAt: Timestamp.fromMillis(updatedAtMs),
   };
@@ -2128,6 +2198,7 @@ export async function adminGetPaymentVerificationState(): Promise<AdminPaymentVe
 
 export async function adminConnectGmailMonitor(accessToken: string): Promise<{
   connectedEmail: string;
+  creditedDeposits: DepositRequest[];
   syncError?: string;
 }> {
   if (!inMemoryAdminToken) throw new Error('Admin authorization required.');
@@ -2142,6 +2213,7 @@ export async function adminConnectGmailMonitor(accessToken: string): Promise<{
   });
   const data = (await res.json()) as {
     connectedEmail?: string;
+    creditedDeposits?: StoredDeposit[];
     syncError?: string;
     error?: string;
   };
@@ -2150,6 +2222,9 @@ export async function adminConnectGmailMonitor(accessToken: string): Promise<{
   }
   return {
     connectedEmail: data.connectedEmail || '',
+    creditedDeposits: Array.isArray(data.creditedDeposits)
+      ? data.creditedDeposits.map(toDeposit)
+      : [],
     syncError: data.syncError,
   };
 }
@@ -2172,11 +2247,6 @@ export async function adminUpdatePaymentVerificationConfig(config: {
   paiseMaxOffset?: number;
   reservationExpiryMinutes?: number;
   minDepositInr?: number;
-  razorpayQrId?: string;
-  razorpayQrImageUrl?: string;
-  qrDestinationVerified?: boolean;
-  qrVerifiedPayeeName?: string;
-  qrVerifiedUpiDestination?: string;
 }): Promise<{ gmailConfig: GmailMonitorConfig; minDepositInr: number }> {
   if (!inMemoryAdminToken) throw new Error('Admin authorization required.');
   const res = await fetch('/api/admin/gmail/mode', {
@@ -2209,6 +2279,7 @@ export async function adminSyncGmailPayments(accessToken?: string): Promise<{
   duplicateAlertCount: number;
   failedVerificationCount: number;
   underReviewCount: number;
+  creditedDeposits: DepositRequest[];
 }> {
   if (!inMemoryAdminToken) throw new Error('Admin authorization required.');
   const headers: Record<string, string> = {
@@ -2230,20 +2301,32 @@ export async function adminSyncGmailPayments(accessToken?: string): Promise<{
       duplicateAlertCount: number;
       failedVerificationCount: number;
       underReviewCount: number;
+      creditedDeposits?: StoredDeposit[];
     };
+    creditedDeposits?: StoredDeposit[];
     error?: string;
   };
   if (!res.ok || !data.result) {
     throw new Error(data.error || 'Gmail sync failed.');
   }
-  return data.result;
+  const rawCredited = data.creditedDeposits || data.result.creditedDeposits || [];
+  return {
+    processedMessages: data.result.processedMessages,
+    matchedMonitoringCount: data.result.matchedMonitoringCount,
+    autoCreditedCount: data.result.autoCreditedCount,
+    unmatchedCount: data.result.unmatchedCount,
+    duplicateAlertCount: data.result.duplicateAlertCount,
+    failedVerificationCount: data.result.failedVerificationCount,
+    underReviewCount: data.result.underReviewCount,
+    creditedDeposits: Array.isArray(rawCredited) ? rawCredited.map(toDeposit) : [],
+  };
 }
 
 export async function adminResolveUnmatchedPayment(input: {
   unmatchedId: string;
   action: 'approve_match' | 'mark_resolved' | 'ignore';
   depositId?: string;
-}): Promise<void> {
+}): Promise<{ creditedDeposits: DepositRequest[] }> {
   if (!inMemoryAdminToken) throw new Error('Admin authorization required.');
   const res = await fetch('/api/admin/payment-verification/resolve', {
     method: 'POST',
@@ -2253,10 +2336,22 @@ export async function adminResolveUnmatchedPayment(input: {
     },
     body: JSON.stringify(input),
   });
-  const data = (await res.json()) as { error?: string };
+  const data = (await res.json()) as {
+    creditedDeposits?: StoredDeposit[];
+    deposit?: StoredDeposit;
+    error?: string;
+  };
   if (!res.ok) {
     throw new Error(data.error || 'Could not resolve payment record.');
   }
+  const list = Array.isArray(data.creditedDeposits)
+    ? data.creditedDeposits
+    : data.deposit && input.action === 'approve_match'
+    ? [data.deposit]
+    : [];
+  return {
+    creditedDeposits: list.map(toDeposit),
+  };
 }
 
 export async function adminRunPaymentVerificationTests(): Promise<{
@@ -2671,8 +2766,12 @@ export async function joinMatch(
   if (regState === 'full' || curMatch.slotsFilled >= curMatch.maxSlots) {
     throw new Error('All slots in this tournament are FULL.');
   }
-  if (curMatch.status !== 'upcoming' && curMatch.status !== 'live') {
-    throw new Error('This match is no longer open for joining.');
+  if (curMatch.status !== 'upcoming') {
+    throw new Error(
+      curMatch.status === 'live'
+        ? 'This match has already started (Live) and registration is closed.'
+        : 'This match is no longer open for joining.'
+    );
   }
   if (curMatch.slotsFilled + slots > curMatch.maxSlots) {
     throw new Error('Not enough available slots left in this match.');
@@ -2729,10 +2828,9 @@ export async function joinMatch(
   curMatch.totalCollected = (curMatch.totalCollected || 0) + totalFee;
   curMatch.updatedAtMs = now;
 
-  let preferNextId: string | undefined;
   if (curMatch.slotsFilled >= curMatch.maxSlots) {
+    // Strictly close registration & mark FULL — NEVER auto-unlock next match until this match completes.
     curMatch.registrationStatus = 'full';
-    preferNextId = findNextEligibleMatchId(db.matches, curMatch.id) || undefined;
   }
 
   if (serverMatchesSnapshot) {
@@ -2740,7 +2838,7 @@ export async function joinMatch(
   } else {
     db.matches = reconcileSequentialLocks(db.matches, {
       now,
-      preferMatchId: preferNextId,
+      allowAutoUnlock: false,
     });
   }
 
@@ -2974,10 +3072,13 @@ export type AdminTournamentControlAction =
   | 'open_registration'
   | 'close_registration'
   | 'pause_registration'
+  | 'start_match'
   | 'unlock_next'
   | 'mark_full'
   | 'mark_completed'
-  | 'set_capacity';
+  | 'set_capacity'
+  | 'recover_unlock_next'
+  | 'recover_recreate_slot';
 
 export async function adminTournamentAction(
   matchId: string,
@@ -3011,11 +3112,11 @@ export async function adminTournamentAction(
   if (mIdx === -1) throw new Error('Match not found.');
   const cur = db.matches[mIdx];
   let preferMatchId: string | undefined;
-  let allowAutoUnlock = true;
+  let allowAutoUnlock = false;
 
   if (action === 'open_registration') {
-    if (cur.status === 'completed' || cur.status === 'cancelled') {
-      throw new Error('Cannot open registration on a completed or cancelled match.');
+    if (cur.status === 'completed' || cur.status === 'cancelled' || cur.status === 'live') {
+      throw new Error('Cannot open registration on a live, completed, or cancelled match.');
     }
     if (cur.slotsFilled >= cur.maxSlots) {
       throw new Error('Match slots are full. Increase capacity first.');
@@ -3025,27 +3126,89 @@ export async function adminTournamentAction(
     preferMatchId = cur.id;
   } else if (action === 'pause_registration') {
     cur.registrationStatus = 'paused';
-    allowAutoUnlock = false;
   } else if (action === 'close_registration') {
     cur.registrationStatus = 'closed';
-    allowAutoUnlock = false;
+  } else if (action === 'start_match') {
+    if (cur.status === 'completed' || cur.status === 'cancelled') {
+      throw new Error('Cannot start a completed or cancelled match.');
+    }
+    cur.status = 'live';
+    cur.startedAtMs = cur.startedAtMs || now;
+    cur.registrationStatus = cur.slotsFilled >= cur.maxSlots ? 'full' : 'closed';
   } else if (action === 'mark_full') {
     cur.registrationStatus = 'full';
     if (cur.slotsFilled < cur.maxSlots) {
       cur.maxSlots = Math.max(cur.slotsFilled, 1);
     }
-    preferMatchId = findNextEligibleMatchId(db.matches, cur.id) || undefined;
+    // Next match strictly stays locked until this match is COMPLETED.
   } else if (action === 'mark_completed') {
     cur.status = 'completed';
     cur.registrationStatus = 'completed';
+    cur.completedAtMs = now;
+    allowAutoUnlock = true;
     const alreadyOpen = db.matches.some((m) => m.id !== cur.id && m.registrationStatus === 'open');
     if (!alreadyOpen) {
-      preferMatchId = findNextEligibleMatchId(db.matches, cur.id) || undefined;
+      let nextId = findNextEligibleMatchId(db.matches, cur.id);
+      if (!nextId) {
+        const nextCycle = buildNextSequenceCycleRecords(db.matches, now, BURMUNDA_PRESETS);
+        for (const rec of nextCycle) {
+          db.matches.push(rec as StoredMatch);
+        }
+        nextId = findNextEligibleMatchId(db.matches, cur.id);
+      }
+      preferMatchId = nextId || undefined;
     }
-  } else if (action === 'unlock_next') {
-    const nextId = findNextEligibleMatchId(db.matches, cur.id);
+  } else if (action === 'unlock_next' || action === 'recover_unlock_next') {
+    if (cur.status === 'cancelled') {
+      cur.recoveryResolved = true;
+    }
+    allowAutoUnlock = true;
+    let nextId = findNextEligibleMatchId(db.matches, cur.id);
+    if (!nextId) {
+      const nextCycle = buildNextSequenceCycleRecords(db.matches, now, BURMUNDA_PRESETS);
+      for (const rec of nextCycle) {
+        db.matches.push(rec as StoredMatch);
+      }
+      nextId = findNextEligibleMatchId(db.matches, cur.id);
+    }
     if (!nextId) throw new Error('No eligible upcoming tournament available to unlock.');
     preferMatchId = nextId;
+  } else if (action === 'recover_recreate_slot') {
+    if (cur.status !== 'cancelled') {
+      throw new Error('Only a cancelled match can be re-created for sequence recovery.');
+    }
+    cur.recoveryResolved = true;
+    const replacementId = `${cur.id}_retry_${now.toString(36)}`;
+    const maxSeq = db.matches.reduce(
+      (max, m, idx) => Math.max(max, typeof m.sequenceOrder === 'number' ? m.sequenceOrder : idx + 1),
+      0
+    );
+    const seqOrder = typeof cur.sequenceOrder === 'number' ? cur.sequenceOrder + 0.1 : maxSeq + 1;
+    const schedMs = now + 30 * 60 * 1000;
+    db.matches.push({
+      ...cur,
+      id: replacementId,
+      title: `${cur.title.replace(/\s*\(Re-created\)$/i, '')} (Re-created)`,
+      scheduledAtMs: schedMs,
+      unlockAtMs: schedMs - 10 * 60 * 1000,
+      extraWindowEndMs: schedMs + EXTRA_JOINING_WINDOW_MS,
+      slotsFilled: 0,
+      totalCollected: 0,
+      totalPayout: 0,
+      status: 'upcoming',
+      registrationStatus: 'open',
+      sequenceOrder: seqOrder,
+      recoveryResolved: false,
+      startedAtMs: undefined,
+      completedAtMs: undefined,
+      unlockedAtMs: now,
+      hasRoomCredentials: false,
+      winnersSummary: '',
+      createdAtMs: now,
+      updatedAtMs: now,
+    });
+    allowAutoUnlock = true;
+    preferMatchId = replacementId;
   } else if (action === 'set_capacity') {
     const cap = Math.round(Number(payload?.maxSlots));
     if (!Number.isFinite(cap) || cap < Math.max(2, cur.slotsFilled) || cap > 200) {
@@ -3056,7 +3219,6 @@ export async function adminTournamentAction(
     cur.maxSlots = cap;
     if (cur.slotsFilled >= cap && cur.status !== 'completed' && cur.status !== 'cancelled') {
       cur.registrationStatus = 'full';
-      preferMatchId = findNextEligibleMatchId(db.matches, cur.id) || undefined;
     } else if (cur.registrationStatus === 'full' && cur.slotsFilled < cap) {
       cur.registrationStatus = 'locked';
     }
@@ -3451,6 +3613,7 @@ export async function adminPublishPerKillResults(
     summaryParts.length > 0 ? summaryParts.join(' · ') : 'Completed (0 paid kills)';
   db.matches[mIdx].status = 'completed';
   db.matches[mIdx].registrationStatus = 'completed';
+  db.matches[mIdx].completedAtMs = now;
   db.matches[mIdx].totalPayout = (db.matches[mIdx].totalPayout || 0) + totalPaidOut;
   db.matches[mIdx].winnersSummary = summary;
   db.matches[mIdx].updatedAtMs = now;
@@ -3458,8 +3621,15 @@ export async function adminPublishPerKillResults(
   const alreadyOpen = db.matches.some(
     (m) => m.id !== curMatch.id && m.registrationStatus === 'open'
   );
-  const nextId = !alreadyOpen ? findNextEligibleMatchId(db.matches, curMatch.id) || undefined : undefined;
-  db.matches = reconcileSequentialLocks(db.matches, { now, preferMatchId: nextId });
+  let nextId = !alreadyOpen ? findNextEligibleMatchId(db.matches, curMatch.id) : null;
+  if (!alreadyOpen && !nextId) {
+    const nextCycle = buildNextSequenceCycleRecords(db.matches, now, BURMUNDA_PRESETS);
+    for (const rec of nextCycle) {
+      db.matches.push(rec as StoredMatch);
+    }
+    nextId = findNextEligibleMatchId(db.matches, curMatch.id);
+  }
+  db.matches = reconcileSequentialLocks(db.matches, { now, preferMatchId: nextId || undefined });
 
   if (typeof window !== 'undefined' && typeof fetch === 'function' && inMemoryAdminToken) {
     try {
@@ -3624,6 +3794,7 @@ export async function adminPublishTopPrizeResults(
   const summary = summaryParts.join(' · ');
   db.matches[mIdx].status = 'completed';
   db.matches[mIdx].registrationStatus = 'completed';
+  db.matches[mIdx].completedAtMs = now;
   db.matches[mIdx].totalPayout = (db.matches[mIdx].totalPayout || 0) + totalPaidOut;
   db.matches[mIdx].winnersSummary = summary;
   db.matches[mIdx].updatedAtMs = now;
@@ -3631,8 +3802,15 @@ export async function adminPublishTopPrizeResults(
   const alreadyOpen = db.matches.some(
     (m) => m.id !== curMatch.id && m.registrationStatus === 'open'
   );
-  const nextId = !alreadyOpen ? findNextEligibleMatchId(db.matches, curMatch.id) || undefined : undefined;
-  db.matches = reconcileSequentialLocks(db.matches, { now, preferMatchId: nextId });
+  let nextId = !alreadyOpen ? findNextEligibleMatchId(db.matches, curMatch.id) : null;
+  if (!alreadyOpen && !nextId) {
+    const nextCycle = buildNextSequenceCycleRecords(db.matches, now, BURMUNDA_PRESETS);
+    for (const rec of nextCycle) {
+      db.matches.push(rec as StoredMatch);
+    }
+    nextId = findNextEligibleMatchId(db.matches, curMatch.id);
+  }
+  db.matches = reconcileSequentialLocks(db.matches, { now, preferMatchId: nextId || undefined });
 
   if (typeof window !== 'undefined' && typeof fetch === 'function' && inMemoryAdminToken) {
     try {
@@ -3693,6 +3871,7 @@ export async function adminCancelMatchWithRefund(match: TournamentMatch): Promis
   if (mIdx !== -1) {
     db.matches[mIdx].status = 'cancelled';
     db.matches[mIdx].registrationStatus = 'cancelled';
+    db.matches[mIdx].recoveryResolved = false;
     db.matches[mIdx].updatedAtMs = now;
   }
   let count = 0;
@@ -3728,7 +3907,7 @@ export async function adminCancelMatchWithRefund(match: TournamentMatch): Promis
     }
   }
 
-  db.matches = reconcileSequentialLocks(db.matches, { now });
+  db.matches = reconcileSequentialLocks(db.matches, { now, allowAutoUnlock: false });
 
   if (typeof window !== 'undefined' && typeof fetch === 'function' && inMemoryAdminToken) {
     try {

@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react';
 import { CalendarClock, Clock, Lock, ShieldCheck } from 'lucide-react';
 import { formatMinutesAsIst12h } from '../lib/timetableConfig';
-import { getMatchRegistrationState, isInExtraJoiningWindow } from '../lib/sequentialEngine';
+import {
+  getMatchDisplayStatus,
+  getMatchRegistrationState,
+  isInExtraJoiningWindow,
+} from '../lib/sequentialEngine';
 import { getTimetable } from '../services/localDatabase';
 import type { MatchParticipant, TimetableSlot, TournamentMatch } from '../types';
 
@@ -83,6 +87,7 @@ export function TimetableSection({
                 const match = matchById.get(slot.matchId);
                 const joined = match ? joinedMap.has(match.id) : false;
                 const regState = match ? getMatchRegistrationState(match) : 'locked';
+                const displayStatus = match ? getMatchDisplayStatus(match) : 'upcoming';
                 const extraInfo = match ? isInExtraJoiningWindow(match) : null;
                 const endMin = slot.startMinutesIst + slot.durationMinutes;
                 return (
@@ -153,6 +158,10 @@ export function TimetableSection({
                             <span className="text-[10px] px-1.5 py-0.5 rounded bg-black/30">+10m</span>
                           )}
                         </button>
+                      ) : displayStatus === 'ongoing' ? (
+                        <span className="inline-flex px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 font-semibold">
+                          LIVE · ONGOING
+                        </span>
                       ) : regState === 'locked' ? (
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-400 font-semibold">
                           <Lock className="w-3 h-3" />
@@ -179,6 +188,7 @@ export function TimetableSection({
             const match = matchById.get(slot.matchId);
             const joined = match ? joinedMap.has(match.id) : false;
             const regState = match ? getMatchRegistrationState(match) : 'locked';
+            const displayStatus = match ? getMatchDisplayStatus(match) : 'upcoming';
             const endMin = slot.startMinutesIst + slot.durationMinutes;
             return (
               <div
@@ -225,6 +235,10 @@ export function TimetableSection({
                     >
                       JOIN NOW
                     </button>
+                  ) : displayStatus === 'ongoing' ? (
+                    <span className="text-[11px] text-emerald-300 font-semibold shrink-0">
+                      LIVE · ONGOING
+                    </span>
                   ) : regState === 'locked' ? (
                     <span className="inline-flex items-center gap-1 text-[11px] text-zinc-400 font-semibold shrink-0">
                       <Lock className="w-3 h-3" />

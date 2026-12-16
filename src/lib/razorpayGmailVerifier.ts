@@ -63,6 +63,7 @@ export interface ParsedRazorpayEmail {
   currency: string | null;
   paymentStatus: 'captured' | 'paid' | 'successful' | 'unknown';
   utrOrReference: string | null;
+  qrId: string | null;
   rawSnippet: string;
   validForVerification: boolean;
   failureReason?: string;
@@ -348,9 +349,13 @@ export function parseAndVerifyRazorpayGmailMessage(msg: GmailMessagePayload): Pa
     else paymentStatus = 'paid';
   }
 
-  // Optional UTR / RRN / Bank Reference (do NOT assume present in every Razorpay email)
+  // Optional Razorpay QR ID (e.g. qr_UBt2GgeepMuVjA)
+  const qrMatch = combinedText.match(/\b(qr_[A-Za-z0-9]{6,32})\b/i);
+  const qrId = qrMatch ? qrMatch[1] : null;
+
+  // Bank UTR / RRN / UPI Ref / Transaction ID (exclude pay_ and qr_ prefixed Razorpay IDs)
   const utrMatch = combinedText.match(
-    /(?:utr|rrn|upi\s*ref(?:erence)?(?:\s*no\.?|\s*number)?|bank\s*ref(?:erence)?)\s*[:#-]?\s*([A-Z0-9]{8,30})\b/i
+    /(?:utr|rrn|upi\s*ref(?:erence)?(?:\s*no\.?|\s*number)?|bank\s*ref(?:erence)?|transaction\s*(?:id|ref(?:erence)?)|txn\s*(?:id|ref(?:erence)?)|ref(?:erence)?\s*(?:id|no\.?|number))\s*[:#-]?\s*(?!(?:pay_|qr_)[a-z0-9])([A-Z0-9]{6,35})\b/i
   );
   const utrOrReference = utrMatch ? utrMatch[1].toUpperCase() : null;
 
@@ -382,6 +387,7 @@ export function parseAndVerifyRazorpayGmailMessage(msg: GmailMessagePayload): Pa
     currency,
     paymentStatus,
     utrOrReference,
+    qrId,
     rawSnippet: (msg.snippet || combinedText).slice(0, 220),
     validForVerification: failureReasons.length === 0,
     failureReason: failureReasons.length > 0 ? failureReasons.join(' · ') : undefined,

@@ -156,6 +156,7 @@ export interface DepositRequest {
   gmailMessageId?: string;
   actualPaidPaise?: number;
   actualPaidInr?: number;
+  emailUtrOrReference?: string;
   emailTimestampMs?: number;
   emailAuthSummary?: EmailAuthSummary;
   verificationNotes?: string;
@@ -201,6 +202,11 @@ export interface TournamentMatch {
   totalPayout: number;
   status: MatchStatus;
   registrationStatus?: RegistrationStatus;
+  sequenceOrder?: number;
+  cycleNumber?: number;
+  recoveryResolved?: boolean;
+  startedAt?: Timestamp;
+  completedAt?: Timestamp;
   unlockedAt?: Timestamp;
   extraWindowEnd?: Timestamp;
   hasRoomCredentials: boolean;

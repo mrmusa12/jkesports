@@ -36,6 +36,7 @@ import type {
 } from '../types';
 import { BurmundaClassicSection } from '../components/BurmundaClassicSection';
 import { LevelProgressCard } from '../components/LevelBadge';
+import { LiveSequenceBanner } from '../components/LiveSequenceBanner';
 import { MatchCard } from '../components/MatchCard';
 import { InrAmount } from '../components/InrAmount';
 import { PWAInstallButton } from '../components/PWAInstallButton';
@@ -411,6 +412,16 @@ export function HomePage({
             <ArrowRight className="w-4 h-4" />
           </HomeLink>
         </div>
+
+        {!loading && (
+          <LiveSequenceBanner
+            matches={matches}
+            joinedMatchIds={joinedMatchIds}
+            joinedMatches={joinedMatches}
+            onJoinClick={onJoinClick}
+            onNavigate={onNavigate}
+          />
+        )}
 
         {liveMatches.length > 0 && (
           <div className="p-4 sm:p-5 rounded-2xl bg-emerald-950/25 border border-emerald-600/40 space-y-4">

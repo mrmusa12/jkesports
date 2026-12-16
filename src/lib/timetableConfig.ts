@@ -10,20 +10,21 @@ export const MIN_COMPLETION_GAP_MINUTES = 30;
 const IST_OFFSET_MS = 330 * 60 * 1000;
 
 export const DEFAULT_TIMETABLE_SLOTS: TimetableSlot[] = [
-  // 4 Solo Matches: 6:00 AM, 7:30 AM, 9:00 AM, 10:30 AM IST
+  // Cycle 1: Solo -> Duo -> Squad (6:00 AM, 7:30 AM, 9:00 AM IST)
   { slotNumber: 1, matchId: 'bc_solo_kill_30', matchType: 'Solo', startMinutesIst: 360, durationMinutes: 60, gapAfterMinutes: 30 },
-  { slotNumber: 2, matchId: 'bc_solo_kill_60', matchType: 'Solo', startMinutesIst: 450, durationMinutes: 60, gapAfterMinutes: 30 },
-  { slotNumber: 3, matchId: 'bc_solo_top_30', matchType: 'Solo', startMinutesIst: 540, durationMinutes: 60, gapAfterMinutes: 30 },
-  { slotNumber: 4, matchId: 'bc_solo_top_60', matchType: 'Solo', startMinutesIst: 630, durationMinutes: 60, gapAfterMinutes: 30 },
-  // 4 Duo Matches: 12:00 PM, 1:30 PM, 3:00 PM, 4:30 PM IST
-  { slotNumber: 5, matchId: 'bc_duo_kill_30', matchType: 'Duo', startMinutesIst: 720, durationMinutes: 60, gapAfterMinutes: 30 },
-  { slotNumber: 6, matchId: 'bc_duo_kill_60', matchType: 'Duo', startMinutesIst: 810, durationMinutes: 60, gapAfterMinutes: 30 },
-  { slotNumber: 7, matchId: 'bc_duo_top_30', matchType: 'Duo', startMinutesIst: 900, durationMinutes: 60, gapAfterMinutes: 30 },
-  { slotNumber: 8, matchId: 'bc_duo_top_60', matchType: 'Duo', startMinutesIst: 990, durationMinutes: 60, gapAfterMinutes: 30 },
-  // 4 Squad Matches: 6:00 PM, 7:30 PM, 9:00 PM, 10:30 PM IST (ends before/at 11:00 PM IST)
-  { slotNumber: 9, matchId: 'bc_squad_kill_30', matchType: 'Squad', startMinutesIst: 1080, durationMinutes: 60, gapAfterMinutes: 30 },
-  { slotNumber: 10, matchId: 'bc_squad_kill_60', matchType: 'Squad', startMinutesIst: 1170, durationMinutes: 60, gapAfterMinutes: 30 },
-  { slotNumber: 11, matchId: 'bc_squad_top_30', matchType: 'Squad', startMinutesIst: 1260, durationMinutes: 60, gapAfterMinutes: 30 },
+  { slotNumber: 2, matchId: 'bc_duo_kill_30', matchType: 'Duo', startMinutesIst: 450, durationMinutes: 60, gapAfterMinutes: 30 },
+  { slotNumber: 3, matchId: 'bc_squad_kill_30', matchType: 'Squad', startMinutesIst: 540, durationMinutes: 60, gapAfterMinutes: 30 },
+  // Cycle 2: Solo -> Duo -> Squad (10:30 AM, 12:00 PM, 1:30 PM IST)
+  { slotNumber: 4, matchId: 'bc_solo_kill_60', matchType: 'Solo', startMinutesIst: 630, durationMinutes: 60, gapAfterMinutes: 30 },
+  { slotNumber: 5, matchId: 'bc_duo_kill_60', matchType: 'Duo', startMinutesIst: 720, durationMinutes: 60, gapAfterMinutes: 30 },
+  { slotNumber: 6, matchId: 'bc_squad_kill_60', matchType: 'Squad', startMinutesIst: 810, durationMinutes: 60, gapAfterMinutes: 30 },
+  // Cycle 3: Solo -> Duo -> Squad (3:00 PM, 4:30 PM, 6:00 PM IST)
+  { slotNumber: 7, matchId: 'bc_solo_top_30', matchType: 'Solo', startMinutesIst: 900, durationMinutes: 60, gapAfterMinutes: 30 },
+  { slotNumber: 8, matchId: 'bc_duo_top_30', matchType: 'Duo', startMinutesIst: 990, durationMinutes: 60, gapAfterMinutes: 30 },
+  { slotNumber: 9, matchId: 'bc_squad_top_30', matchType: 'Squad', startMinutesIst: 1080, durationMinutes: 60, gapAfterMinutes: 30 },
+  // Cycle 4: Solo -> Duo -> Squad (7:30 PM, 9:00 PM, 10:30 PM IST)
+  { slotNumber: 10, matchId: 'bc_solo_top_60', matchType: 'Solo', startMinutesIst: 1170, durationMinutes: 60, gapAfterMinutes: 30 },
+  { slotNumber: 11, matchId: 'bc_duo_top_60', matchType: 'Duo', startMinutesIst: 1260, durationMinutes: 60, gapAfterMinutes: 30 },
   { slotNumber: 12, matchId: 'bc_squad_top_60', matchType: 'Squad', startMinutesIst: 1350, durationMinutes: 30, gapAfterMinutes: 0 },
 ];
 

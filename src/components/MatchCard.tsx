@@ -2,7 +2,11 @@ import { useEffect, useState } from 'react';
 import { ArrowUpRight, Check, Clock, Crosshair, Lock, Trophy, User, Users } from 'lucide-react';
 import type { MatchParticipant, MatchType, TournamentMatch } from '../types';
 import { formatIstDateTime, getMatchImage } from '../lib/constants';
-import { getMatchRegistrationState, isInExtraJoiningWindow } from '../lib/sequentialEngine';
+import {
+  getMatchDisplayStatus,
+  getMatchRegistrationState,
+  isInExtraJoiningWindow,
+} from '../lib/sequentialEngine';
 import { getTournamentPath } from '../lib/tournamentSeo';
 import { useAuth } from '../context/AuthContext';
 
@@ -43,6 +47,7 @@ export function MatchCard({
   const charCount = getCharacterCount(match.matchType);
   const availableSlots = Math.max(0, match.maxSlots - match.slotsFilled);
   const regState = getMatchRegistrationState(match);
+  const displayStatus = getMatchDisplayStatus(match);
   const extraInfo = isInExtraJoiningWindow(match);
   const fillPct = Math.min(100, Math.round((match.slotsFilled / match.maxSlots) * 100));
   const isPerKill = match.rewardType === 'per_kill';
@@ -52,7 +57,11 @@ export function MatchCard({
   const top3 = Math.max(0, Math.round(match.fixedPrizes?.[3] ?? 0));
 
   const registrationStatusLabel = isJoined
-    ? `Joined (${joinedBooking?.slotsBooked || 1} slot${(joinedBooking?.slotsBooked || 1) > 1 ? 's' : ''})`
+    ? displayStatus === 'ongoing'
+      ? `LIVE · Joined (${joinedBooking?.slotsBooked || 1})`
+      : `Joined (${joinedBooking?.slotsBooked || 1} slot${(joinedBooking?.slotsBooked || 1) > 1 ? 's' : ''})`
+    : displayStatus === 'ongoing'
+    ? 'LIVE · ONGOING'
     : regState === 'cancelled'
     ? 'Cancelled'
     : regState === 'completed'
@@ -73,6 +82,8 @@ export function MatchCard({
 
   const registrationTextClass = isJoined
     ? 'text-emerald-300 border-emerald-500/40 bg-emerald-950/75'
+    : displayStatus === 'ongoing'
+    ? 'text-emerald-300 border-emerald-400/50 bg-emerald-950/85'
     : regState === 'cancelled' || regState === 'closed'
     ? 'text-red-300 border-red-500/40 bg-red-950/75'
     : regState === 'completed'
@@ -314,6 +325,13 @@ export function MatchCard({
               className="w-full min-h-[44px] bg-zinc-900 border border-zinc-800 text-zinc-400 font-semibold text-sm rounded-xl cursor-not-allowed"
             >
               Match Completed
+            </button>
+          ) : displayStatus === 'ongoing' ? (
+            <button
+              disabled
+              className="w-full min-h-[44px] bg-emerald-950/40 border border-emerald-600/40 text-emerald-300 font-semibold text-sm rounded-xl cursor-not-allowed"
+            >
+              Match Ongoing (Live)
             </button>
           ) : regState === 'full' ? (
             <button
