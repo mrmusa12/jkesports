@@ -134,15 +134,15 @@ export function HomePage({
   const homeFaqs = [
     {
       q: 'Free Fire MAX tournament registration in India kaise karein?',
-      a: 'Google se sign in karein, Profile me apna Free Fire UID (Level 30+) aur mobile number save karein, Wallet me Razorpay Static QR se ₹50+ add karein, aur kisi bhi Solo, Duo ya Squad room par Join tap karein.',
+      a: 'Google se sign in karein, Profile me apna Free Fire UID (Level 30+) aur mobile number save karein, aur kisi bhi open Solo, Duo ya Squad room par Join tap karein.',
     },
     {
       q: 'Can players from Jammu & Kashmir join JK ESPORTS custom rooms?',
       a: 'Yes. Players from Srinagar, Jammu, Baramulla, Anantnag, and across Jammu & Kashmir as well as all Indian states compete together daily in IST custom rooms.',
     },
     {
-      q: 'How do Razorpay QR deposits and UPI withdrawals work?',
-      a: 'All deposits, entry fees, and withdrawals use Indian Rupees (₹ INR). Depositing via our verified Razorpay Merchant QR reserves a unique payable paise amount; winnings from ₹101 can be withdrawn directly to your saved UPI ID.',
+      q: 'How do wallet balances, entry fees, and UPI withdrawals work?',
+      a: 'All match entry fees, prize winnings, and withdrawals use Indian Rupees (₹ INR). Winnings and verified referral bonuses from ₹101 can be withdrawn directly to your saved UPI ID.',
     },
     {
       q: 'When do Custom Room ID and Password unlock?',
@@ -221,7 +221,7 @@ export function HomePage({
                 onClick={() => onNavigate('/wallet')}
                 className="min-h-[48px] px-5 bg-zinc-900/90 border border-zinc-700 text-zinc-100 font-semibold text-sm rounded-xl hover:bg-zinc-800 transition-colors whitespace-nowrap"
               >
-                Add Money (₹)
+                Open Wallet (₹)
               </button>
               <PWAInstallButton variant="hero" />
               <a
@@ -257,7 +257,7 @@ export function HomePage({
               New Player? Start in 60 Seconds
             </p>
             <p className="text-sm text-zinc-200">
-              1. Sign in with Google → 2. Add ₹50+ via Razorpay QR → 3. Tap Join on any Free Fire
+              1. Sign in with Google → 2. Save your Free Fire UID (Level 30+) → 3. Tap Join on any Free Fire
               MAX room below.
             </p>
           </div>
@@ -291,12 +291,12 @@ export function HomePage({
         <section className="p-5 rounded-2xl bg-zinc-900/80 border border-orange-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
             <p className="text-xs font-semibold uppercase tracking-wider text-orange-400">
-              Step 2 · Add Money to Join Matches
+              Step 2 · Wallet Balance Required
             </p>
             <p className="text-sm text-zinc-200">
               Your wallet has{' '}
-              <InrAmount amount={profile.walletBalance} className="font-bold text-white" />. Deposit
-              ₹50 or more via Razorpay Static QR to join ₹30 or ₹60 rooms.
+              <InrAmount amount={profile.walletBalance} className="font-bold text-white" />. Rooms
+              require ₹30 or ₹60 wallet balance to join; view your wallet, referrals, or UPI payouts anytime.
             </p>
           </div>
           <button
@@ -304,7 +304,7 @@ export function HomePage({
             onClick={() => onNavigate('/wallet')}
             className="min-h-[44px] px-5 bg-gradient-to-r from-red-600 to-orange-500 text-white font-semibold text-xs rounded-xl whitespace-nowrap shrink-0"
           >
-            Add Money (QR)
+            Open Wallet (₹)
           </button>
         </section>
       ) : null}
@@ -610,7 +610,7 @@ export function HomePage({
               How JK ESPORTS Works
             </h2>
             <p className="text-sm text-zinc-400 mt-1">
-              Three simple steps from Razorpay QR deposit to Booyah winnings
+              Three simple steps from Google sign-in to Booyah winnings
             </p>
           </div>
           <HomeLink
@@ -627,10 +627,10 @@ export function HomePage({
             <div className="w-10 h-10 rounded-xl bg-orange-500/15 text-orange-400 flex items-center justify-center">
               <Wallet className="w-5 h-5" />
             </div>
-            <h3 className="font-display text-xl font-bold text-white">01. Add Money (₹)</h3>
+            <h3 className="font-display text-xl font-bold text-white">01. Setup Profile &amp; UID</h3>
             <p className="text-sm text-zinc-400 leading-relaxed">
-              Scan our verified Razorpay Merchant QR, pay the exact unique paise amount
-              shown, and submit your UTR for verified ₹ wallet credit.
+              Sign in with Google, save your Level 30+ Free Fire UID, and track your ₹ INR wallet
+              balance and referral rewards in one place.
             </p>
           </div>
 

@@ -192,7 +192,7 @@ const HUB_DETAILS: Record<
       },
       {
         title: 'Verified ₹ INR Wallet Ledger',
-        body: 'Deposit from ₹50 via our verified Razorpay Merchant QR and withdraw winnings starting at ₹101 directly to your UPI ID with transparent ledger tracking.',
+        body: 'Track every ₹ entry fee, verified prize win, referral bonus, and UPI withdrawal starting at ₹101 with transparent ledger tracking.',
       },
     ],
   },
@@ -1114,9 +1114,9 @@ export function HowToJoinPage({
     },
     {
       num: '02',
-      title: 'Add Wallet Balance (₹) via Verified Razorpay QR',
-      en: 'Open Wallet, pick a quick amount (₹50, ₹100, ₹200, ₹500, ₹1,000) or enter custom ₹50+, lock your unique payable paise amount, scan our verified Razorpay Merchant QR using GPay/PhonePe/Paytm, and submit your UTR number.',
-      hi: 'Wallet me ₹50 ya zyada ke liye unique paise amount lock karein, verified Razorpay Merchant QR scan karke exact amount pay karein aur UTR submit karein.',
+      title: 'Check Your ₹ INR Wallet & Referral Bonus',
+      en: 'Open Wallet to view your existing ₹ INR balance, invite friends with your referral code for ₹50 rewards, or request a UPI payout once your balance reaches ₹101+.',
+      hi: 'Wallet me apna ₹ INR balance check karein, doston ko refer karke ₹50 bonus paayein, aur ₹101+ hone par UPI withdrawal request karein.',
       icon: Wallet,
     },
     {
@@ -1479,7 +1479,7 @@ export function TrustPolicyPage({
             {SEO_PAGES['/contact-us'].h1}
           </h1>
           <p className="text-sm sm:text-base text-zinc-300 leading-relaxed">
-            Need help with a pending Razorpay QR deposit UTR, custom room ID timing, withdrawal payout,
+            Need help with a wallet withdrawal, custom room ID timing,
             creator tournament collaboration, or reporting a suspicious player? Reach our Indian
             support team directly using the official channels below (9:00 AM – 11:00 PM IST).
           </p>
@@ -1499,7 +1499,7 @@ export function TrustPolicyPage({
             <h2 className="font-display text-lg font-bold text-white">WhatsApp Support</h2>
             <p className="text-xs font-mono-num text-emerald-300">{WHATSAPP_SUPPORT_NUMBER}</p>
             <p className="text-xs text-zinc-400">
-              Fastest response for deposit UTR verification and live match issues.
+              Fastest response for UPI payout updates and live match issues.
             </p>
           </a>
 
@@ -1544,15 +1544,14 @@ export function TrustPolicyPage({
             <p>
               To operate Free Fire India custom room tournaments fairly, JK ESPORTS collects only
               essential account details: Display Name, Sign-in contact (Email or Mobile Number),
-              Free Fire UID, optional payout UPI ID, and deposit UTR/payment references you
-              voluntarily submit.
+              Free Fire UID, optional payout UPI ID, and tournament wallet transaction references.
             </p>
           </section>
           <section className="space-y-2">
             <h2 className="font-display text-xl font-bold text-white">2. How Player Data Is Used</h2>
             <p>
               Your Free Fire UID is used solely to verify custom room slot ownership and match kills.
-              Your mobile number and email help recover accounts and verify deposit/withdrawal
+              Your mobile number and email help recover accounts and verify payout
               ownership. Public leaderboards and results show only your player display name and
               match score—never phone numbers, emails, or UPI IDs.
             </p>
@@ -1604,9 +1603,9 @@ export function TrustPolicyPage({
             <div className="whitespace-pre-line">{settings.rulesText}</div>
           </section>
           <section className="space-y-2">
-            <h2 className="font-display text-xl font-bold text-white">3. ₹ INR Wallet, Deposit &amp; Payout Rules</h2>
+            <h2 className="font-display text-xl font-bold text-white">3. ₹ INR Wallet &amp; Payout Rules</h2>
             <p>
-              All deposits, entry fees, and prize payouts are processed strictly in Indian Rupees (₹ INR). Minimum deposit via our verified Razorpay Merchant QR is ₹50 with a unique payable paise reservation. Minimum withdrawal is ₹101 directly
+              All match entry fees, prize payouts, and withdrawals are processed strictly in Indian Rupees (₹ INR). Online deposit gateways are disabled; minimum withdrawal is ₹101 directly
               to your saved UPI ID.
             </p>
           </section>
@@ -1660,8 +1659,7 @@ export function TrustPolicyPage({
       <div className="p-5 rounded-2xl bg-[#141418] border border-zinc-800 flex items-start gap-3 text-sm text-zinc-300">
         <RefreshCw className="w-5 h-5 text-orange-400 shrink-0 mt-0.5" />
         <p className="leading-relaxed">
-          If you sent a deposit via Razorpay Static QR and it was flagged due to an incorrect UTR or mismatched
-          paise amount, submit support details via{' '}
+          If a room refund, prize payout, or wallet ledger adjustment requires review, submit support details via{' '}
           <SpaAnchor
             href="/contact-us"
             onNavigateUrl={onNavigateUrl}
@@ -1669,7 +1667,7 @@ export function TrustPolicyPage({
           >
             Contact Support
           </SpaAnchor>{' '}
-          with your UTR and transaction reference so moderators can verify the payment.
+          with your registered account email and transaction reference so moderators can assist.
         </p>
       </div>
 

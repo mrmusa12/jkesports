@@ -37,12 +37,8 @@ import type {
   ChampionshipConfig,
   ChampionshipStandingEntry,
   DepositRequest,
-  DuplicatePaymentAlertRecord,
-  FailedVerificationRecord,
-  GmailMonitorConfig,
   MatchParticipant,
   MatchType,
-  PaymentVerificationMode,
   PlatformSettings,
   PlayerLevelName,
   PlayerReport,
@@ -55,20 +51,11 @@ import type {
   SecurityAlert,
   TimetableSlot,
   TournamentMatch,
-  UnmatchedTransactionRecord,
   UserProfile,
   UserSessionRecord,
-  VerificationTestScenarioResult,
   WalletTransaction,
   WithdrawalRequest,
 } from '../types';
-import {
-  RAZORPAY_STATIC_QR_ID,
-  VERIFIED_RAZORPAY_PAYEE_NAME,
-  VERIFIED_RAZORPAY_QR_IMAGE_URL,
-  VERIFIED_RAZORPAY_UPI_DESTINATION,
-} from '../lib/razorpayGmailVerifier';
-import { isBlockedLegacyDestinationText, isQuarantinedQrId } from '../lib/qrAudit';
 import { auth } from '../lib/firebase';
 import {
   adminAdjustUserBalance as firestoreAdminAdjustUserBalance,
@@ -487,7 +474,7 @@ function createInitialDb(): LocalDbState {
         id: 'notif_welcome',
         userId: 'ALL',
         title: 'Welcome to JK ESPORTS',
-        message: 'Burmunda Classic rooms live! Add funds safely via our verified Razorpay Merchant QR in Wallet.',
+        message: 'Burmunda Classic rooms live! Join Solo, Duo & Squad Free Fire MAX matches and track prizes in your Wallet.',
         category: 'system',
         isRead: false,
         createdAtMs: now - 3600 * 1000,
@@ -682,79 +669,40 @@ function migrateDbNonDestructively(db: LocalDbState): boolean {
     changed = true;
   }
 
-  if ((db.burmundaSeedVersion || 0) < 7 || Boolean(db.settings.adminUpiId)) {
-    // Non-destructively remove legacy deposit UPI ID configuration from cached settings & welcome notification
-    if ('adminUpiId' in db.settings && db.settings.adminUpiId !== undefined) {
-      delete db.settings.adminUpiId;
-      changed = true;
-    }
-    if ('adminUpiName' in db.settings && db.settings.adminUpiName !== undefined) {
-      delete db.settings.adminUpiName;
-      changed = true;
-    }
-    if (!db.settings.razorpayQrId) {
-      db.settings.razorpayQrId = RAZORPAY_STATIC_QR_ID;
-      changed = true;
+  if ((db.burmundaSeedVersion || 0) < 9) {
+    const legacySettings = db.settings as unknown as Record<string, unknown>;
+    for (const legacyKey of [
+      'adminUpiId',
+      'adminUpiName',
+      'razorpayQrId',
+      'razorpayQrImageUrl',
+      'qrDestinationVerified',
+      'qrVerifiedPayeeName',
+      'qrVerifiedUpiDestination',
+    ]) {
+      if (legacyKey in legacySettings) {
+        delete legacySettings[legacyKey];
+        changed = true;
+      }
     }
     if (Array.isArray(db.notifications)) {
       db.notifications = db.notifications.map((n) => {
-        if (n.id === 'notif_welcome' || (n.message && /pay deposits only to/i.test(n.message))) {
+        if (
+          n.id === 'notif_welcome' ||
+          (n.message && /pay deposits only to|razorpay|merchant qr/i.test(n.message))
+        ) {
           changed = true;
           return {
             ...n,
-            message: 'Burmunda Classic rooms live! Add funds safely via our verified Razorpay Merchant QR in Wallet.',
+            message:
+              'Burmunda Classic rooms live! Join Solo, Duo & Squad Free Fire MAX matches and track prizes in your Wallet.',
           };
         }
         return n;
       });
     }
-    if ((db.burmundaSeedVersion || 0) < 7) {
-      db.burmundaSeedVersion = 7;
-      changed = true;
-    }
-  }
-
-  if (
-    (db.burmundaSeedVersion || 0) < 9 ||
-    !db.settings.razorpayQrImageUrl ||
-    !db.settings.razorpayQrId ||
-    isQuarantinedQrId(db.settings.razorpayQrId || '') ||
-    isBlockedLegacyDestinationText(db.settings.razorpayQrImageUrl || '') ||
-    isBlockedLegacyDestinationText(db.settings.qrVerifiedUpiDestination || '')
-  ) {
-    const needsVerifiedDefault =
-      (db.burmundaSeedVersion || 0) < 9 ||
-      !db.settings.razorpayQrImageUrl ||
-      !db.settings.razorpayQrId ||
-      isQuarantinedQrId(db.settings.razorpayQrId || '') ||
-      isBlockedLegacyDestinationText(db.settings.razorpayQrId || '') ||
-      isBlockedLegacyDestinationText(db.settings.razorpayQrImageUrl || '') ||
-      isBlockedLegacyDestinationText(db.settings.qrVerifiedUpiDestination || '');
-
-    if (needsVerifiedDefault) {
-      db.settings.razorpayQrId = RAZORPAY_STATIC_QR_ID;
-      db.settings.razorpayQrImageUrl = VERIFIED_RAZORPAY_QR_IMAGE_URL;
-      db.settings.qrDestinationVerified = true;
-      db.settings.qrVerifiedPayeeName = VERIFIED_RAZORPAY_PAYEE_NAME;
-      db.settings.qrVerifiedUpiDestination = VERIFIED_RAZORPAY_UPI_DESTINATION;
-      changed = true;
-    }
-    if (Array.isArray(db.notifications)) {
-      db.notifications = db.notifications.map((n) => {
-        if (n.id === 'notif_welcome' || isBlockedLegacyDestinationText(n.message || '')) {
-          changed = true;
-          return {
-            ...n,
-            message: 'Burmunda Classic rooms live! Add funds safely via our verified Razorpay Merchant QR in Wallet.',
-          };
-        }
-        return n;
-      });
-    }
-    if ((db.burmundaSeedVersion || 0) < 9) {
-      db.burmundaSeedVersion = 9;
-      changed = true;
-    }
+    db.burmundaSeedVersion = 9;
+    changed = true;
   }
 
   if ((db.burmundaSeedVersion || 0) < 10) {
@@ -1661,35 +1609,10 @@ export async function getPlatformSettings(): Promise<PlatformSettings> {
       if (res.ok) {
         const srv = (await res.json()) as {
           minDepositInr?: number;
-          razorpayQrId?: string;
-          razorpayQrImageUrl?: string;
-          qrDestinationVerified?: boolean;
-          qrVerifiedPayeeName?: string;
-          qrVerifiedUpiDestination?: string;
         };
         if (Number.isFinite(Number(srv.minDepositInr)) && Number(srv.minDepositInr) >= 1) {
           db.settings.minDeposit = Math.round(Number(srv.minDepositInr));
         }
-        db.settings.razorpayQrId =
-          typeof srv.razorpayQrId === 'string' &&
-          srv.razorpayQrId.trim() &&
-          !isQuarantinedQrId(srv.razorpayQrId)
-            ? srv.razorpayQrId
-            : RAZORPAY_STATIC_QR_ID;
-        db.settings.razorpayQrImageUrl =
-          typeof srv.razorpayQrImageUrl === 'string' &&
-          srv.razorpayQrImageUrl.trim() &&
-          !isBlockedLegacyDestinationText(srv.razorpayQrImageUrl)
-            ? srv.razorpayQrImageUrl
-            : VERIFIED_RAZORPAY_QR_IMAGE_URL;
-        db.settings.qrDestinationVerified =
-          typeof srv.qrDestinationVerified === 'boolean' && srv.razorpayQrImageUrl
-            ? Boolean(srv.qrDestinationVerified)
-            : true;
-        db.settings.qrVerifiedPayeeName =
-          srv.qrVerifiedPayeeName || VERIFIED_RAZORPAY_PAYEE_NAME;
-        db.settings.qrVerifiedUpiDestination =
-          srv.qrVerifiedUpiDestination || VERIFIED_RAZORPAY_UPI_DESTINATION;
         saveDb(db);
       }
     } catch {
@@ -1697,20 +1620,8 @@ export async function getPlatformSettings(): Promise<PlatformSettings> {
     }
   }
   const { updatedAtMs, ...rest } = db.settings;
-  const safeQrId =
-    rest.razorpayQrId && !isQuarantinedQrId(rest.razorpayQrId) ? rest.razorpayQrId : '';
-  const safeQrImage =
-    rest.razorpayQrImageUrl && !isBlockedLegacyDestinationText(rest.razorpayQrImageUrl)
-      ? rest.razorpayQrImageUrl
-      : VERIFIED_RAZORPAY_QR_IMAGE_URL;
   return {
     ...rest,
-    razorpayQrId: safeQrId || RAZORPAY_STATIC_QR_ID,
-    razorpayQrImageUrl: safeQrImage,
-    qrDestinationVerified: Boolean(rest.qrDestinationVerified ?? true),
-    qrVerifiedPayeeName: rest.qrVerifiedPayeeName || VERIFIED_RAZORPAY_PAYEE_NAME,
-    qrVerifiedUpiDestination:
-      rest.qrVerifiedUpiDestination || VERIFIED_RAZORPAY_UPI_DESTINATION,
     updatedAt: Timestamp.fromMillis(updatedAtMs),
   };
 }
@@ -1736,7 +1647,6 @@ export async function savePlatformSettings(
         },
         body: JSON.stringify({
           minDepositInr: db.settings.minDeposit,
-          razorpayQrImageUrl: db.settings.razorpayQrImageUrl || '',
         }),
       });
     } catch {
@@ -1765,175 +1675,7 @@ export async function saveModeArtwork(
   saveDb(db);
 }
 
-// --- Deposits (UTR-Only & Unlimited) ---
-
-export async function getUserDepositLock(_uid: string): Promise<boolean> {
-  return false;
-}
-
-export async function getActiveDepositReservation(): Promise<DepositRequest | null> {
-  const idToken = await getFirebaseIdTokenSafe();
-  if (!idToken) return null;
-  try {
-    const res = await fetch('/api/deposits/active', {
-      headers: { Authorization: `Bearer ${idToken}` },
-    });
-    if (!res.ok) return null;
-    const data = (await res.json()) as { deposit?: StoredDeposit | null };
-    return data.deposit ? toDeposit(data.deposit) : null;
-  } catch {
-    return null;
-  }
-}
-
-export async function reserveDepositAmount(
-  user: UserProfile,
-  amount: number,
-  forceNew = false
-): Promise<DepositRequest> {
-  const db = loadDb();
-  const minDep = Math.max(1, db.settings.minDeposit || 50);
-  const cleanAmt = Math.round(amount);
-  if (!Number.isFinite(cleanAmt) || cleanAmt < minDep || cleanAmt > 100000) {
-    throw new Error(`Deposit amount must be between ₹${minDep} and ₹1,00,000.`);
-  }
-
-  const idToken = await getFirebaseIdTokenSafe();
-  if (idToken) {
-    const res = await fetch('/api/deposits/reserve', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${idToken}`,
-      },
-      body: JSON.stringify({ amount: cleanAmt, forceNew }),
-    });
-    const payload = (await res.json()) as { error?: string; deposit?: StoredDeposit };
-    if (!res.ok || !payload.deposit) {
-      throw new Error(payload.error || 'Could not reserve unique payable amount.');
-    }
-    return toDeposit(payload.deposit);
-  }
-
-  // Offline/local fallback preview (never skips backend in authenticated mode)
-  const now = Date.now();
-  const offset = ((now % 89) + 10);
-  const requestedPaise = cleanAmt * 100;
-  const payablePaise = requestedPaise + offset;
-  const payableAmountInr = Math.round(payablePaise) / 100;
-  const safeName = user.displayName.replace(/[^a-zA-Z0-9_]/g, '').slice(0, 10) || 'PLAYER';
-  const fallbackStored: StoredDeposit = {
-    id: makeId('dep'),
-    userId: user.uid,
-    userName: user.displayName,
-    amount: cleanAmt,
-    requestedPaise,
-    payablePaise,
-    payableAmountInr,
-    paiseOffset: offset,
-    qrId: RAZORPAY_STATIC_QR_ID,
-    utrNumber: '',
-    referenceNote: `JKES-${safeName}-${cleanAmt}.${String(offset).padStart(2, '0')}`,
-    status: 'pending',
-    reservationStatus: 'active',
-    reservationExpiresAtMs: now + 15 * 60 * 1000,
-    verificationStatus: 'pending',
-    createdAtMs: now,
-    updatedAtMs: now,
-  };
-  return toDeposit(fallbackStored);
-}
-
-export async function submitDepositRequest(
-  user: UserProfile,
-  amount: number,
-  utrNumber: string,
-  referenceNoteOverride?: string,
-  reservationId?: string
-): Promise<DepositRequest | void> {
-  const db = loadDb();
-  const settings = db.settings;
-  const cleanAmt = Math.round(amount);
-  const minDep = Math.max(1, settings.minDeposit || 50);
-  if (!Number.isFinite(cleanAmt) || cleanAmt < minDep) {
-    throw new Error(`Minimum deposit is ₹${minDep}.`);
-  }
-
-  const cleanUtr = utrNumber.trim().replace(/\s+/g, '').toUpperCase();
-  if (!/^[A-Z0-9]{8,30}$/.test(cleanUtr)) {
-    throw new Error('Enter a valid UTR / Transaction Reference Number (8–30 letters or digits).');
-  }
-
-  const safeName =
-    user.displayName.replace(/[^a-zA-Z0-9_]/g, '').slice(0, 12) || 'PLAYER';
-  const referenceNote = referenceNoteOverride?.trim() || `JKES-${safeName}-${cleanAmt}`;
-
-  const idToken = await getFirebaseIdTokenSafe();
-  if (idToken) {
-    const res = await fetch('/api/deposits', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${idToken}`,
-      },
-      body: JSON.stringify({
-        amount: cleanAmt,
-        utrNumber: cleanUtr,
-        referenceNote,
-        reservationId,
-      }),
-    });
-    const payload = (await res.json()) as {
-      error?: string;
-      deposit?: StoredDeposit & { normalizedUtr?: string };
-    };
-    if (!res.ok) {
-      throw new Error(payload.error || 'Could not submit deposit request.');
-    }
-    if (payload.deposit) {
-      const idx = db.deposits.findIndex((d) => d.id === payload.deposit!.id);
-      if (idx !== -1) {
-        db.deposits[idx] = payload.deposit;
-      } else {
-        db.deposits.unshift(payload.deposit);
-      }
-      saveDb(db);
-      return toDeposit(payload.deposit);
-    }
-    return;
-  }
-
-  if (db.deposits.some((d) => d.utrNumber.replace(/\s+/g, '').toUpperCase() === cleanUtr)) {
-    throw new Error(`Duplicate UTR rejected: ${cleanUtr} has already been submitted.`);
-  }
-
-  const now = Date.now();
-  const localStored: StoredDeposit = {
-    id: makeId('dep'),
-    userId: user.uid,
-    userName: user.displayName,
-    amount: cleanAmt,
-    utrNumber: cleanUtr,
-    referenceNote,
-    status: 'pending',
-    createdAtMs: now,
-    updatedAtMs: now,
-  };
-  db.deposits.unshift(localStored);
-
-  db.notifications.unshift({
-    id: makeId('notif'),
-    userId: 'ADMIN_DEPOSITS',
-    title: 'New UTR Deposit Request',
-    message: `${user.displayName} submitted ₹${cleanAmt} via UTR ${cleanUtr}.`,
-    category: 'wallet',
-    isRead: false,
-    createdAtMs: now,
-  });
-
-  saveDb(db);
-  return toDeposit(localStored);
-}
+// --- Historical Deposits Read-Only (All Payment Gateways Removed) ---
 
 export async function getUserDeposits(uid: string): Promise<DepositRequest[]> {
   const idToken = await getFirebaseIdTokenSafe();
@@ -1979,408 +1721,6 @@ export async function adminGetAllDeposits(): Promise<DepositRequest[]> {
   return [...db.deposits]
     .sort((a, b) => b.createdAtMs - a.createdAtMs)
     .map(toDeposit);
-}
-
-export async function adminApproveDeposit(deposit: DepositRequest, adminUid: string): Promise<void> {
-  if (typeof window !== 'undefined' && typeof fetch === 'function' && inMemoryAdminToken) {
-    const res = await fetch(`/api/admin/deposits/${encodeURIComponent(deposit.id)}/verify`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${inMemoryAdminToken}`,
-      },
-      body: JSON.stringify({ decision: 'approve' }),
-    });
-    const data = (await res.json()) as { error?: string };
-    if (!res.ok) {
-      throw new Error(data.error || 'Could not approve deposit.');
-    }
-    const db = loadDb();
-    const depIdx = db.deposits.findIndex((d) => d.id === deposit.id);
-    if (depIdx !== -1) {
-      db.deposits[depIdx].status = 'approved';
-      db.deposits[depIdx].reviewedBy = adminUid;
-      db.deposits[depIdx].updatedAtMs = Date.now();
-    }
-    const uIdx = db.users.findIndex((u) => u.uid === deposit.userId);
-    if (uIdx !== -1) {
-      db.users[uIdx].walletBalance += deposit.amount;
-      db.users[uIdx].totalDeposits += deposit.amount;
-      db.users[uIdx].updatedAtMs = Date.now();
-    }
-    saveDb(db);
-    return;
-  }
-
-  const db = loadDb();
-  const depIdx = db.deposits.findIndex((d) => d.id === deposit.id);
-  if (depIdx === -1) throw new Error('Deposit not found.');
-  if (db.deposits[depIdx].status !== 'pending') throw new Error('Deposit already processed.');
-
-  const userIdx = db.users.findIndex((u) => u.uid === deposit.userId);
-  if (userIdx === -1) throw new Error('User not found.');
-
-  const now = Date.now();
-  db.deposits[depIdx] = {
-    ...db.deposits[depIdx],
-    status: 'approved',
-    reviewedBy: adminUid,
-    updatedAtMs: now,
-  };
-
-  db.users[userIdx] = {
-    ...db.users[userIdx],
-    walletBalance: db.users[userIdx].walletBalance + deposit.amount,
-    totalDeposits: db.users[userIdx].totalDeposits + deposit.amount,
-    updatedAtMs: now,
-  };
-
-  db.transactions.unshift({
-    id: makeId('tx'),
-    userId: deposit.userId,
-    userName: deposit.userName,
-    type: 'deposit',
-    amount: deposit.amount,
-    status: 'completed',
-    description: `UPI Deposit Approved (UTR: ${deposit.utrNumber})`,
-    referenceId: deposit.id,
-    createdAtMs: now,
-  });
-
-  db.notifications.unshift({
-    id: makeId('notif'),
-    userId: deposit.userId,
-    title: 'Deposit Approved',
-    message: `₹${deposit.amount} has been credited to your wallet (UTR: ${deposit.utrNumber}).`,
-    category: 'wallet',
-    isRead: false,
-    createdAtMs: now,
-  });
-
-  evaluateAndCreditReferral(deposit.userId, db);
-  saveDb(db);
-}
-
-export async function adminRejectDeposit(
-  deposit: DepositRequest,
-  reason: string,
-  adminUid: string
-): Promise<void> {
-  const cleanReason = reason.trim() || 'UTR verification failed';
-  if (typeof window !== 'undefined' && typeof fetch === 'function' && inMemoryAdminToken) {
-    const res = await fetch(`/api/admin/deposits/${encodeURIComponent(deposit.id)}/verify`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${inMemoryAdminToken}`,
-      },
-      body: JSON.stringify({ decision: 'reject', reason: cleanReason }),
-    });
-    const data = (await res.json()) as { error?: string };
-    if (!res.ok) {
-      throw new Error(data.error || 'Could not reject deposit.');
-    }
-    const db = loadDb();
-    const depIdx = db.deposits.findIndex((d) => d.id === deposit.id);
-    if (depIdx !== -1) {
-      db.deposits[depIdx].status = 'rejected';
-      db.deposits[depIdx].rejectionReason = cleanReason;
-      db.deposits[depIdx].reviewedBy = adminUid;
-      db.deposits[depIdx].updatedAtMs = Date.now();
-      saveDb(db);
-    }
-    return;
-  }
-
-  const db = loadDb();
-  const depIdx = db.deposits.findIndex((d) => d.id === deposit.id);
-  if (depIdx === -1) throw new Error('Deposit not found.');
-  if (db.deposits[depIdx].status !== 'pending') throw new Error('Deposit already processed.');
-
-  const now = Date.now();
-  db.deposits[depIdx] = {
-    ...db.deposits[depIdx],
-    status: 'rejected',
-    rejectionReason: cleanReason,
-    reviewedBy: adminUid,
-    updatedAtMs: now,
-  };
-
-  db.transactions.unshift({
-    id: makeId('tx'),
-    userId: deposit.userId,
-    userName: deposit.userName,
-    type: 'deposit',
-    amount: deposit.amount,
-    status: 'rejected',
-    description: `Deposit Rejected: ${cleanReason}`,
-    referenceId: deposit.id,
-    createdAtMs: now,
-  });
-
-  db.notifications.unshift({
-    id: makeId('notif'),
-    userId: deposit.userId,
-    title: 'Deposit Rejected',
-    message: `Your ₹${deposit.amount} deposit (UTR: ${deposit.utrNumber}) was rejected. Reason: ${cleanReason}`,
-    category: 'wallet',
-    isRead: false,
-    createdAtMs: now,
-  });
-
-  saveDb(db);
-}
-
-// --- Admin Gmail Payment Verification API ---
-
-export interface AdminPaymentVerificationSnapshot {
-  gmailConfig: GmailMonitorConfig;
-  minDepositInr: number;
-  razorpayQrImageUrl: string;
-  qrDestinationVerified: boolean;
-  qrVerifiedPayeeName: string;
-  qrVerifiedUpiDestination: string;
-  qrVerifiedAtMs?: number;
-  deposits: DepositRequest[];
-  unmatchedTransactions: UnmatchedTransactionRecord[];
-  duplicatePaymentAlerts: DuplicatePaymentAlertRecord[];
-  failedVerifications: FailedVerificationRecord[];
-  stats: {
-    totalDeposits: number;
-    successfulCount: number;
-    pendingCount: number;
-    matchedMonitoringCount: number;
-    underReviewCount: number;
-    unmatchedCount: number;
-    duplicateCount: number;
-    failedCount: number;
-  };
-}
-
-export async function adminGetPaymentVerificationState(): Promise<AdminPaymentVerificationSnapshot> {
-  if (!inMemoryAdminToken) {
-    throw new Error('Admin session token missing.');
-  }
-  const res = await fetch('/api/admin/payment-verification', {
-    headers: { Authorization: `Bearer ${inMemoryAdminToken}` },
-  });
-  const data = (await res.json()) as Partial<AdminPaymentVerificationSnapshot> & {
-    deposits?: StoredDeposit[];
-    error?: string;
-  };
-  if (!res.ok) {
-    throw new Error(data.error || 'Could not load payment verification state.');
-  }
-  return {
-    gmailConfig: data.gmailConfig!,
-    minDepositInr: Number(data.minDepositInr) || 50,
-    razorpayQrImageUrl: data.razorpayQrImageUrl || '',
-    qrDestinationVerified: Boolean(data.qrDestinationVerified),
-    qrVerifiedPayeeName: data.qrVerifiedPayeeName || '',
-    qrVerifiedUpiDestination: data.qrVerifiedUpiDestination || '',
-    qrVerifiedAtMs: data.qrVerifiedAtMs,
-    deposits: Array.isArray(data.deposits) ? data.deposits.map(toDeposit) : [],
-    unmatchedTransactions: Array.isArray(data.unmatchedTransactions) ? data.unmatchedTransactions : [],
-    duplicatePaymentAlerts: Array.isArray(data.duplicatePaymentAlerts) ? data.duplicatePaymentAlerts : [],
-    failedVerifications: Array.isArray(data.failedVerifications) ? data.failedVerifications : [],
-    stats: data.stats || {
-      totalDeposits: 0,
-      successfulCount: 0,
-      pendingCount: 0,
-      matchedMonitoringCount: 0,
-      underReviewCount: 0,
-      unmatchedCount: 0,
-      duplicateCount: 0,
-      failedCount: 0,
-    },
-  };
-}
-
-export async function adminConnectGmailMonitor(accessToken: string): Promise<{
-  connectedEmail: string;
-  creditedDeposits: DepositRequest[];
-  syncError?: string;
-}> {
-  if (!inMemoryAdminToken) throw new Error('Admin authorization required.');
-  const res = await fetch('/api/admin/gmail/connect', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${inMemoryAdminToken}`,
-      'X-Gmail-Access-Token': accessToken,
-    },
-    body: JSON.stringify({}),
-  });
-  const data = (await res.json()) as {
-    connectedEmail?: string;
-    creditedDeposits?: StoredDeposit[];
-    syncError?: string;
-    error?: string;
-  };
-  if (!res.ok) {
-    throw new Error(data.error || 'Could not connect Gmail monitor.');
-  }
-  return {
-    connectedEmail: data.connectedEmail || '',
-    creditedDeposits: Array.isArray(data.creditedDeposits)
-      ? data.creditedDeposits.map(toDeposit)
-      : [],
-    syncError: data.syncError,
-  };
-}
-
-export async function adminDisconnectGmailMonitor(): Promise<void> {
-  if (!inMemoryAdminToken) throw new Error('Admin authorization required.');
-  const res = await fetch('/api/admin/gmail/disconnect', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${inMemoryAdminToken}` },
-  });
-  if (!res.ok) {
-    const data = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new Error(data.error || 'Could not disconnect Gmail.');
-  }
-}
-
-export async function adminUpdatePaymentVerificationConfig(config: {
-  mode: PaymentVerificationMode;
-  paiseMinOffset?: number;
-  paiseMaxOffset?: number;
-  reservationExpiryMinutes?: number;
-  minDepositInr?: number;
-}): Promise<{ gmailConfig: GmailMonitorConfig; minDepositInr: number }> {
-  if (!inMemoryAdminToken) throw new Error('Admin authorization required.');
-  const res = await fetch('/api/admin/gmail/mode', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${inMemoryAdminToken}`,
-    },
-    body: JSON.stringify(config),
-  });
-  const data = (await res.json()) as {
-    gmailConfig?: GmailMonitorConfig;
-    minDepositInr?: number;
-    error?: string;
-  };
-  if (!res.ok || !data.gmailConfig) {
-    throw new Error(data.error || 'Could not update payment verification configuration.');
-  }
-  return {
-    gmailConfig: data.gmailConfig,
-    minDepositInr: Number(data.minDepositInr) || 50,
-  };
-}
-
-export async function adminSyncGmailPayments(accessToken?: string): Promise<{
-  processedMessages: number;
-  matchedMonitoringCount: number;
-  autoCreditedCount: number;
-  unmatchedCount: number;
-  duplicateAlertCount: number;
-  failedVerificationCount: number;
-  underReviewCount: number;
-  creditedDeposits: DepositRequest[];
-}> {
-  if (!inMemoryAdminToken) throw new Error('Admin authorization required.');
-  const headers: Record<string, string> = {
-    Authorization: `Bearer ${inMemoryAdminToken}`,
-  };
-  if (accessToken) {
-    headers['X-Gmail-Access-Token'] = accessToken;
-  }
-  const res = await fetch('/api/admin/gmail/sync', {
-    method: 'POST',
-    headers,
-  });
-  const data = (await res.json()) as {
-    result?: {
-      processedMessages: number;
-      matchedMonitoringCount: number;
-      autoCreditedCount: number;
-      unmatchedCount: number;
-      duplicateAlertCount: number;
-      failedVerificationCount: number;
-      underReviewCount: number;
-      creditedDeposits?: StoredDeposit[];
-    };
-    creditedDeposits?: StoredDeposit[];
-    error?: string;
-  };
-  if (!res.ok || !data.result) {
-    throw new Error(data.error || 'Gmail sync failed.');
-  }
-  const rawCredited = data.creditedDeposits || data.result.creditedDeposits || [];
-  return {
-    processedMessages: data.result.processedMessages,
-    matchedMonitoringCount: data.result.matchedMonitoringCount,
-    autoCreditedCount: data.result.autoCreditedCount,
-    unmatchedCount: data.result.unmatchedCount,
-    duplicateAlertCount: data.result.duplicateAlertCount,
-    failedVerificationCount: data.result.failedVerificationCount,
-    underReviewCount: data.result.underReviewCount,
-    creditedDeposits: Array.isArray(rawCredited) ? rawCredited.map(toDeposit) : [],
-  };
-}
-
-export async function adminResolveUnmatchedPayment(input: {
-  unmatchedId: string;
-  action: 'approve_match' | 'mark_resolved' | 'ignore';
-  depositId?: string;
-}): Promise<{ creditedDeposits: DepositRequest[] }> {
-  if (!inMemoryAdminToken) throw new Error('Admin authorization required.');
-  const res = await fetch('/api/admin/payment-verification/resolve', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${inMemoryAdminToken}`,
-    },
-    body: JSON.stringify(input),
-  });
-  const data = (await res.json()) as {
-    creditedDeposits?: StoredDeposit[];
-    deposit?: StoredDeposit;
-    error?: string;
-  };
-  if (!res.ok) {
-    throw new Error(data.error || 'Could not resolve payment record.');
-  }
-  const list = Array.isArray(data.creditedDeposits)
-    ? data.creditedDeposits
-    : data.deposit && input.action === 'approve_match'
-    ? [data.deposit]
-    : [];
-  return {
-    creditedDeposits: list.map(toDeposit),
-  };
-}
-
-export async function adminRunPaymentVerificationTests(): Promise<{
-  total: number;
-  passedCount: number;
-  allPassed: boolean;
-  scenarios: VerificationTestScenarioResult[];
-}> {
-  if (!inMemoryAdminToken) throw new Error('Admin authorization required.');
-  const res = await fetch('/api/admin/payment-verification/run-tests', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${inMemoryAdminToken}` },
-  });
-  const data = (await res.json()) as {
-    total?: number;
-    passedCount?: number;
-    allPassed?: boolean;
-    scenarios?: VerificationTestScenarioResult[];
-    error?: string;
-  };
-  if (!res.ok || !Array.isArray(data.scenarios)) {
-    throw new Error(data.error || 'Could not execute verification test suite.');
-  }
-  return {
-    total: data.total || data.scenarios.length,
-    passedCount: data.passedCount || 0,
-    allPassed: Boolean(data.allPassed),
-    scenarios: data.scenarios,
-  };
 }
 
 // --- Withdrawals (Unlimited & Balance-Safe Pending Hold) ---

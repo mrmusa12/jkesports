@@ -19,7 +19,7 @@ export const BLOG_ARTICLES: FullBlogArticle[] = [
     intro:
       'Agar aap India me daily Free Fire MAX tournaments khelna chahte hain, toh JK ESPORTS par tournament registration process simple, transparent aur 100% ₹ INR based hai. Here is the exact step-by-step workflow from Google sign-in to joining your first custom room.',
     hinglishSummary:
-      'Simple 4 steps: Google se sign in karein -> Free Fire UID save karein (Level 30+) -> Razorpay QR se ₹ add karein -> Match join karke Room ID unlock hone par khelna shuru karein.',
+      'Simple 4 steps: Google se sign in karein -> Free Fire UID save karein (Level 30+) -> Wallet balance ya referral bonus check karein -> Match join karke Room ID unlock hone par khelna shuru karein.',
     sections: [
       {
         heading: 'Step 1: Sign In with Google & Save Free Fire UID (Level 30+)',
@@ -33,10 +33,10 @@ export const BLOG_ARTICLES: FullBlogArticle[] = [
         ],
       },
       {
-        heading: 'Step 2: Add Wallet Balance (₹ INR) via Verified Razorpay QR',
+        heading: 'Step 2: Manage Your ₹ INR Wallet & Referral Rewards',
         paragraphs: [
-          'JK ESPORTS operates strictly in Indian Rupees (₹ INR). Inside Wallet, choose ₹50, ₹100, ₹200, ₹500, ₹1,000, or a custom ₹50+ amount to lock a unique payable paise amount on our verified Razorpay Merchant QR.',
-          'Pay the exact unique paise amount shown via Google Pay, PhonePe, or Paytm and submit your 12-digit UTR number. Once verified, your wallet balance updates cleanly in your account ledger.',
+          'JK ESPORTS operates strictly in Indian Rupees (₹ INR). Inside Wallet, view your existing ₹ INR balance, verified match winnings, and ₹50 referral bonuses in a transparent account ledger.',
+          'Online deposit gateways are currently disabled; verified winnings starting from ₹101 can be withdrawn directly to your saved UPI ID.',
         ],
       },
       {
@@ -332,7 +332,7 @@ export const BLOG_ARTICLES: FullBlogArticle[] = [
         ],
         bullets: [
           'Local-friendly English + Hindi/Hinglish guides and direct WhatsApp player support (+91 91497 99368).',
-          'Standardized ₹30 and ₹60 entry fees accessible via any Indian UPI app on our verified Razorpay Merchant QR.',
+          'Standardized ₹30 and ₹60 entry fees tracked transparently in ₹ INR with direct UPI prize withdrawals from ₹101.',
         ],
       },
     ],

@@ -5,7 +5,7 @@ Mobile-first Free Fire India tournament platform and admin panel powered by Reac
 ## Features
 - **Authentication**: Google OAuth, Apple OAuth, and Mobile Number + Password login (no OTP required), with forced Free Fire UID and Mobile Number completion after first sign-in.
 - **₹ INR Wallet (`₹`)**:
-  - Verified Razorpay Merchant QR deposits (min ₹50) with server-reserved unique paise amounts, UTR submission, and Gmail (`mohsinahmadmir94@gmail.com` / `no-reply@razorpay.com`) payment verification.
+  - Online payment gateways disabled; preserves existing ₹ INR wallet balances, match prizes, and ₹50 referral bonuses.
   - UPI withdrawals (min ₹101) to saved UPI ID, deducted only upon admin approval.
   - Full immutable ₹ INR wallet ledger (`deposit`, `spend`, `win`, `withdraw`, `refund`, `admin_adjust`).
 - **Tournaments & Server-Enforced Room Unlock**:
@@ -13,7 +13,7 @@ Mobile-first Free Fire India tournament platform and admin panel powered by Reac
   - Atomic match join with balance check, FF UID check, Level 30+ warning, and mandatory rules agreement.
   - Room ID & Password stored in protected `/matches/{matchId}/room_secrets/credentials` and enforced server-side by `firestore.rules` (`request.time >= match.unlockAt`, 10 minutes before start).
 - **Admin Dashboard**:
-  - KPI overview, Deposits Manager (verify UTR/Razorpay payment IDs, approve/reject with reason), Payment Verification Console (Gmail OAuth monitor & auto-credit rules), Withdrawals Manager, Matches Manager (create/edit/delete, view joined players, publish room credentials, enter winners with auto prize credit, cancel with auto-refund), Users Manager (search, adjust ₹ balance with log, ban/unban, profile change history), Notifications broadcaster, Reports, and Rules Settings.
+  - KPI overview, Deposit History (read-only historical records), Withdrawals Manager, Matches Manager (create/edit/delete, view joined players, publish room credentials, enter winners with auto prize credit, cancel with auto-refund), Users Manager (search, adjust ₹ balance with log, ban/unban, profile change history), Notifications broadcaster, Reports, and Rules Settings.
   - One-click **Seed 5 Demo Matches & Data** button in the Admin Console.
 
 ## Setup

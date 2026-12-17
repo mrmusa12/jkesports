@@ -346,7 +346,7 @@ export function JoinMatchModal({
                 className="w-full min-h-[48px] bg-orange-500 text-zinc-950 font-semibold text-sm rounded-xl flex items-center justify-center gap-2"
               >
                 <Wallet className="w-4 h-4" />
-                Low Wallet Balance (Need ₹{totalFee}) — Add Money
+                Insufficient Wallet Balance (Need ₹{totalFee}) — Open Wallet
               </button>
             ) : (
               <button

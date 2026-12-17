@@ -12,16 +12,12 @@ import {
   Edit3,
   Eye,
   EyeOff,
-  FlaskConical,
   Gamepad2,
   Gift,
   ImagePlus,
   KeyRound,
-  Link2,
-  Mail,
   Play,
   Plus,
-  QrCode,
   Radio,
   RefreshCw,
   RotateCcw,
@@ -30,11 +26,9 @@ import {
   Settings,
   Shield,
   ShieldAlert,
-  ShieldCheck,
   Smartphone,
   Trash2,
   Trophy,
-  Unlink,
   Upload,
   Users,
   Wallet,
@@ -68,26 +62,14 @@ import {
   getTournamentSequenceOverview,
   isInExtraJoiningWindow,
 } from '../lib/sequentialEngine';
-import { requestGmailMonitorOAuthToken } from '../lib/gmailOAuth';
-import {
-  formatExactDecimalInr,
-  GMAIL_MONITOR_EMAIL,
-  RAZORPAY_STATIC_QR_ID,
-  VERIFIED_RAZORPAY_PAYEE_NAME,
-  VERIFIED_RAZORPAY_QR_IMAGE_URL,
-  VERIFIED_RAZORPAY_UPI_DESTINATION,
-} from '../lib/razorpayGmailVerifier';
 import { InrAmount } from '../components/InrAmount';
 import { LevelBadge } from '../components/LevelBadge';
 import {
   adminActionReferral,
   adminAdjustUserBalance,
-  adminApproveDeposit,
   adminApproveWithdrawal,
   adminCancelMatchWithRefund,
-  adminConnectGmailMonitor,
   adminDeleteMatch,
-  adminDisconnectGmailMonitor,
   adminGetAllDeposits,
   adminGetAllReports,
   adminGetAllTransactions,
@@ -96,45 +78,35 @@ import {
   adminGetAuditLogs,
   adminGetFraudAlerts,
   adminGetMatchParticipants,
-  adminGetPaymentVerificationState,
   adminGetReferrals,
   adminGetUserProfileChanges,
   adminPublishPerKillResults,
   adminPublishRoomCredentials,
   adminPublishTopPrizeResults,
-  adminRejectDeposit,
   adminRejectWithdrawal,
   adminResolveFraudAlert,
   adminResolveReport,
-  adminResolveUnmatchedPayment,
-  adminRunPaymentVerificationTests,
   adminSaveMatch,
   adminSaveTimetable,
   adminSendNotification,
-  adminSyncGmailPayments,
   adminToggleBanUser,
   adminTournamentAction,
   adminUpdateChampionshipConfig,
-  adminUpdatePaymentVerificationConfig,
   adminVerifyChampionshipWinner,
   adminVerifyPlayerStats,
   getChampionshipData,
   getTimetable,
   saveModeArtwork,
   savePlatformSettings,
-  type AdminPaymentVerificationSnapshot,
 } from '../services/localDatabase';
-import { syncVerifiedDepositCreditToFirestore } from '../services/firestoreService';
 import type {
   AuditLogEntry,
   BurmundaEntryFee,
   ChampionshipConfig,
   ChampionshipStandingEntry,
   DepositRequest,
-  DepositVerificationStatus,
   MatchParticipant,
   MatchType,
-  PaymentVerificationMode,
   PlayerReport,
   ProfileChangeLog,
   RewardType,
@@ -142,16 +114,14 @@ import type {
   TimetableSlot,
   TournamentMatch,
   UserProfile,
-  VerificationTestScenarioResult,
   WalletTransaction,
   WithdrawalRequest,
 } from '../types';
 
 type AdminTab =
-  | 'deposits'
-  | 'verification'
   | 'dashboard'
   | 'withdrawals'
+  | 'deposits'
   | 'matches'
   | 'timetable'
   | 'users'
@@ -180,68 +150,6 @@ function DepositStatusBadge({ status }: { status: 'pending' | 'approved' | 'reje
   return (
     <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-semibold bg-orange-500/15 text-orange-400 border border-orange-500/30">
       Pending
-    </span>
-  );
-}
-
-function DepositVerificationBadge({
-  verificationStatus,
-  depositStatus,
-}: {
-  verificationStatus?: DepositVerificationStatus;
-  depositStatus: 'pending' | 'approved' | 'rejected';
-}) {
-  if (verificationStatus === 'success' || (depositStatus === 'approved' && !verificationStatus)) {
-    return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/35">
-        <CheckCircle2 className="w-3 h-3" />
-        SUCCESS
-      </span>
-    );
-  }
-  if (verificationStatus === 'matched_monitoring') {
-    return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-sky-500/15 text-sky-300 border border-sky-500/35">
-        <Activity className="w-3 h-3" />
-        Verified (Monitoring)
-      </span>
-    );
-  }
-  if (verificationStatus === 'under_review') {
-    return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/35">
-        <AlertTriangle className="w-3 h-3" />
-        Under Review
-      </span>
-    );
-  }
-  if (verificationStatus === 'rejected' || verificationStatus === 'failed') {
-    return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-red-500/15 text-red-300 border border-red-500/35">
-        <XCircle className="w-3 h-3" />
-        Rejected / Failed
-      </span>
-    );
-  }
-  if (verificationStatus === 'expired') {
-    return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-zinc-800 text-zinc-400 border border-zinc-700">
-        <Clock className="w-3 h-3" />
-        Expired
-      </span>
-    );
-  }
-  if (depositStatus === 'rejected') {
-    return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-red-500/15 text-red-300 border border-red-500/30">
-        Rejected
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-orange-500/15 text-orange-300 border border-orange-500/30">
-      <Clock className="w-3 h-3" />
-      Pending Match
     </span>
   );
 }
@@ -303,7 +211,7 @@ export function AdminPage({
   const [adminLoginErr, setAdminLoginErr] = useState('');
   const [adminAuthLoading, setAdminAuthLoading] = useState(false);
 
-  const [tab, setTab] = useState<AdminTab>('deposits');
+  const [tab, setTab] = useState<AdminTab>('dashboard');
   const [deposits, setDeposits] = useState<DepositRequest[]>([]);
   const [withdrawals, setWithdrawals] = useState<WithdrawalRequest[]>([]);
   const [users, setUsers] = useState<UserProfile[]>([]);
@@ -344,42 +252,15 @@ export function AdminPage({
   const [toast, setToast] = useState('');
   const [errorToast, setErrorToast] = useState('');
 
-  // Deposits Manager filter & modals
+  // Historical Deposits filter & Withdrawal Reject modal
   const [depFilter, setDepFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
   const [depDateFilter, setDepDateFilter] = useState('');
   const [depUtrSearch, setDepUtrSearch] = useState('');
   const [rejectTarget, setRejectTarget] = useState<{
-    kind: 'deposit' | 'withdrawal';
-    item: DepositRequest | WithdrawalRequest;
+    kind: 'withdrawal';
+    item: WithdrawalRequest;
   } | null>(null);
   const [rejectReason, setRejectReason] = useState('');
-
-  // Payment Verification (Gmail Razorpay Auto-Deposit) State
-  const [pvState, setPvState] = useState<AdminPaymentVerificationSnapshot | null>(null);
-  const [pvFilter, setPvFilter] = useState<
-    | 'all'
-    | 'pending'
-    | 'success'
-    | 'auto_credited'
-    | 'monitoring'
-    | 'under_review'
-    | 'unmatched'
-    | 'duplicates'
-    | 'failed'
-    | 'tests'
-  >('all');
-  const [pvBusy, setPvBusy] = useState(false);
-  const [pvMinDepInput, setPvMinDepInput] = useState(String(settings.minDeposit || 50));
-  const [pvPaiseMinInput, setPvPaiseMinInput] = useState('1');
-  const [pvPaiseMaxInput, setPvPaiseMaxInput] = useState('99');
-  const [pvExpiryMinInput, setPvExpiryMinInput] = useState('15');
-  const [pvResolveDepositChoice, setPvResolveDepositChoice] = useState<Record<string, string>>({});
-  const [pvTestResults, setPvTestResults] = useState<{
-    total: number;
-    passedCount: number;
-    allPassed: boolean;
-    scenarios: VerificationTestScenarioResult[];
-  } | null>(null);
 
   // Match Create / Edit / Room / Participants / Results
   const [matchFormOpen, setMatchFormOpen] = useState(false);
@@ -467,7 +348,7 @@ export function AdminPage({
     if (!isAdmin) return;
     setLoading(true);
     try {
-      const [dep, wd, usr, txs, reps, tt, refs, alerts, logs, champ, pv] = await Promise.all([
+      const [dep, wd, usr, txs, reps, tt, refs, alerts, logs, champ] = await Promise.all([
         adminGetAllDeposits(),
         adminGetAllWithdrawals(),
         adminGetAllUsers(),
@@ -478,7 +359,6 @@ export function AdminPage({
         adminGetFraudAlerts().catch(() => []),
         adminGetAuditLogs().catch(() => []),
         getChampionshipData().catch(() => null),
-        adminGetPaymentVerificationState().catch(() => null),
       ]);
       setDeposits(dep);
       setWithdrawals(wd);
@@ -489,13 +369,6 @@ export function AdminPage({
       setReferralsList(refs);
       setFraudAlerts(alerts);
       setAuditLogs(logs);
-      if (pv) {
-        setPvState(pv);
-        setPvMinDepInput(String(pv.minDepositInr || 50));
-        setPvPaiseMinInput(String(pv.gmailConfig.paiseMinOffset ?? 1));
-        setPvPaiseMaxInput(String(pv.gmailConfig.paiseMaxOffset ?? 99));
-        setPvExpiryMinInput(String(pv.gmailConfig.reservationExpiryMinutes ?? 15));
-      }
       if (champ) {
         setChampState({
           config: champ.config,
@@ -523,7 +396,7 @@ export function AdminPage({
   }, [isAdmin]);
 
   useEffect(() => {
-    if (!isAdmin || (tab !== 'users' && tab !== 'verification')) return;
+    if (!isAdmin || tab !== 'users') return;
     void loadAdminData();
     const onFocus = () => {
       void loadAdminData();
@@ -665,36 +538,16 @@ export function AdminPage({
   const pendingWithdrawals = withdrawals.filter((w) => w.status === 'pending');
   const totalWalletCirculation = users.reduce((acc, u) => acc + (u.walletBalance || 0), 0);
 
-  const handleApproveDep = async (d: DepositRequest) => {
-    try {
-      await adminApproveDeposit(d, profile.uid);
-      await syncVerifiedDepositCreditToFirestore({
-        ...d,
-        status: 'approved',
-        reviewedBy: profile.email || profile.uid,
-      });
-      await Promise.all([loadAdminData(), refreshProfile()]);
-      notifyToast(`Approved ₹${d.amount} deposit for ${d.userName}. Wallet credited.`);
-    } catch (err) {
-      notifyError(err, 'Failed to approve deposit.');
-    }
-  };
-
   const handleConfirmReject = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!rejectTarget) return;
     try {
-      if (rejectTarget.kind === 'deposit') {
-        await adminRejectDeposit(rejectTarget.item as DepositRequest, rejectReason, profile.uid);
-        notifyToast('Deposit rejected and user notified.');
-      } else {
-        await adminRejectWithdrawal(
-          rejectTarget.item as WithdrawalRequest,
-          rejectReason,
-          profile.uid
-        );
-        notifyToast('Withdrawal rejected and user notified.');
-      }
+      await adminRejectWithdrawal(
+        rejectTarget.item,
+        rejectReason,
+        profile.uid
+      );
+      notifyToast('Withdrawal rejected and user notified.');
       setRejectTarget(null);
       setRejectReason('');
       await loadAdminData();
@@ -1031,11 +884,6 @@ export function AdminPage({
       whatsappUrl: sWhatsapp.trim(),
       telegramUrl: sTelegram.trim(),
       supportEmail: settings.supportEmail || 'support@jkesports.in',
-      razorpayQrId: settings.razorpayQrId || '',
-      razorpayQrImageUrl: settings.razorpayQrImageUrl || '',
-      qrDestinationVerified: Boolean(settings.qrDestinationVerified),
-      qrVerifiedPayeeName: settings.qrVerifiedPayeeName || '',
-      qrVerifiedUpiDestination: settings.qrVerifiedUpiDestination || '',
       modeArtwork: settings.modeArtwork || {},
     });
     await refreshSettings();
@@ -1093,159 +941,12 @@ export function AdminPage({
     .slice(0, 5);
   const flaggedReferralsCount = referralsList.filter((r) => r.status === 'flagged').length;
   const unresolvedAlertsCount = fraudAlerts.filter((a) => !a.resolved).length;
-  const pvAttentionCount =
-    (pvState?.stats.underReviewCount || 0) +
-    (pvState?.stats.unmatchedCount || 0) +
-    (pvState?.stats.duplicateCount || 0);
-  const autoCreditedDeposits = (pvState?.deposits || deposits).filter(
-    (d) => d.status === 'approved' && Boolean(d.reviewedBy?.startsWith('AUTO_GMAIL'))
-  );
   const sequenceOverview = getTournamentSequenceOverview(matches);
 
-  const handleConnectGmailMonitor = async () => {
-    setPvBusy(true);
-    try {
-      const oauthResult = await requestGmailMonitorOAuthToken();
-      const connected = await adminConnectGmailMonitor(oauthResult.accessToken);
-      for (const dep of connected.creditedDeposits || []) {
-        await syncVerifiedDepositCreditToFirestore(dep);
-      }
-      await Promise.all([loadAdminData(), refreshProfile()]);
-      if (connected.syncError) {
-        notifyError(
-          new Error(`Connected ${connected.connectedEmail}, sync note: ${connected.syncError}`)
-        );
-      } else {
-        notifyToast(`Gmail monitor connected (${connected.connectedEmail}) and synced.`);
-      }
-    } catch (err) {
-      notifyError(err, 'Could not connect Gmail monitor.');
-    } finally {
-      setPvBusy(false);
-    }
-  };
-
-  const handleDisconnectGmailMonitor = async () => {
-    setPvBusy(true);
-    try {
-      await adminDisconnectGmailMonitor();
-      await loadAdminData();
-      notifyToast('Gmail monitor disconnected and OAuth session cleared.');
-    } catch (err) {
-      notifyError(err, 'Could not disconnect Gmail monitor.');
-    } finally {
-      setPvBusy(false);
-    }
-  };
-
-  const handleSyncGmailNow = async () => {
-    setPvBusy(true);
-    try {
-      const res = await adminSyncGmailPayments();
-      for (const dep of res.creditedDeposits || []) {
-        await syncVerifiedDepositCreditToFirestore(dep);
-      }
-      await Promise.all([loadAdminData(), refreshProfile()]);
-      notifyToast(
-        `Synced ${res.processedMessages} email(s): ${res.autoCreditedCount} auto-credited, ${res.matchedMonitoringCount} monitoring match, ${res.unmatchedCount} unmatched.`
-      );
-    } catch (err) {
-      notifyError(err, 'Gmail sync failed.');
-      await loadAdminData();
-    } finally {
-      setPvBusy(false);
-    }
-  };
-
-  const handleUpdatePvModeOrSettings = async (
-    nextMode: PaymentVerificationMode,
-    overrideMinDep?: number
-  ) => {
-    setPvBusy(true);
-    try {
-      const minDepVal = Math.max(1, Math.round(overrideMinDep ?? (Number(pvMinDepInput) || 50)));
-      const pMin = Math.max(1, Math.min(99, Math.round(Number(pvPaiseMinInput) || 1)));
-      const pMax = Math.max(pMin, Math.min(99, Math.round(Number(pvPaiseMaxInput) || 99)));
-      const expMins = Math.max(2, Math.min(120, Math.round(Number(pvExpiryMinInput) || 15)));
-
-      await adminUpdatePaymentVerificationConfig({
-        mode: nextMode,
-        paiseMinOffset: pMin,
-        paiseMaxOffset: pMax,
-        reservationExpiryMinutes: expMins,
-        minDepositInr: minDepVal,
-      });
-      await Promise.all([loadAdminData(), refreshSettings()]);
-      notifyToast(
-        nextMode === 'automatic_credit'
-          ? 'Automatic Credit Mode active & verification rules saved.'
-          : 'Monitoring Only Mode active & verification rules saved.'
-      );
-    } catch (err) {
-      notifyError(err, 'Could not save payment verification configuration.');
-    } finally {
-      setPvBusy(false);
-    }
-  };
-
-  const handleResolveUnmatched = async (
-    unmatchedId: string,
-    action: 'approve_match' | 'mark_resolved' | 'ignore'
-  ) => {
-    setPvBusy(true);
-    try {
-      const chosenDepositId = pvResolveDepositChoice[unmatchedId];
-      if (action === 'approve_match' && !chosenDepositId) {
-        notifyError(new Error('Select a pending deposit to match first.'));
-        return;
-      }
-      const resolved = await adminResolveUnmatchedPayment({
-        unmatchedId,
-        action,
-        depositId: action === 'approve_match' ? chosenDepositId : undefined,
-      });
-      for (const dep of resolved.creditedDeposits || []) {
-        await syncVerifiedDepositCreditToFirestore(dep);
-      }
-      await Promise.all([loadAdminData(), refreshProfile()]);
-      notifyToast(
-        action === 'approve_match'
-          ? 'Matched Razorpay payment verified & requested wallet deposit credited.'
-          : 'Payment queue item updated.'
-      );
-    } catch (err) {
-      notifyError(err, 'Could not resolve payment item.');
-    } finally {
-      setPvBusy(false);
-    }
-  };
-
-  const handleRunVerificationTests = async () => {
-    setPvBusy(true);
-    try {
-      const report = await adminRunPaymentVerificationTests();
-      setPvTestResults(report);
-      setPvFilter('tests');
-      notifyToast(
-        `Verification suite: ${report.passedCount}/${report.total} scenarios passed.`
-      );
-    } catch (err) {
-      notifyError(err, 'Failed to run verification test suite.');
-    } finally {
-      setPvBusy(false);
-    }
-  };
-
   const navItems: Array<{ id: AdminTab; label: string; icon: React.ReactNode; badge?: number }> = [
-    { id: 'deposits', label: 'UTR Deposits', icon: <Wallet className="w-4 h-4" />, badge: pendingDeposits.length },
-    {
-      id: 'verification',
-      label: 'Payment Verification',
-      icon: <ShieldCheck className="w-4 h-4" />,
-      badge: pvAttentionCount,
-    },
     { id: 'dashboard', label: 'Overview', icon: <BarChart3 className="w-4 h-4" /> },
     { id: 'withdrawals', label: 'Withdrawals', icon: <Wallet className="w-4 h-4" />, badge: pendingWithdrawals.length },
+    { id: 'deposits', label: 'Deposit History', icon: <Wallet className="w-4 h-4" /> },
     { id: 'matches', label: 'Matches', icon: <Gamepad2 className="w-4 h-4" /> },
     { id: 'timetable', label: 'Timetable (IST)', icon: <CalendarClock className="w-4 h-4" /> },
     { id: 'users', label: 'Users & Ranks', icon: <Users className="w-4 h-4" /> },
@@ -1314,47 +1015,14 @@ export function AdminPage({
 
       {loading && <p className="text-xs text-zinc-400">Syncing records...</p>}
 
-      {/* DEPOSITS MANAGER */}
+      {/* HISTORICAL DEPOSIT RECORDS (READ-ONLY) */}
       {tab === 'deposits' && (
         <div className="space-y-6">
-          {/* Quick Gmail Auto-Verification Status Strip */}
-          <div className="p-4 rounded-2xl bg-[#141418] border border-zinc-800 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-3 text-xs">
-              <span
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-semibold border ${
-                  pvState?.gmailConfig.connected
-                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
-                    : 'bg-zinc-900 text-zinc-400 border-zinc-700'
-                }`}
-              >
-                <Mail className="w-3.5 h-3.5" />
-                {pvState?.gmailConfig.connected
-                  ? `Gmail Connected: ${pvState.gmailConfig.connectedEmail}`
-                  : `Gmail Disconnected (${GMAIL_MONITOR_EMAIL})`}
-              </span>
-              <span className="px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-700 text-zinc-200 font-semibold">
-                Mode:{' '}
-                {pvState?.gmailConfig.mode === 'automatic_credit'
-                  ? 'Automatic Credit'
-                  : 'Monitoring Only'}
-              </span>
-              <span className="text-zinc-400 font-mono-num">
-                {pvState?.qrDestinationVerified && pvState.gmailConfig.razorpayQrId
-                  ? `Verified QR: ${pvState.gmailConfig.razorpayQrId}`
-                  : 'QR Verification Required'}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setTab('verification')}
-              className="min-h-[38px] px-3.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-amber-500/25"
-            >
-              <ShieldCheck className="w-4 h-4" />
-              Open Payment Verification Console
-            </button>
+          <div className="p-4 rounded-2xl bg-[#141418] border border-zinc-800 text-xs text-zinc-300">
+            Online payment gateways have been removed. This tab displays read-only historical deposit records. Use <strong className="text-white">Users &amp; Ranks</strong> to manually adjust a player&apos;s wallet balance if needed.
           </div>
 
-          {/* Filters & UTR Search */}
+          {/* Filters & Search */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-1 p-1 bg-[#141418] border border-zinc-800 rounded-xl">
               {(['all', 'pending', 'approved', 'rejected'] as const).map((f) => (
@@ -1378,7 +1046,7 @@ export function AdminPage({
                   type="text"
                   value={depUtrSearch}
                   onChange={(e) => setDepUtrSearch(e.target.value)}
-                  placeholder="Search UTR, Payment ID, Player..."
+                  placeholder="Search reference, player..."
                   className="min-h-[40px] pl-8 pr-3 bg-[#141418] border border-zinc-800 rounded-xl text-xs text-white"
                 />
               </div>
@@ -1401,867 +1069,44 @@ export function AdminPage({
 
           {filteredDeposits.length === 0 ? (
             <div className="p-8 rounded-2xl bg-[#141418] border border-zinc-800 text-center text-sm text-zinc-400">
-              No deposit requests match this filter.
+              No deposit records match this filter.
             </div>
           ) : (
-            <>
-              {/* Desktop Table */}
-              <div className="hidden md:block rounded-2xl bg-[#141418] border border-zinc-800 overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-zinc-800 text-xs text-zinc-400">
-                      <th className="py-3.5 px-4 font-medium">User &amp; Ref</th>
-                      <th className="py-3.5 px-4 font-medium">Requested / Payable</th>
-                      <th className="py-3.5 px-4 font-medium">UTR &amp; Razorpay ID</th>
-                      <th className="py-3.5 px-4 font-medium">Time (IST)</th>
-                      <th className="py-3.5 px-4 font-medium">Verification &amp; Status</th>
-                      <th className="py-3.5 px-4 font-medium text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-zinc-800/80 text-xs">
-                    {filteredDeposits.map((d) => (
-                      <tr key={d.id} className="hover:bg-zinc-900/40">
-                        <td className="py-3.5 px-4">
-                          <p className="font-semibold text-white">{d.userName}</p>
-                          <p className="text-[11px] text-zinc-500 font-mono-num">{d.referenceNote}</p>
-                        </td>
-                        <td className="py-3.5 px-4">
-                          <InrAmount amount={d.amount} className="text-sm font-bold text-white" />
-                          {d.payablePaise ? (
-                            <p className="text-[11px] text-amber-300 font-mono-num">
-                              Pay: ₹{formatExactDecimalInr(d.payablePaise)}
-                            </p>
-                          ) : null}
-                        </td>
-                        <td className="py-3.5 px-4">
-                          <div className="space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-mono-num text-zinc-100 font-semibold">
-                                {d.utrNumber || 'Awaiting UTR'}
-                              </span>
-                              {d.duplicateFlag && (
-                                <span className="px-1.5 py-0.5 rounded bg-red-500/15 border border-red-500/40 text-[10px] font-bold text-red-300">
-                                  Duplicate Alert
-                                </span>
-                              )}
-                            </div>
-                            {d.razorpayPaymentId && (
-                              <p className="text-[11px] font-mono-num text-emerald-300">
-                                {d.razorpayPaymentId}
-                              </p>
-                            )}
-                          </div>
-                        </td>
-                        <td className="py-3.5 px-4 text-zinc-400">
-                          {d.createdAt?.toDate ? formatIstDateTime(d.createdAt.toDate()) : ''}
-                        </td>
-                        <td className="py-3.5 px-4 space-y-1">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <DepositStatusBadge status={d.status} />
-                            {d.verificationStatus && (
-                              <DepositVerificationBadge
-                                verificationStatus={d.verificationStatus}
-                                depositStatus={d.status}
-                              />
-                            )}
-                          </div>
-                          {d.rejectionReason && (
-                            <p className="text-[11px] text-red-400 mt-1">{d.rejectionReason}</p>
-                          )}
-                        </td>
-                        <td className="py-3.5 px-4 text-right">
-                          {d.status === 'pending' ? (
-                            <div className="inline-flex items-center gap-2">
-                              <button
-                                onClick={() => void handleApproveDep(d)}
-                                className="min-h-[36px] px-3 bg-emerald-600 text-white font-semibold rounded-lg hover:bg-emerald-500"
-                              >
-                                Approve
-                              </button>
-                              <button
-                                onClick={() => {
-                                  setRejectTarget({ kind: 'deposit', item: d });
-                                  setRejectReason('');
-                                }}
-                                className="min-h-[36px] px-3 bg-red-600/20 border border-red-600/50 text-red-300 font-semibold rounded-lg"
-                              >
-                                Reject
-                              </button>
-                            </div>
-                          ) : (
-                            <span className="text-zinc-500">Processed</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Mobile Cards */}
-              <div className="md:hidden space-y-3">
-                {filteredDeposits.map((d) => (
-                  <div
-                    key={d.id}
-                    className="p-4 rounded-2xl bg-[#141418] border border-zinc-800 space-y-3"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="text-sm font-bold text-white">{d.userName}</p>
-                        <p className="font-mono-num text-xs text-zinc-300 mt-0.5">
-                          UTR: {d.utrNumber || 'Awaiting UTR'}
-                        </p>
-                        {d.razorpayPaymentId && (
-                          <p className="font-mono-num text-[11px] text-emerald-300 mt-0.5">
-                            Razorpay: {d.razorpayPaymentId}
-                          </p>
-                        )}
-                      </div>
-                      <div className="flex flex-col items-end gap-1">
-                        <DepositStatusBadge status={d.status} />
-                        {d.verificationStatus && (
-                          <DepositVerificationBadge
-                            verificationStatus={d.verificationStatus}
-                            depositStatus={d.status}
-                          />
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex items-center justify-between text-xs text-zinc-400">
-                      <div>
-                        <InrAmount amount={d.amount} className="text-base font-bold text-orange-400" />
-                        {d.payablePaise ? (
-                          <span className="ml-2 font-mono-num text-amber-300">
-                            (Pay ₹{formatExactDecimalInr(d.payablePaise)})
-                          </span>
-                        ) : null}
-                      </div>
-                      <span>{d.createdAt?.toDate ? formatIstDateTime(d.createdAt.toDate()) : ''}</span>
-                    </div>
-                    {d.rejectionReason && (
-                      <p className="text-xs text-red-400">Reason: {d.rejectionReason}</p>
-                    )}
-                    <div className="flex flex-wrap gap-2">
-                      {d.status === 'pending' && (
-                        <>
-                          <button
-                            onClick={() => void handleApproveDep(d)}
-                            className="flex-1 min-h-[42px] px-4 bg-emerald-600 text-white text-xs font-semibold rounded-xl"
-                          >
-                            Approve &amp; Credit
-                          </button>
-                          <button
-                            onClick={() => {
-                              setRejectTarget({ kind: 'deposit', item: d });
-                              setRejectReason('');
-                            }}
-                            className="min-h-[42px] px-4 bg-red-600/20 border border-red-600/50 text-red-300 text-xs font-semibold rounded-xl"
-                          >
-                            Reject
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-        </div>
-      )}
-
-      {/* PAYMENT VERIFICATION (GMAIL RAZORPAY AUTO-DEPOSIT) */}
-      {tab === 'verification' && (
-        <div className="space-y-6">
-          {/* Gmail Monitor Status + Verification Mode Controls */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            <div className="lg:col-span-6 p-5 rounded-2xl bg-[#141418] border border-zinc-800 space-y-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-300 flex items-center justify-center shrink-0">
-                    <Mail className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h2 className="font-display text-xl font-bold text-white">
-                      Gmail Razorpay Payment Monitor
-                    </h2>
-                    <p className="text-xs text-zinc-400">
-                      Read-only OAuth monitor for <span className="font-mono-num text-zinc-200">{GMAIL_MONITOR_EMAIL}</span>
-                    </p>
-                  </div>
-                </div>
-                <span
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold uppercase border shrink-0 ${
-                    pvState?.gmailConfig.connected
-                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
-                      : pvState?.gmailConfig.syncStatus === 'expired' ||
-                        pvState?.gmailConfig.syncStatus === 'error'
-                      ? 'bg-red-500/15 text-red-300 border-red-500/35'
-                      : 'bg-zinc-900 text-zinc-400 border-zinc-700'
-                  }`}
-                >
-                  {pvState?.gmailConfig.syncStatus || 'disconnected'}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                <div className="p-3 rounded-xl bg-zinc-900 border border-zinc-800 space-y-1">
-                  <p className="text-zinc-500">Connected Gmail Account</p>
-                  <p className="font-mono-num font-semibold text-white truncate">
-                    {pvState?.gmailConfig.connected
-                      ? pvState.gmailConfig.connectedEmail || GMAIL_MONITOR_EMAIL
-                      : 'Not connected'}
-                  </p>
-                </div>
-                <div className="p-3 rounded-xl bg-zinc-900 border border-zinc-800 space-y-1">
-                  <p className="text-zinc-500">Monitored Sender &amp; Subject</p>
-                  <p className="font-mono-num text-zinc-200 truncate">no-reply@razorpay.com</p>
-                  <p className="text-[11px] text-zinc-400 truncate">
-                    Razorpay | Payment successful for Digital Cash Market
-                  </p>
-                </div>
-                <div className="p-3 rounded-xl bg-zinc-900 border border-zinc-800 space-y-1">
-                  <p className="text-zinc-500">Last Sync Attempt</p>
-                  <p className="font-mono-num text-zinc-200">
-                    {pvState?.gmailConfig.lastSyncAtMs
-                      ? formatIstDateTime(new Date(pvState.gmailConfig.lastSyncAtMs))
-                      : 'Never'}
-                  </p>
-                </div>
-                <div className="p-3 rounded-xl bg-zinc-900 border border-zinc-800 space-y-1">
-                  <p className="text-zinc-500">Last Successful Sync</p>
-                  <p className="font-mono-num text-emerald-300">
-                    {pvState?.gmailConfig.lastSuccessSyncAtMs
-                      ? formatIstDateTime(new Date(pvState.gmailConfig.lastSuccessSyncAtMs))
-                      : 'Pending first sync'}
-                  </p>
-                </div>
-                <div className="sm:col-span-2 p-3 rounded-xl bg-zinc-900 border border-zinc-800 flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="text-zinc-500">Gmail Read-Only Email Matching</p>
-                    <p className="text-[11px] text-zinc-400">
-                      Verifies SPF/DKIM/DMARC, QR ID ({RAZORPAY_STATIC_QR_ID}), exact paid amount, payment status, and user-submitted UTR / Transaction ID. Mismatches remain Under Review.
-                    </p>
-                  </div>
-                  <span className="px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase border bg-emerald-500/15 text-emerald-300 border-emerald-500/40">
-                    gmail.readonly
-                  </span>
-                </div>
-              </div>
-
-              {pvState?.gmailConfig.lastError && (
-                <div className="p-3 rounded-xl bg-red-950/50 border border-red-800/60 text-xs text-red-200">
-                  {pvState.gmailConfig.lastError}
-                </div>
-              )}
-
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={pvBusy}
-                  onClick={() => void handleConnectGmailMonitor()}
-                  className="min-h-[42px] px-4 bg-gradient-to-r from-red-600 to-orange-500 text-white text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 disabled:opacity-60"
-                >
-                  <Link2 className="w-4 h-4" />
-                  {pvState?.gmailConfig.connected ? 'Reconnect Gmail OAuth' : 'Connect Gmail OAuth'}
-                </button>
-                <button
-                  type="button"
-                  disabled={pvBusy || !pvState?.gmailConfig.connected}
-                  onClick={() => void handleSyncGmailNow()}
-                  className="min-h-[42px] px-4 bg-emerald-600 text-white text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 disabled:opacity-50"
-                >
-                  <RefreshCw className={`w-4 h-4 ${pvBusy ? 'animate-spin' : ''}`} />
-                  Sync Now
-                </button>
-                {pvState?.gmailConfig.connected && (
-                  <button
-                    type="button"
-                    disabled={pvBusy}
-                    onClick={() => void handleDisconnectGmailMonitor()}
-                    className="min-h-[42px] px-4 bg-zinc-900 border border-zinc-700 text-zinc-200 text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 disabled:opacity-60"
-                  >
-                    <Unlink className="w-4 h-4" />
-                    Disconnect
-                  </button>
-                )}
-                <button
-                  type="button"
-                  disabled={pvBusy}
-                  onClick={() => void handleRunVerificationTests()}
-                  className="min-h-[42px] px-4 bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 disabled:opacity-60"
-                >
-                  <FlaskConical className="w-4 h-4" />
-                  Run 15-Scenario Test Suite
-                </button>
-              </div>
-            </div>
-
-            {/* Mode & Permanent Razorpay QR */}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void handleUpdatePvModeOrSettings(
-                  pvState?.gmailConfig.mode || 'monitoring_only'
-                );
-              }}
-              className="lg:col-span-6 p-5 rounded-2xl bg-[#141418] border border-zinc-800 space-y-4"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <h2 className="font-display text-xl font-bold text-white">
-                    Verification Mode &amp; Permanent Razorpay QR
-                  </h2>
-                  <p className="text-xs text-zinc-400">
-                    Locked Permanent QR:{' '}
-                    <span className="font-mono-num text-emerald-300 font-semibold">
-                      {RAZORPAY_STATIC_QR_ID}
-                    </span>{' '}
-                    → {VERIFIED_RAZORPAY_PAYEE_NAME} ({VERIFIED_RAZORPAY_UPI_DESTINATION})
-                  </p>
-                </div>
-                <QrCode className="w-5 h-5 text-amber-400 shrink-0" />
-              </div>
-
-              {/* Mode Switch */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  disabled={pvBusy}
-                  onClick={() => void handleUpdatePvModeOrSettings('monitoring_only')}
-                  className={`p-3 rounded-xl border text-left transition-colors ${
-                    (pvState?.gmailConfig.mode || 'monitoring_only') === 'monitoring_only'
-                      ? 'bg-sky-500/15 border-sky-400 text-white'
-                      : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:border-zinc-700'
-                  }`}
-                >
-                  <p className="text-xs font-bold">Monitoring Only Mode</p>
-                  <p className="text-[11px] text-zinc-400 mt-0.5">
-                    Safely logs Razorpay matches without auto-crediting wallets.
-                  </p>
-                </button>
-                <button
-                  type="button"
-                  disabled={pvBusy}
-                  onClick={() => void handleUpdatePvModeOrSettings('automatic_credit')}
-                  className={`p-3 rounded-xl border text-left transition-colors ${
-                    pvState?.gmailConfig.mode === 'automatic_credit'
-                      ? 'bg-emerald-500/15 border-emerald-400 text-white'
-                      : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:border-zinc-700'
-                  }`}
-                >
-                  <p className="text-xs font-bold">Automatic Credit Mode</p>
-                  <p className="text-[11px] text-zinc-400 mt-0.5">
-                    Credits requested wallet amount on verified SPF/DKIM/DMARC &amp; exact paise match.
-                  </p>
-                </button>
-              </div>
-
-              {pvState?.gmailConfig.mode === 'automatic_credit' && !pvState.gmailConfig.connected && (
-                <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/40 text-xs text-amber-200">
-                  Automatic Credit Mode is selected, but Gmail is currently disconnected — new deposits stay Pending until Gmail reconnects.
-                </div>
-              )}
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div>
-                  <label className="block text-[11px] text-zinc-400 mb-1">Min Deposit (₹)</label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={100000}
-                    value={pvMinDepInput}
-                    onChange={(e) => setPvMinDepInput(e.target.value)}
-                    className="w-full min-h-[40px] px-3 bg-zinc-900 border border-zinc-800 rounded-xl text-xs text-white font-mono-num"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] text-zinc-400 mb-1">Paise Offset Min</label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={99}
-                    value={pvPaiseMinInput}
-                    onChange={(e) => setPvPaiseMinInput(e.target.value)}
-                    className="w-full min-h-[40px] px-3 bg-zinc-900 border border-zinc-800 rounded-xl text-xs text-white font-mono-num"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] text-zinc-400 mb-1">Paise Offset Max</label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={99}
-                    value={pvPaiseMaxInput}
-                    onChange={(e) => setPvPaiseMaxInput(e.target.value)}
-                    className="w-full min-h-[40px] px-3 bg-zinc-900 border border-zinc-800 rounded-xl text-xs text-white font-mono-num"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] text-zinc-400 mb-1">Expiry (Minutes)</label>
-                  <input
-                    type="number"
-                    min={2}
-                    max={120}
-                    value={pvExpiryMinInput}
-                    onChange={(e) => setPvExpiryMinInput(e.target.value)}
-                    className="w-full min-h-[40px] px-3 bg-zinc-900 border border-zinc-800 rounded-xl text-xs text-white font-mono-num"
-                  />
-                </div>
-              </div>
-
-              {/* Locked Permanent Razorpay Merchant QR */}
-              <div className="p-3.5 rounded-xl bg-zinc-900/90 border border-emerald-500/35 flex items-center gap-3.5">
-                <div className="w-16 h-16 rounded-xl bg-white p-1 shrink-0 overflow-hidden">
-                  <img
-                    src={VERIFIED_RAZORPAY_QR_IMAGE_URL}
-                    alt={`Permanent Razorpay QR ${RAZORPAY_STATIC_QR_ID}`}
-                    className="w-full h-full object-contain"
-                  />
-                </div>
-                <div className="min-w-0 space-y-1 text-xs">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold uppercase">
-                      Permanent QR Locked
-                    </span>
-                    <span className="font-mono-num font-bold text-white">
-                      {RAZORPAY_STATIC_QR_ID}
-                    </span>
-                  </div>
-                  <p className="text-zinc-300 truncate">
-                    Payee: <strong className="text-white">{VERIFIED_RAZORPAY_PAYEE_NAME}</strong> ·{' '}
-                    <span className="font-mono-num text-amber-300">{VERIFIED_RAZORPAY_UPI_DESTINATION}</span>
-                  </p>
-                  <p className="text-[11px] text-zinc-400">
-                    Read-only Gmail monitor: <span className="font-mono-num text-zinc-200">{GMAIL_MONITOR_EMAIL}</span> · Only QR payments matched to user UTR &amp; email are credited.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <button
-                  type="button"
-                  disabled={pvBusy}
-                  onClick={() => {
-                    setPvMinDepInput('1');
-                    void handleUpdatePvModeOrSettings(
-                      pvState?.gmailConfig.mode || 'monitoring_only',
-                      1
-                    );
-                  }}
-                  className="min-h-[40px] px-3.5 bg-zinc-900 border border-zinc-700 text-amber-300 text-xs font-semibold rounded-xl hover:border-amber-500/50"
-                >
-                  Quick Enable ₹1 Live Test
-                </button>
-                <button
-                  type="submit"
-                  disabled={pvBusy}
-                  className="min-h-[42px] px-5 bg-gradient-to-r from-red-600 to-orange-500 text-white text-xs font-semibold rounded-xl disabled:opacity-60"
-                >
-                  Save Verification Rules
-                </button>
-              </div>
-            </form>
-          </div>
-
-          {/* Filter KPI Strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-10 gap-2.5">
-            {(
-              [
-                { id: 'all', label: 'All Deposits', count: pvState?.stats.totalDeposits ?? deposits.length },
-                { id: 'pending', label: 'Pending', count: pvState?.stats.pendingCount ?? pendingDeposits.length },
-                { id: 'success', label: 'SUCCESS', count: pvState?.stats.successfulCount ?? 0 },
-                { id: 'auto_credited', label: 'Auto Credits', count: autoCreditedDeposits.length },
-                { id: 'monitoring', label: 'Monitoring', count: pvState?.stats.matchedMonitoringCount ?? 0 },
-                { id: 'under_review', label: 'Under Review', count: pvState?.stats.underReviewCount ?? 0 },
-                { id: 'unmatched', label: 'Unmatched', count: pvState?.stats.unmatchedCount ?? 0 },
-                { id: 'duplicates', label: 'Duplicate Alerts', count: pvState?.stats.duplicateCount ?? 0 },
-                { id: 'failed', label: 'Failed Verif.', count: pvState?.stats.failedCount ?? 0 },
-                {
-                  id: 'tests',
-                  label: 'Test Suite',
-                  count: pvTestResults ? `${pvTestResults.passedCount}/${pvTestResults.total}` : '15',
-                },
-              ] as const
-            ).map((card) => (
-              <button
-                key={card.id}
-                type="button"
-                onClick={() => setPvFilter(card.id)}
-                className={`p-3 rounded-xl border text-left transition-colors ${
-                  pvFilter === card.id
-                    ? 'bg-gradient-to-r from-red-600/25 to-orange-500/20 border-orange-400 text-white'
-                    : 'bg-[#141418] border-zinc-800 text-zinc-300 hover:border-zinc-700'
-                }`}
-              >
-                <p className="text-[11px] text-zinc-400 truncate">{card.label}</p>
-                <p className="font-mono-num text-lg font-bold text-white mt-0.5">{card.count}</p>
-              </button>
-            ))}
-          </div>
-
-          {/* Test Suite Panel */}
-          {pvFilter === 'tests' && (
-            <div className="p-5 rounded-2xl bg-[#141418] border border-zinc-800 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h3 className="font-display text-xl font-bold text-white">
-                    Automated Payment Verification Scenario Suite
-                  </h3>
-                  <p className="text-xs text-zinc-400">
-                    Runs isolated end-to-end checks against unique paise locking, UTR-required &amp; UTR-mismatch review holds, permanent QR ID matching, SPF/DKIM/DMARC auth, duplicate Payment ID/UTR blocking, concurrency, and Monitoring Only Mode without altering live wallets.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  disabled={pvBusy}
-                  onClick={() => void handleRunVerificationTests()}
-                  className="min-h-[42px] px-4 bg-emerald-600 text-white text-xs font-semibold rounded-xl inline-flex items-center gap-1.5"
-                >
-                  <FlaskConical className="w-4 h-4" />
-                  {pvBusy ? 'Running...' : 'Execute All 15 Scenarios'}
-                </button>
-              </div>
-              {pvTestResults ? (
-                <div className="space-y-3">
-                  <div
-                    className={`p-3 rounded-xl border text-xs font-semibold ${
-                      pvTestResults.allPassed
-                        ? 'bg-emerald-950/50 border-emerald-600/50 text-emerald-200'
-                        : 'bg-red-950/50 border-red-700/60 text-red-200'
-                    }`}
-                  >
-                    Result: {pvTestResults.passedCount} / {pvTestResults.total} scenarios passed.
-                  </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {pvTestResults.scenarios.map((s) => (
-                      <div
-                        key={s.id}
-                        className={`p-3.5 rounded-xl border space-y-1 text-xs ${
-                          s.passed
-                            ? 'bg-zinc-900 border-emerald-600/35'
-                            : 'bg-red-950/30 border-red-600/50'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-white">{s.name}</span>
-                          <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                              s.passed
-                                ? 'bg-emerald-500/20 text-emerald-300'
-                                : 'bg-red-500/20 text-red-300'
-                            }`}
-                          >
-                            {s.passed ? 'PASS' : 'FAIL'}
-                          </span>
-                        </div>
-                        <p className="text-zinc-400 leading-relaxed">{s.details}</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                <p className="text-xs text-zinc-400">
-                  Click &ldquo;Execute All 15 Scenarios&rdquo; to verify ₹1 deposit, UTR matching, out-of-order email reconciliation, UTR mismatch &amp; wrong QR ID holds, duplicate Payment ID/UTR rejection, 5-user concurrency, disconnected Gmail behavior, and spoofed header rejection.
-                </p>
-              )}
-            </div>
-          )}
-
-          {/* Unmatched & Under Review Queue */}
-          {(pvFilter === 'unmatched' || pvFilter === 'under_review') && (
-            <div className="p-5 rounded-2xl bg-[#141418] border border-zinc-800 space-y-4">
-              <h3 className="font-display text-xl font-bold text-white">
-                {pvFilter === 'unmatched'
-                  ? 'Unmatched Razorpay Payments Queue'
-                  : 'Under Review Payment Queue'}
-              </h3>
-              {(pvState?.unmatchedTransactions || []).filter((u) =>
-                pvFilter === 'unmatched'
-                  ? u.status === 'unmatched'
-                  : u.status === 'under_review'
-              ).length === 0 ? (
-                <p className="text-xs text-zinc-400">
-                  No unresolved items in this queue.
-                </p>
-              ) : (
-                <div className="space-y-3">
-                  {(pvState?.unmatchedTransactions || [])
-                    .filter((u) =>
-                      pvFilter === 'unmatched'
-                        ? u.status === 'unmatched'
-                        : u.status === 'under_review'
-                    )
-                    .map((u) => {
-                      const pendingPool = (pvState?.deposits || deposits).filter(
-                        (d) => d.status === 'pending'
-                      );
-                      const chosenId =
-                        pvResolveDepositChoice[u.id] ?? u.candidateDepositIds?.[0] ?? '';
-                      return (
-                        <div
-                          key={u.id}
-                          className="p-4 rounded-xl bg-zinc-900 border border-zinc-800 space-y-3 text-xs"
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-mono-num font-bold text-emerald-300">
-                                {u.paymentId}
-                              </span>
-                              <span className="font-mono-num font-bold text-amber-300">
-                                Paid: ₹{formatExactDecimalInr(u.amountPaise)}
-                              </span>
-                              <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/35 text-amber-200 uppercase text-[10px] font-bold">
-                                {u.status.replace('_', ' ')}
-                              </span>
-                            </div>
-                            <span className="text-zinc-500">
-                              {formatIstDateTime(new Date(u.emailTimestampMs || u.createdAtMs))}
-                            </span>
-                          </div>
-                          <p className="text-zinc-300">{u.reason}</p>
-                          <p className="text-[11px] text-zinc-500 font-mono-num">
-                            Gmail Msg: {u.gmailMessageId}
-                            {u.utrOrReference ? ` · Ref/UTR: ${u.utrOrReference}` : ''}
-                          </p>
-                          <div className="flex flex-wrap items-center gap-2 pt-1">
-                            <select
-                              value={chosenId}
-                              onChange={(e) =>
-                                setPvResolveDepositChoice((prev) => ({
-                                  ...prev,
-                                  [u.id]: e.target.value,
-                                }))
-                              }
-                              className="flex-1 min-w-[220px] min-h-[38px] px-3 bg-[#141418] border border-zinc-700 rounded-lg text-xs text-white"
-                            >
-                              <option value="">Select pending deposit to credit...</option>
-                              {pendingPool.map((pd) => (
-                                <option key={pd.id} value={pd.id}>
-                                  {pd.userName} · Req ₹{pd.amount} / Pay{' '}
-                                  {pd.payablePaise
-                                    ? `₹${formatExactDecimalInr(pd.payablePaise)}`
-                                    : `₹${pd.amount}`}{' '}
-                                  · UTR: {pd.utrNumber || 'none'}
-                                </option>
-                              ))}
-                            </select>
-                            <button
-                              type="button"
-                              disabled={pvBusy || !chosenId}
-                              onClick={() => void handleResolveUnmatched(u.id, 'approve_match')}
-                              className="min-h-[38px] px-3 bg-emerald-600 text-white font-semibold rounded-lg disabled:opacity-50"
-                            >
-                              Verify &amp; Credit Deposit
-                            </button>
-                            <button
-                              type="button"
-                              disabled={pvBusy}
-                              onClick={() => void handleResolveUnmatched(u.id, 'mark_resolved')}
-                              className="min-h-[38px] px-3 bg-zinc-800 border border-zinc-700 text-zinc-200 font-semibold rounded-lg"
-                            >
-                              Mark Resolved
-                            </button>
-                            <button
-                              type="button"
-                              disabled={pvBusy}
-                              onClick={() => void handleResolveUnmatched(u.id, 'ignore')}
-                              className="min-h-[38px] px-3 bg-red-600/20 border border-red-600/40 text-red-300 font-semibold rounded-lg"
-                            >
-                              Ignore
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Duplicate Payment Alerts */}
-          {pvFilter === 'duplicates' && (
-            <div className="p-5 rounded-2xl bg-[#141418] border border-zinc-800 space-y-3">
-              <h3 className="font-display text-xl font-bold text-white">
-                Duplicate Razorpay Payment ID Alerts
-              </h3>
-              {(pvState?.duplicatePaymentAlerts || []).length === 0 ? (
-                <p className="text-xs text-zinc-400">No duplicate Payment ID alerts recorded.</p>
-              ) : (
-                <div className="space-y-2.5">
-                  {(pvState?.duplicatePaymentAlerts || []).map((dup) => (
-                    <div
-                      key={dup.id}
-                      className="p-3.5 rounded-xl bg-zinc-900 border border-red-600/40 flex flex-wrap items-center justify-between gap-3 text-xs"
-                    >
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono-num font-bold text-red-300">
-                            {dup.paymentId}
-                          </span>
-                          <span className="font-mono-num text-white font-semibold">
-                            ₹{formatExactDecimalInr(dup.amountPaise)}
-                          </span>
-                        </div>
-                        <p className="text-zinc-300">{dup.reason}</p>
-                        <p className="text-[11px] text-zinc-500 font-mono-num">
-                          Gmail Msg: {dup.gmailMessageId}
-                        </p>
-                      </div>
-                      <span className="text-[11px] text-zinc-400">
-                        {formatIstDateTime(new Date(dup.createdAtMs))}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Failed / Spoofed Verifications */}
-          {pvFilter === 'failed' && (
-            <div className="p-5 rounded-2xl bg-[#141418] border border-zinc-800 space-y-3">
-              <h3 className="font-display text-xl font-bold text-white">
-                Failed &amp; Unauthenticated Email Verifications
-              </h3>
-              {(pvState?.failedVerifications || []).length === 0 ? (
-                <p className="text-xs text-zinc-400">No failed email verifications recorded.</p>
-              ) : (
-                <div className="space-y-2.5">
-                  {(pvState?.failedVerifications || []).map((fv) => (
-                    <div
-                      key={fv.id}
-                      className="p-3.5 rounded-xl bg-zinc-900 border border-red-600/40 space-y-1.5 text-xs"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-semibold text-red-300">{fv.reason}</span>
-                        <span className="text-[11px] text-zinc-500">
-                          {formatIstDateTime(new Date(fv.createdAtMs))}
-                        </span>
-                      </div>
-                      <p className="text-zinc-300 font-mono-num text-[11px]">
-                        From: {fv.fromHeader || 'unknown'} · Subject: {fv.subjectHeader || 'unknown'}
-                      </p>
-                      <p className="text-[11px] text-zinc-400 font-mono-num">
-                        Auth: SPF={fv.authSummary?.spf || 'missing'} · DKIM={fv.authSummary?.dkim || 'missing'} · DMARC={fv.authSummary?.dmarc || 'missing'}
-                        {fv.paymentId ? ` · Pay ID: ${fv.paymentId}` : ''}
-                        {fv.amountPaise ? ` · Amount: ₹${formatExactDecimalInr(fv.amountPaise)}` : ''}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Deposits Verification Ledger Table */}
-          {(['all', 'pending', 'success', 'auto_credited', 'monitoring', 'under_review'] as const).includes(
-            pvFilter as 'all' | 'pending' | 'success' | 'auto_credited' | 'monitoring' | 'under_review'
-          ) && (
             <div className="rounded-2xl bg-[#141418] border border-zinc-800 overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-zinc-800 text-xs text-zinc-400">
-                    <th className="py-3.5 px-4 font-medium">Player &amp; Ref</th>
-                    <th className="py-3.5 px-4 font-medium">Requested Wallet</th>
-                    <th className="py-3.5 px-4 font-medium">Unique Payable</th>
-                    <th className="py-3.5 px-4 font-medium">Razorpay Payment ID</th>
-                    <th className="py-3.5 px-4 font-medium">User UTR</th>
-                    <th className="py-3.5 px-4 font-medium">Verification Status</th>
-                    <th className="py-3.5 px-4 font-medium text-right">Actions</th>
+                    <th className="py-3.5 px-4 font-medium">User &amp; Ref</th>
+                    <th className="py-3.5 px-4 font-medium">Amount</th>
+                    <th className="py-3.5 px-4 font-medium">Reference</th>
+                    <th className="py-3.5 px-4 font-medium">Time (IST)</th>
+                    <th className="py-3.5 px-4 font-medium">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-800/80 text-xs">
-                  {(pvState?.deposits || deposits)
-                    .filter((d) => {
-                      if (pvFilter === 'pending') return d.status === 'pending';
-                      if (pvFilter === 'success') {
-                        return d.status === 'approved' || d.verificationStatus === 'success';
-                      }
-                      if (pvFilter === 'auto_credited') {
-                        return d.status === 'approved' && Boolean(d.reviewedBy?.startsWith('AUTO_GMAIL'));
-                      }
-                      if (pvFilter === 'monitoring') {
-                        return d.verificationStatus === 'matched_monitoring';
-                      }
-                      if (pvFilter === 'under_review') {
-                        return d.verificationStatus === 'under_review';
-                      }
-                      return true;
-                    })
-                    .map((d) => (
-                      <tr key={d.id} className="hover:bg-zinc-900/40">
-                        <td className="py-3.5 px-4">
-                          <p className="font-semibold text-white">{d.userName}</p>
-                          <p className="text-[11px] text-zinc-500 font-mono-num">{d.referenceNote}</p>
-                        </td>
-                        <td className="py-3.5 px-4">
-                          <InrAmount amount={d.amount} className="font-bold text-white" />
-                        </td>
-                        <td className="py-3.5 px-4 font-mono-num font-bold text-amber-300">
-                          {d.payablePaise
-                            ? `₹${formatExactDecimalInr(d.payablePaise)}`
-                            : `₹${d.amount.toFixed(2)}`}
-                        </td>
-                        <td className="py-3.5 px-4 font-mono-num">
-                          {d.razorpayPaymentId ? (
-                            <span className="text-emerald-300 font-semibold">{d.razorpayPaymentId}</span>
-                          ) : (
-                            <span className="text-zinc-500">—</span>
-                          )}
-                          {d.emailAuthSummary && (
-                            <p className="text-[10px] text-zinc-400 mt-0.5">
-                              SPF:{d.emailAuthSummary.spf} · DKIM:{d.emailAuthSummary.dkim} · DMARC:{d.emailAuthSummary.dmarc}
-                            </p>
-                          )}
-                          {d.emailUtrOrReference && (
-                            <p className="text-[10px] text-emerald-300 mt-0.5">
-                              Email Ref/UTR: {d.emailUtrOrReference}
-                            </p>
-                          )}
-                        </td>
-                        <td className="py-3.5 px-4 font-mono-num text-zinc-200">
-                          {d.utrNumber || 'Awaiting UTR'}
-                        </td>
-                        <td className="py-3.5 px-4 space-y-1">
-                          <DepositVerificationBadge
-                            verificationStatus={d.verificationStatus}
-                            depositStatus={d.status}
-                          />
-                          {d.reviewedBy?.startsWith('AUTO_GMAIL') && (
-                            <p className="text-[10px] text-emerald-300 font-semibold">
-                              Auto-Credited ({d.reviewedBy})
-                            </p>
-                          )}
-                          {d.verificationNotes && (
-                            <p className="text-[11px] text-zinc-400 max-w-xs">{d.verificationNotes}</p>
-                          )}
-                        </td>
-                        <td className="py-3.5 px-4 text-right">
-                          {d.status === 'pending' ? (
-                            <div className="inline-flex items-center gap-2">
-                              <button
-                                onClick={() => void handleApproveDep(d)}
-                                className="min-h-[34px] px-3 bg-emerald-600 text-white font-semibold rounded-lg hover:bg-emerald-500"
-                              >
-                                Approve Credit
-                              </button>
-                              <button
-                                onClick={() => {
-                                  setRejectTarget({ kind: 'deposit', item: d });
-                                  setRejectReason('');
-                                }}
-                                className="min-h-[34px] px-3 bg-red-600/20 border border-red-600/50 text-red-300 font-semibold rounded-lg"
-                              >
-                                Reject
-                              </button>
-                            </div>
-                          ) : (
-                            <span className="text-zinc-500">Processed</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
+                  {filteredDeposits.map((d) => (
+                    <tr key={d.id} className="hover:bg-zinc-900/40">
+                      <td className="py-3.5 px-4">
+                        <p className="font-semibold text-white">{d.userName}</p>
+                        <p className="text-[11px] text-zinc-500 font-mono-num">{d.referenceNote}</p>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <InrAmount amount={d.amount} className="text-sm font-bold text-white" />
+                      </td>
+                      <td className="py-3.5 px-4 font-mono-num text-zinc-200">
+                        {d.utrNumber || '—'}
+                      </td>
+                      <td className="py-3.5 px-4 text-zinc-400">
+                        {d.createdAt?.toDate ? formatIstDateTime(d.createdAt.toDate()) : ''}
+                      </td>
+                      <td className="py-3.5 px-4 space-y-1">
+                        <DepositStatusBadge status={d.status} />
+                        {d.rejectionReason && (
+                          <p className="text-[11px] text-red-400 mt-1">{d.rejectionReason}</p>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -3707,95 +2552,14 @@ export function AdminPage({
           className="p-6 rounded-2xl bg-[#141418] border border-zinc-800 space-y-5 max-w-3xl"
         >
           <h2 className="font-display text-2xl font-bold text-white">
-            Platform &amp; Payment Settings
+            Platform Settings
           </h2>
 
-          <div className="p-4 rounded-xl bg-zinc-900 border border-zinc-800 space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="space-y-1">
-                <p className="text-xs font-semibold uppercase tracking-wider text-amber-400">
-                  Active Deposit Method · Verified Razorpay Merchant QR &amp; Gmail Automation
-                </p>
-                <p className="text-xs text-zinc-300">
-                  QR Status:{' '}
-                  <span className="font-mono-num text-white font-bold">
-                    {settings.qrDestinationVerified && settings.razorpayQrId
-                      ? `Verified (${settings.razorpayQrId})`
-                      : 'Paused — Verification Required'}
-                  </span>
-                </p>
-                <p className="text-xs text-zinc-300">
-                  Gmail Monitor ({GMAIL_MONITOR_EMAIL}):{' '}
-                  <span
-                    className={`font-semibold ${
-                      pvState?.gmailConfig.connected ? 'text-emerald-300' : 'text-amber-300'
-                    }`}
-                  >
-                    {pvState?.gmailConfig.connected
-                      ? `Connected (${pvState.gmailConfig.connectedEmail || GMAIL_MONITOR_EMAIL})`
-                      : `Disconnected (${pvState?.gmailConfig.syncStatus || 'disconnected'})`}
-                  </span>{' '}
-                  · Mode:{' '}
-                  <span className="font-semibold text-white">
-                    {pvState?.gmailConfig.mode === 'automatic_credit'
-                      ? 'Automatic Credit'
-                      : 'Monitoring Only'}
-                  </span>
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setTab('verification')}
-                className="min-h-[40px] px-4 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-semibold hover:bg-amber-500/25 shrink-0"
-              >
-                Manage QR &amp; Gmail Sync
-              </button>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <button
-                type="button"
-                disabled={pvBusy}
-                onClick={() => void handleConnectGmailMonitor()}
-                className="min-h-[38px] px-3.5 rounded-xl bg-gradient-to-r from-red-600 to-orange-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60"
-              >
-                <Link2 className="w-3.5 h-3.5" />
-                {pvState?.gmailConfig.connected ? 'Reconnect Gmail' : 'Connect Gmail'}
-              </button>
-              <button
-                type="button"
-                disabled={pvBusy || !pvState?.gmailConfig.connected}
-                onClick={() => void handleSyncGmailNow()}
-                className="min-h-[38px] px-3.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${pvBusy ? 'animate-spin' : ''}`} />
-                Sync Now
-              </button>
-              {pvState?.gmailConfig.connected && (
-                <button
-                  type="button"
-                  disabled={pvBusy}
-                  onClick={() => void handleDisconnectGmailMonitor()}
-                  className="min-h-[38px] px-3.5 rounded-xl bg-zinc-950 border border-zinc-700 text-zinc-200 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60"
-                >
-                  <Unlink className="w-3.5 h-3.5" />
-                  Disconnect Gmail
-                </button>
-              )}
-            </div>
+          <div className="p-4 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-zinc-300">
+            Online payment gateways are completely disabled on JK ESPORTS. Player wallet balances are managed via tournament entries, verified prize payouts, referrals, UPI withdrawal requests, and Admin manual balance adjustments.
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs text-zinc-400 mb-1">Minimum Deposit (₹)</label>
-              <input
-                type="number"
-                required
-                value={sMinDep}
-                onChange={(e) => setSMinDep(e.target.value)}
-                className="w-full min-h-[42px] px-3 bg-zinc-900 border border-zinc-800 rounded-xl text-sm text-white font-mono-num"
-              />
-            </div>
             <div>
               <label className="block text-xs text-zinc-400 mb-1">Minimum Withdrawal (₹)</label>
               <input
@@ -4282,7 +3046,7 @@ export function AdminPage({
             className="max-w-md w-full bg-[#141418] border border-zinc-800 rounded-2xl p-5 space-y-4"
           >
             <h3 className="font-display text-xl font-bold text-white">
-              Reject {rejectTarget.kind === 'deposit' ? 'Deposit' : 'Withdrawal'}
+              Reject Withdrawal
             </h3>
             <input
               type="text"

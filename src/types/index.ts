@@ -1,17 +1,5 @@
 import type { Timestamp } from 'firebase/firestore';
 import type { PlayerLevelName } from '../lib/levels';
-import type {
-  DepositVerificationStatus,
-  EmailAuthSummary,
-  PaymentVerificationMode,
-} from '../lib/razorpayGmailVerifier';
-import type {
-  DuplicatePaymentAlertRecord,
-  FailedVerificationRecord,
-  GmailMonitorConfig,
-  UnmatchedTransactionRecord,
-  VerificationTestScenarioResult,
-} from '../lib/paymentVerificationEngine';
 
 export type MatchType = 'Solo' | 'Duo' | 'Squad';
 export type RewardType = 'per_kill' | 'top_prize';
@@ -35,17 +23,7 @@ export type TransactionType =
   | 'admin_adjust'
   | 'referral';
 export type NotificationCategory = 'match' | 'wallet' | 'room' | 'system';
-export type {
-  DepositVerificationStatus,
-  DuplicatePaymentAlertRecord,
-  EmailAuthSummary,
-  FailedVerificationRecord,
-  GmailMonitorConfig,
-  PaymentVerificationMode,
-  PlayerLevelName,
-  UnmatchedTransactionRecord,
-  VerificationTestScenarioResult,
-};
+export type { PlayerLevelName };
 
 export interface UserProfile {
   uid: string;
@@ -110,8 +88,6 @@ export interface ProfileChangeLog {
 }
 
 export interface PlatformSettings {
-  adminUpiId?: string;
-  adminUpiName?: string;
   minDeposit: number;
   minWithdrawal: number;
   rulesText: string;
@@ -121,12 +97,6 @@ export interface PlatformSettings {
   dailyScheduleNote?: string;
   prizeTemplates?: string;
   heroNotice?: string;
-  razorpayQrId?: string;
-  razorpayQrImageUrl?: string;
-  qrDestinationVerified?: boolean;
-  qrVerifiedPayeeName?: string;
-  qrVerifiedUpiDestination?: string;
-  qrVerifiedAtMs?: number;
   modeArtwork?: {
     Solo?: string;
     Duo?: string;
@@ -140,29 +110,12 @@ export interface DepositRequest {
   userId: string;
   userName: string;
   amount: number;
-  requestedPaise?: number;
-  payablePaise?: number;
-  payableAmountInr?: number;
-  paiseOffset?: number;
-  qrId?: string;
   utrNumber: string;
   referenceNote: string;
-  screenshotDataUrl?: string;
+  method?: string;
   status: RequestStatus;
-  reservationStatus?: 'active' | 'utr_submitted' | 'completed' | 'expired' | 'cancelled';
-  reservationExpiresAtMs?: number;
-  verificationStatus?: DepositVerificationStatus;
-  razorpayPaymentId?: string;
-  gmailMessageId?: string;
-  actualPaidPaise?: number;
-  actualPaidInr?: number;
-  emailUtrOrReference?: string;
-  emailTimestampMs?: number;
-  emailAuthSummary?: EmailAuthSummary;
-  verificationNotes?: string;
   rejectionReason?: string;
   reviewedBy?: string;
-  duplicateFlag?: boolean;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }

@@ -199,7 +199,7 @@ export function ProfilePage({
             <div>
               <h2 className="font-display text-xl font-bold text-white">Admin Access Active</h2>
               <p className="text-xs text-zinc-300 mt-0.5">
-                Verify UTR deposits, process payouts, manage Bermuda rooms, leaderboard stats, and championship awards.
+                Review wallet history, process UPI payouts, manage Bermuda rooms, leaderboard stats, and championship awards.
               </p>
             </div>
           </div>

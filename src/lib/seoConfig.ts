@@ -87,7 +87,7 @@ export const BLOG_ARTICLES_META: BlogArticleMeta[] = [
     title: 'How to Join Free Fire MAX Tournaments in India',
     seoTitle: 'How to Join Free Fire MAX Tournaments in India | JK ESPORTS',
     description:
-      'Step-by-step Free Fire tournament registration guide for India. Create an account, verify your Level 30+ UID, deposit ₹ via Razorpay QR & join custom rooms on JK ESPORTS.',
+      'Step-by-step Free Fire tournament registration guide for India. Create an account, verify your Level 30+ UID, manage your ₹ INR wallet & join custom rooms on JK ESPORTS.',
     keywords:
       'Free Fire tournament registration, how to join Free Fire MAX tournaments India, Free Fire custom room tournament, JK ESPORTS',
     publishedIso: '2026-12-01',
@@ -403,7 +403,7 @@ export const SEO_PAGES: Record<string, SeoPageConfig> = {
     path: '/how-to-join',
     title: 'Free Fire Tournament Registration India (How to Join) | JK ESPORTS',
     description:
-      'Complete English + Hinglish Free Fire tournament registration guide on JK ESPORTS: Google login, Free Fire UID (Level 30+), Razorpay QR deposit in ₹ & 10-min Room ID unlock.',
+      'Complete English + Hinglish Free Fire tournament registration guide on JK ESPORTS: Google login, Free Fire UID (Level 30+), ₹ INR wallet & 10-min Room ID unlock.',
     keywords:
       'Free Fire tournament registration, Free Fire custom room tournament, Free Fire MAX tournament India, how to join JK ESPORTS',
     h1: 'How to Join Free Fire MAX Tournaments on JK ESPORTS',
@@ -446,7 +446,7 @@ export const SEO_PAGES: Record<string, SeoPageConfig> = {
     path: '/contact-us',
     title: 'Contact JK ESPORTS Support | WhatsApp, Telegram & Email India',
     description:
-      'Contact JK ESPORTS player support on WhatsApp (+91 91497 99368), Telegram (@jkesportsindia) or email for custom room queries, UPI UTR checks & fair-play reporting.',
+      'Contact JK ESPORTS player support on WhatsApp (+91 91497 99368), Telegram (@jkesportsindia) or email for custom room queries, UPI payout checks & fair-play reporting.',
     keywords:
       'JK ESPORTS contact, Free Fire tournament support India, Free Fire tournament Jammu support',
     h1: 'Contact JK ESPORTS Support Desk',
@@ -454,7 +454,7 @@ export const SEO_PAGES: Record<string, SeoPageConfig> = {
     priority: '0.7',
     changefreq: 'monthly',
     crawlerSummary:
-      'Official player support channels for JK ESPORTS in India (WhatsApp +91 91497 99368, Telegram @jkesportsindia, and support@jkesports.in) for deposit UTR checks, Room ID help, and anti-cheat reports.',
+      'Official player support channels for JK ESPORTS in India (WhatsApp +91 91497 99368, Telegram @jkesportsindia, and support@jkesports.in) for wallet payout checks, Room ID help, and anti-cheat reports.',
     internalLinks: [
       { href: '/how-to-join', label: 'How to Join' },
       { href: '/refund-policy', label: 'Refund Policy' },
@@ -466,7 +466,7 @@ export const SEO_PAGES: Record<string, SeoPageConfig> = {
     path: '/privacy-policy',
     title: 'Privacy Policy | JK ESPORTS Free Fire MAX India',
     description:
-      'Read how JK ESPORTS collects, secures and uses your display name, Free Fire UID, mobile number, payout UPI ID and deposit UTR verification records.',
+      'Read how JK ESPORTS collects, secures and uses your display name, Free Fire UID, mobile number, payout UPI ID and tournament wallet ledger records.',
     keywords: 'JK ESPORTS privacy policy, Free Fire tournament privacy India',
     h1: 'Privacy Policy — JK ESPORTS',
     robots: 'index, follow',
@@ -507,7 +507,7 @@ export const SEO_PAGES: Record<string, SeoPageConfig> = {
     description:
       'Learn when ₹ INR match entry fees are automatically refunded on cancelled rooms vs strict no-refund rules for sub-Level 30 accounts, teaming or cheating on JK ESPORTS.',
     keywords:
-      'JK ESPORTS refund policy, Free Fire tournament cancellation refund India, UTR verification dispute',
+      'JK ESPORTS refund policy, Free Fire tournament cancellation refund India, wallet refund dispute',
     h1: 'Refund & Cancellation Policy — JK ESPORTS',
     robots: 'index, follow',
     priority: '0.6',
@@ -540,8 +540,8 @@ export const SEO_PAGES: Record<string, SeoPageConfig> = {
   '/wallet': {
     key: 'wallet',
     path: '/wallet',
-    title: 'Wallet & Add Funds — JK ESPORTS',
-    description: 'Manage your ₹ INR wallet balance, Razorpay Static QR deposits, and UPI withdrawals on JK ESPORTS.',
+    title: 'Wallet & UPI Withdrawals — JK ESPORTS',
+    description: 'Manage your ₹ INR wallet balance, referral bonuses, and UPI withdrawals on JK ESPORTS.',
     keywords: 'Wallet, JK ESPORTS',
     h1: 'Wallet',
     robots: 'noindex, nofollow',
@@ -928,7 +928,7 @@ export function buildRouteJsonLd(
           name: 'How do I join a Free Fire MAX tournament in India on JK ESPORTS?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: 'Sign in with Google on JK ESPORTS, save your Free Fire UID (Level 30+ required) and mobile number in Profile, add ₹50+ via our verified Razorpay Static QR, and join any Solo, Duo or Squad custom room. Room ID and Password unlock 10 minutes before match time (IST).',
+            text: 'Sign in with Google on JK ESPORTS, save your Free Fire UID (Level 30+ required) and mobile number in Profile, and join any Solo, Duo or Squad custom room with your ₹ INR wallet balance. Room ID and Password unlock 10 minutes before match time (IST).',
           },
         },
         {
@@ -941,10 +941,10 @@ export function buildRouteJsonLd(
         },
         {
           '@type': 'Question',
-          name: 'How do Razorpay QR deposits and UPI withdrawals work?',
+          name: 'How do wallet balances and UPI withdrawals work?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: 'All deposits, entry fees, and prize withdrawals operate strictly in Indian Rupees (₹ INR). Pay the reserved unique paise amount via Razorpay Merchant QR and submit your UTR; winnings from ₹101 can be withdrawn directly to your saved UPI ID.',
+            text: 'All entry fees, prize winnings, and withdrawals operate strictly in Indian Rupees (₹ INR). Online deposit gateways are disabled; winnings from ₹101 can be withdrawn directly to your saved UPI ID.',
           },
         },
         {

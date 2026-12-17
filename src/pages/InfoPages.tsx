@@ -53,8 +53,8 @@ export function SupportPage() {
 
   const faqs = [
     {
-      q: 'How long does a Razorpay QR deposit take to credit?',
-      a: 'Funds credit to your wallet once your exact unique paise payment on our verified Razorpay Merchant QR and submitted UTR are verified.',
+      q: 'How do wallet balances and prize payouts work?',
+      a: 'Online payment gateways are disabled. Existing wallet balances, verified match winnings, and referral bonuses can be used to join matches, and balances from ₹101 can be withdrawn to your saved UPI ID.',
     },
     {
       q: 'When do I get the Custom Room ID and Password?',
@@ -75,7 +75,7 @@ export function SupportPage() {
       <div>
         <h1 className="font-display text-3xl font-bold text-white">Support &amp; Help</h1>
         <p className="text-sm text-zinc-400 mt-1">
-          Reach JK ESPORTS room moderators directly for deposit or match assistance
+          Reach JK ESPORTS room moderators directly for wallet or match assistance
         </p>
       </div>
 

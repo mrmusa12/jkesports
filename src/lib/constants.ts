@@ -48,11 +48,6 @@ export const DEFAULT_SETTINGS = {
   dailyScheduleNote: 'Burmunda Classic (IST): Solo, Duo (2 players/team), Squad (4 players/team) — Per Kill (₹30→₹20/kill, ₹60→₹40/kill) & Top Prize matches.',
   prizeTemplates: 'Solo Top: ₹700/₹200/₹100 (₹30) or ₹1,400/₹400/₹200 (₹60) | Duo Top: ₹800/₹200 (₹30) or ₹1,600/₹400 (₹60) | Squad Top: ₹1,100 (₹30) or ₹2,000 (₹60)',
   heroNotice: 'BURMUNDA CLASSIC · Solo, Duo & Squad · Per Kill & Top Prize Rooms · 100% ₹ INR Payouts',
-  razorpayQrId: 'qr_UBt2GgeepMuVjA',
-  razorpayQrImageUrl: '/assets/aistudio/IMG_20261214_164559_e22a5db0.png',
-  qrDestinationVerified: true,
-  qrVerifiedPayeeName: 'Digital Cash Market',
-  qrVerifiedUpiDestination: 'digitalcashmark744509.rzp@rxairtel',
   modeArtwork: {} as NonNullable<PlatformSettings['modeArtwork']>,
 };
 
@@ -63,7 +58,6 @@ export const VALIDATION_LIMITS = {
   mobileMin: 10,
   mobileMax: 20,
   upiMax: 80,
-  utrLength: 12,
   minDeposit: 50,
   maxDeposit: 100000,
   minWithdrawal: 101,
