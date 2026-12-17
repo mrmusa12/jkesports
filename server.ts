@@ -3140,7 +3140,7 @@ async function startServer() {
             body: {
               error:
                 cfg.configErrors[0] ||
-                'Configure YOUPI_BASE_URL, YOUPI_MERCHANT_API_KEY, and YOUPI_WEBHOOK_SECRET in server environment variables first.',
+                'Configure YOUPI_BASE_URL, YOUPI_MERCHANT_ID, and YOUPI_WEBHOOK_SECRET in server environment variables first.',
             },
           };
         }
