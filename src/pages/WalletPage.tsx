@@ -6,13 +6,14 @@ import {
   ExternalLink,
   Info,
   Lock,
+  MessageCircle,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
   Wallet,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { formatIstDateTime } from '../lib/constants';
+import { formatIstDateTime, WHATSAPP_SUPPORT_NUMBER } from '../lib/constants';
 import { InrAmount } from '../components/InrAmount';
 import { ReferAndEarnCard } from '../components/ReferAndEarnCard';
 import {
@@ -41,6 +42,19 @@ function isSafeHttpUrl(raw?: string): boolean {
   } catch {
     return false;
   }
+}
+
+
+function buildDepositSupportUrl(input: { orderId?: string; amount: number; utr?: string }): string {
+  const phone = WHATSAPP_SUPPORT_NUMBER.replace(/\D/g, '');
+  const message = [
+    'JK ESPORTS Deposit Support',
+    `Deposit ID: ${input.orderId || 'Not available'}`,
+    `Amount: ₹${input.amount}`,
+    `UTR: ${input.utr || 'Not submitted'}`,
+    'Please help verify my pending deposit.',
+  ].join('\n');
+  return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
 }
 
 function StatusBadge({ status }: { status: 'pending' | 'approved' | 'rejected' }) {
@@ -594,6 +608,19 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
             >
               {submittingUtr ? 'Submitting UTR...' : 'Submit UTR for Bank Verification'}
             </button>
+            <a
+              href={buildDepositSupportUrl({
+                orderId: activeOrder?.orderId,
+                amount: activeOrder?.deposit.amount ?? (Math.round(Number(depositAmount)) || minDep),
+                utr: utrInput.trim(),
+              })}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full min-h-[46px] px-4 bg-[#075e54] hover:bg-[#064e46] text-white font-semibold text-sm rounded-xl inline-flex items-center justify-center gap-2"
+            >
+              <MessageCircle className="w-4 h-4" />
+              Payment pending? WhatsApp Support
+            </a>
           </form>
         </div>
       )}
@@ -833,6 +860,17 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
                         <RefreshCw className="w-3 h-3" />
                         Refresh
                       </button>
+                    )}
+                    {d.status === 'pending' && (
+                      <a
+                        href={buildDepositSupportUrl({ orderId: d.orderId, amount: d.amount, utr: d.utrNumber })}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="min-h-[34px] px-3 bg-[#075e54] text-white text-[11px] font-semibold rounded-lg inline-flex items-center gap-1"
+                      >
+                        <MessageCircle className="w-3 h-3" />
+                        WhatsApp
+                      </a>
                     )}
                     <StatusBadge status={d.status} />
                   </div>
