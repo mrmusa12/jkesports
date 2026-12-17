@@ -1,7 +1,9 @@
 import 'dotenv/config';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import compression from 'compression';
 import express, { type Request, type Response } from 'express';
 import {
@@ -48,6 +50,7 @@ import {
   classifyYoupiPaymentSettlement,
   createYoupiGatewayOrder,
   fetchYoupiGatewayStatus,
+  getMerchantUpiServerConfig,
   getYoupiServerConfig,
   normalizeUtrNumber,
   parseYoupiWebhookBody,
@@ -57,60 +60,100 @@ import {
   type YoupiVerificationReport,
 } from './src/lib/youpiPgEngine.ts';
 import type { MatchType, RewardType, TimetableSlot } from './src/types/index.ts';
-import firebaseConfig from './firebase-applet-config.json' with { type: 'json' };
 
-function resolveServerPort(): number {
-  const args = process.argv.slice(2);
-  for (let i = 0; i < args.length; i += 1) {
-    const arg = args[i];
-    if (arg === '--port' && args[i + 1]) {
-      const parsed = Number(args[i + 1]);
-      if (Number.isFinite(parsed) && parsed > 0) return parsed;
-    } else if (arg.startsWith('--port=')) {
-      const parsed = Number(arg.slice('--port='.length));
-      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+const SERVER_ROOT_DIR = path.dirname(fileURLToPath(import.meta.url));
+const HOST = '0.0.0.0';
+const PORT = Number(process.env.PORT) || 3000;
+
+interface FirebaseClientConfig {
+  apiKey?: string;
+  authDomain?: string;
+  projectId?: string;
+  firestoreDatabaseId?: string;
+}
+
+function loadFirebaseClientConfig(): FirebaseClientConfig {
+  const candidates = [
+    path.resolve(SERVER_ROOT_DIR, 'firebase-applet-config.json'),
+    path.resolve(process.cwd(), 'firebase-applet-config.json'),
+  ];
+  for (const candidate of candidates) {
+    try {
+      if (fs.existsSync(candidate)) {
+        return JSON.parse(fs.readFileSync(candidate, 'utf8')) as FirebaseClientConfig;
+      }
+    } catch (err) {
+      console.warn(`[JK ESPORTS] Failed reading ${candidate}:`, err);
     }
   }
-  const envPort = Number(process.env.PORT);
-  if (
-    process.env.NODE_ENV !== 'production' &&
-    process.env.npm_lifecycle_event === 'dev' &&
-    envPort === 8080
-  ) {
-    return 3000;
+  console.warn('[JK ESPORTS] firebase-applet-config.json not found; Firebase ID token verification disabled until configured.');
+  return {};
+}
+
+const firebaseConfig = loadFirebaseClientConfig();
+
+function isDirectoryWritable(dirPath: string): boolean {
+  try {
+    if (!fs.existsSync(dirPath)) {
+      fs.mkdirSync(dirPath, { recursive: true });
+    }
+    fs.accessSync(dirPath, fs.constants.W_OK);
+    const probeFile = path.join(dirPath, `.write-probe-${process.pid}-${Date.now()}`);
+    fs.writeFileSync(probeFile, 'ok');
+    fs.unlinkSync(probeFile);
+    return true;
+  } catch {
+    return false;
   }
-  return Number.isFinite(envPort) && envPort > 0 ? envPort : 3000;
 }
 
 function resolvePersistentDataDir(): { dir: string; isRenderDisk: boolean } {
   const legacyDir = path.resolve(process.cwd(), '.data');
   const explicitDir = (process.env.DATA_DIR || process.env.RENDER_DISK_PATH || '').trim();
   const isRenderEnv = Boolean(process.env.RENDER || process.env.RENDER_SERVICE_ID);
+  const tmpFallbackDir = path.join(os.tmpdir(), 'jkesports-data');
 
-  let chosenDir = explicitDir ? path.resolve(explicitDir) : '';
-  let isRenderDisk = Boolean(explicitDir && chosenDir !== legacyDir);
+  let chosenDir = '';
+  let isRenderDisk = false;
 
-  if (!chosenDir && isRenderEnv) {
-    try {
-      if (fs.existsSync('/var/data')) {
-        fs.accessSync('/var/data', fs.constants.W_OK);
-        chosenDir = path.join('/var/data', 'jkesports');
-        isRenderDisk = true;
-      }
-    } catch {
-      // Fallback below if /var/data is not writable
+  if (explicitDir) {
+    const resolvedExplicit = path.resolve(explicitDir);
+    if (isDirectoryWritable(resolvedExplicit)) {
+      chosenDir = resolvedExplicit;
+      isRenderDisk = resolvedExplicit !== legacyDir;
+    } else {
+      console.warn(
+        `[JK ESPORTS] Configured DATA_DIR (${resolvedExplicit}) is not writable; falling back.`
+      );
     }
   }
 
-  if (!chosenDir) {
+  if (!chosenDir && isRenderEnv) {
+    const renderDir = path.join('/var/data', 'jkesports');
+    if (fs.existsSync('/var/data') && isDirectoryWritable(renderDir)) {
+      chosenDir = renderDir;
+      isRenderDisk = true;
+    }
+  }
+
+  if (!chosenDir && isDirectoryWritable(legacyDir)) {
     chosenDir = legacyDir;
   }
 
-  if (!fs.existsSync(chosenDir)) {
-    fs.mkdirSync(chosenDir, { recursive: true });
+  if (!chosenDir) {
+    if (!isDirectoryWritable(tmpFallbackDir)) {
+      console.error(
+        `[JK ESPORTS] Fallback temp directory (${tmpFallbackDir}) is also not writable.`
+      );
+    } else {
+      console.warn(
+        `[JK ESPORTS] Primary data directory (${legacyDir}) is not writable; using ephemeral fallback ${tmpFallbackDir}.`
+      );
+    }
+    chosenDir = tmpFallbackDir;
   }
 
-  // Non-destructive initial seed copy when migrating to a mounted Render Persistent Disk
+  // Non-destructive initial seed copy when migrating to a mounted Render Persistent Disk or fallback dir
   if (chosenDir !== legacyDir && fs.existsSync(legacyDir)) {
     try {
       const entries = fs.readdirSync(legacyDir);
@@ -130,7 +173,6 @@ function resolvePersistentDataDir(): { dir: string; isRenderDisk: boolean } {
   return { dir: chosenDir, isRenderDisk };
 }
 
-const PORT = resolveServerPort();
 const FIXED_ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'mohsinmeer5030@gmail.com')
   .trim()
   .toLowerCase();
@@ -245,6 +287,7 @@ interface ServerDepositRecord {
   amount: number;
   utrNumber: string;
   referenceNote: string;
+  merchantUpiId?: string;
   method?: string;
   orderId?: string;
   gatewayPaymentId?: string;
@@ -252,6 +295,7 @@ interface ServerDepositRecord {
   settlementState?: YoupiSettlementState;
   gatewayEvent?: string;
   idempotencyKey?: string;
+  ledgerTransactionId?: string;
   creditedAtMs?: number;
   webhookDeliveryId?: string;
   status: 'pending' | 'approved' | 'rejected';
@@ -737,11 +781,25 @@ function creditDepositAtomically(input: {
       duplicateUtr?: boolean;
     } {
   const { fin, uState, tState, deposit, reviewerLabel } = input;
-  if (deposit.status !== 'pending' || deposit.creditedAtMs) {
+  if (deposit.status !== 'pending' || deposit.creditedAtMs || deposit.ledgerTransactionId) {
     return {
       ok: false,
       status: 409,
       error: 'Deposit has already been processed.',
+    };
+  }
+
+  const existingLedgerCredit = fin.transactions.find(
+    (tx) =>
+      tx.type === 'deposit' &&
+      tx.status === 'completed' &&
+      tx.referenceId === deposit.id
+  );
+  if (existingLedgerCredit) {
+    return {
+      ok: false,
+      status: 409,
+      error: 'Idempotent ledger guard: deposit is already credited in wallet transactions.',
     };
   }
 
@@ -789,6 +847,9 @@ function creditDepositAtomically(input: {
 
   const now = Date.now();
   const creditAmt = Math.max(1, Math.round(deposit.amount));
+  const merchantCfg = getMerchantUpiServerConfig();
+  const ledgerTxId = makeServerId('tx');
+
   uState.users[uIdx].walletBalance = Math.max(
     0,
     Math.round((uState.users[uIdx].walletBalance || 0) + creditAmt)
@@ -802,13 +863,15 @@ function creditDepositAtomically(input: {
 
   deposit.status = 'approved';
   deposit.settlementState = 'RECONCILED';
+  deposit.merchantUpiId = deposit.merchantUpiId || merchantCfg.upiId;
+  deposit.ledgerTransactionId = ledgerTxId;
   deposit.creditedAtMs = now;
   deposit.reviewedBy = reviewerLabel;
   deposit.updatedAtMs = now;
 
   const refLabel = deposit.utrNumber || deposit.orderId || deposit.id;
   fin.transactions.unshift({
-    id: makeServerId('tx'),
+    id: ledgerTxId,
     userId: deposit.userId,
     userName: deposit.userName,
     type: 'deposit',
@@ -1517,7 +1580,13 @@ function isSpaDocumentRequest(req: Request): boolean {
   return true;
 }
 
+let serverStarted = false;
+
 async function startServer() {
+  if (serverStarted) {
+    return;
+  }
+  serverStarted = true;
   const app = express();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
@@ -1623,10 +1692,12 @@ async function startServer() {
               return { status: 200, body: { ok: true, alreadyFinalized: true, status: dep.status } };
             }
 
+            const merchantCfg = getMerchantUpiServerConfig();
             const decision = classifyYoupiPaymentSettlement({
               parsed,
               expectedAmountInr: dep.amount,
               expectedCurrency: 'INR',
+              expectedPayeeVpa: dep.merchantUpiId || merchantCfg.upiId,
             });
 
             if (decision.action === 'ignore_mismatch') {
@@ -2346,10 +2417,15 @@ async function startServer() {
 
   app.get('/api/settings/public', async (_req, res) => {
     const cfg = getYoupiServerConfig();
+    const merchantCfg = getMerchantUpiServerConfig();
     const fin = await withFinanceLock(() => readFinanceState());
     const youpiLiveEnabled = isYoupiLiveActive(fin);
     res.json({
       minDepositInr: fin.minDepositInr,
+      merchantUpiId: merchantCfg.upiId,
+      merchantUpiName: merchantCfg.merchantName,
+      whatsappSupportPhone: merchantCfg.whatsappPhone,
+      autoVerificationFeedConnected: youpiLiveEnabled,
       paymentGatewaysEnabled: youpiLiveEnabled,
       youpiConfigured: cfg.isConfigured,
       youpiLiveEnabled,
@@ -2525,6 +2601,7 @@ async function startServer() {
       return;
     }
 
+    const merchantCfg = getMerchantUpiServerConfig();
     const saved = await withFinanceLock(() => {
       const fin = readFinanceState();
       const dup = fin.deposits.find(
@@ -2538,6 +2615,7 @@ async function startServer() {
         amount: amountInr,
         utrNumber: '',
         referenceNote: `JKES-${preCheck.orderId}`,
+        merchantUpiId: merchantCfg.upiId,
         method: 'YOUPI_MANUAL_UPI',
         orderId: preCheck.orderId,
         gatewayPaymentId: gatewayRes.gatewayPaymentId,
@@ -2571,7 +2649,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/payments/youpi/submit-utr', async (req, res) => {
+  const handleSubmitUpiUtr = async (req: Request, res: Response) => {
     const authHeader = req.headers.authorization || '';
     const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
     const verified = await verifyFirebaseIdToken(idToken);
@@ -2589,11 +2667,15 @@ async function startServer() {
         ? req.body.idempotencyKey.trim().slice(0, 80)
         : '';
 
-    if (utrNumber.length < 10 || utrNumber.length > 32) {
-      res.status(400).json({ error: 'Enter a valid 10-32 character UPI UTR / Transaction Reference.' });
+    const utrDigitCount = (utrNumber.match(/\d/g) || []).length;
+    if (utrNumber.length < 10 || utrNumber.length > 32 || utrDigitCount < 6) {
+      res.status(400).json({
+        error: 'Enter a valid 10-32 character UPI UTR / Transaction Reference (with at least 6 digits).',
+      });
       return;
     }
 
+    const merchantCfg = getMerchantUpiServerConfig();
     const outcome = await withUsersLock(async () =>
       withFinanceLock(() => {
         const uState = readUsersState();
@@ -2638,6 +2720,7 @@ async function startServer() {
             return { status: 409, body: { error: 'Order is already finalized.' } };
           }
           existingOrder.utrNumber = utrNumber;
+          existingOrder.merchantUpiId = existingOrder.merchantUpiId || merchantCfg.upiId;
           existingOrder.settlementState = 'NOT_RECONCILED';
           existingOrder.updatedAtMs = now;
           fin.updatedAtMs = now;
@@ -2647,16 +2730,6 @@ async function startServer() {
             userName: user.displayName,
             deposit: existingOrder,
             body: { deposit: existingOrder },
-          };
-        }
-
-        if (!isYoupiLiveActive(fin)) {
-          return {
-            status: 403,
-            body: {
-              error:
-                'Live deposit submissions are disabled until all YouPI-PG security and payment verification tests pass.',
-            },
           };
         }
 
@@ -2681,6 +2754,8 @@ async function startServer() {
           }
         }
 
+        // CRITICAL SECURITY RULE:
+        // Submitting a UTR creates a strictly PENDING deposit awaiting independent bank/provider settlement or Admin verification.
         const newOrderId = `JKUPI_${now.toString(36).toUpperCase()}_${crypto
           .randomBytes(2)
           .toString('hex')
@@ -2692,6 +2767,7 @@ async function startServer() {
           amount,
           utrNumber,
           referenceNote: `JKES-UPI-${utrNumber.slice(-8)}`,
+          merchantUpiId: merchantCfg.upiId,
           method: 'MANUAL_UPI',
           orderId: newOrderId,
           settlementState: 'NOT_RECONCILED',
@@ -2724,8 +2800,8 @@ async function startServer() {
     } else if ((outcome.status === 200 || outcome.status === 201) && 'deposit' in outcome && outcome.deposit) {
       await pushServerNotification({
         userId: 'ADMIN_DEPOSITS',
-        title: 'Pending Manual UPI Deposit Verification',
-        message: `${outcome.userName} submitted UTR ${outcome.deposit.utrNumber} for ₹${outcome.deposit.amount}. Verify bank credit before approving.`,
+        title: 'Pending UPI Deposit Verification',
+        message: `${outcome.userName} submitted UTR ${outcome.deposit.utrNumber} for ₹${outcome.deposit.amount} to ${outcome.deposit.merchantUpiId || merchantCfg.upiId}. Verify bank credit before approving.`,
         category: 'wallet',
       });
       await appendAuditLog({
@@ -2733,13 +2809,16 @@ async function startServer() {
         actorRole: 'user',
         action: 'MANUAL_UPI_UTR_SUBMITTED',
         targetId: outcome.deposit.id,
-        details: `Submitted UTR ${outcome.deposit.utrNumber} (kept pending bank verification)`,
+        details: `Submitted UTR ${outcome.deposit.utrNumber} to ${outcome.deposit.merchantUpiId || merchantCfg.upiId} (kept pending bank verification)`,
         amountInr: outcome.deposit.amount,
       });
     }
 
     res.status(outcome.status).json(outcome.body);
-  });
+  };
+
+  app.post('/api/payments/youpi/submit-utr', handleSubmitUpiUtr);
+  app.post('/api/deposits/upi', handleSubmitUpiUtr);
 
   app.get('/api/payments/youpi/status/:orderId', async (req, res) => {
     const authHeader = req.headers.authorization || '';
@@ -2801,10 +2880,12 @@ async function startServer() {
           if (dep.status !== 'pending' || dep.creditedAtMs) {
             return { deposit: dep, extraNotifs: [] };
           }
+          const merchantCfg = getMerchantUpiServerConfig();
           const decision = classifyYoupiPaymentSettlement({
             parsed: remoteParsed,
             expectedAmountInr: dep.amount,
             expectedCurrency: 'INR',
+            expectedPayeeVpa: dep.merchantUpiId || merchantCfg.upiId,
           });
           dep.gatewayEvent = remoteParsed.event;
           dep.settlementState = decision.settlementState;
@@ -2983,8 +3064,12 @@ async function startServer() {
   app.get('/api/admin/youpi/status', async (req, res) => {
     if (!requireAdminAuth(req, res)) return;
     const cfg = getYoupiServerConfig();
+    const merchantCfg = getMerchantUpiServerConfig();
     const fin = await withFinanceLock(() => readFinanceState());
+    const liveActive = isYoupiLiveActive(fin);
     res.json({
+      merchantUpiId: merchantCfg.upiId,
+      autoVerificationFeedConnected: liveActive,
       hasBaseUrl: cfg.hasBaseUrl,
       baseUrlHost: cfg.baseUrlHost,
       hasMerchantId: cfg.hasMerchantId,
@@ -2992,7 +3077,7 @@ async function startServer() {
       hasWebhookSecret: cfg.hasWebhookSecret,
       isConfigured: cfg.isConfigured,
       configErrors: cfg.configErrors,
-      youpiLiveEnabled: isYoupiLiveActive(fin),
+      youpiLiveEnabled: liveActive,
       envLiveFlag: cfg.envLiveFlag,
       verificationTestsPassed: Boolean(fin.youpiTestReport?.allPassed),
       lastTestReport: fin.youpiTestReport,
@@ -5433,7 +5518,11 @@ async function startServer() {
   });
 
   // --- Vite / Static SPA Serving with Dynamic Route SEO Injection ---
-  const distDir = path.resolve(process.cwd(), 'dist');
+  const cwdDistDir = path.resolve(process.cwd(), 'dist');
+  const rootDistDir = path.resolve(SERVER_ROOT_DIR, 'dist');
+  const distDir = fs.existsSync(path.join(cwdDistDir, 'index.html'))
+    ? cwdDistDir
+    : rootDistDir;
   const distIndexPath = path.join(distDir, 'index.html');
   const isDevMode =
     process.env.npm_lifecycle_event === 'dev' || process.env.NODE_ENV === 'development';
@@ -5441,7 +5530,11 @@ async function startServer() {
     !isDevMode && (process.env.NODE_ENV === 'production' || fs.existsSync(distIndexPath));
 
   console.log(
-    `[JK ESPORTS] Starting server (mode=${isProductionMode ? 'production' : 'development'}, port=${PORT}, distExists=${fs.existsSync(distIndexPath)})`
+    `[JK ESPORTS] Starting Express server (node=${process.version}, mode=${
+      isProductionMode ? 'production' : 'development'
+    }, host=${HOST}, port=${PORT}, cwd=${process.cwd()}, dataDir=${AUTH_DATA_DIR}, distExists=${fs.existsSync(
+      distIndexPath
+    )})`
   );
 
   if (!isProductionMode) {
@@ -5559,7 +5652,10 @@ self.addEventListener('activate', (event) => {
       }
       try {
         const vite = await viteReadyPromise;
-        const templatePath = path.resolve(process.cwd(), 'index.html');
+        const cwdTemplate = path.resolve(process.cwd(), 'index.html');
+        const templatePath = fs.existsSync(cwdTemplate)
+          ? cwdTemplate
+          : path.resolve(SERVER_ROOT_DIR, 'index.html');
         const template = fs.readFileSync(templatePath, 'utf8');
         const transformed = await vite.transformIndexHtml(req.originalUrl, template);
         const origin = resolvePublicOrigin(req);
@@ -5587,6 +5683,29 @@ self.addEventListener('activate', (event) => {
       res.redirect(301, `/${qs}`);
     });
 
+    let cachedIndexHtmlTemplate = fs.existsSync(distIndexPath)
+      ? fs.readFileSync(distIndexPath, 'utf8')
+      : '';
+    let productionBuildPromise: Promise<void> | null = null;
+
+    if (!cachedIndexHtmlTemplate) {
+      console.warn(
+        `[JK ESPORTS] Production build missing at ${distIndexPath}; scheduling automatic Vite build without blocking HTTP port binding.`
+      );
+      productionBuildPromise = (async () => {
+        try {
+          const { build } = await import('vite');
+          await build({ root: SERVER_ROOT_DIR });
+          if (fs.existsSync(distIndexPath)) {
+            cachedIndexHtmlTemplate = fs.readFileSync(distIndexPath, 'utf8');
+            console.log(`[JK ESPORTS] Automatic production Vite build completed at ${distIndexPath}`);
+          }
+        } catch (buildErr) {
+          console.error('[JK ESPORTS] Automatic production Vite build failed:', buildErr);
+        }
+      })();
+    }
+
     app.use(
       express.static(distDir, {
         index: false,
@@ -5610,14 +5729,7 @@ self.addEventListener('activate', (event) => {
       })
     );
 
-    if (!fs.existsSync(distIndexPath)) {
-      throw new Error(
-        `Production build missing at ${distIndexPath}. Run "npm run build" before starting in production mode.`
-      );
-    }
-    const indexHtmlTemplate = fs.readFileSync(distIndexPath, 'utf8');
-
-    app.get('*', (req, res, next) => {
+    app.get('*', async (req, res, next) => {
       if (
         req.path.startsWith('/api/') ||
         req.path.startsWith('/__/') ||
@@ -5630,8 +5742,21 @@ self.addEventListener('activate', (event) => {
         next();
         return;
       }
+      if (!cachedIndexHtmlTemplate && productionBuildPromise) {
+        await productionBuildPromise;
+      }
+      if (!cachedIndexHtmlTemplate && fs.existsSync(distIndexPath)) {
+        cachedIndexHtmlTemplate = fs.readFileSync(distIndexPath, 'utf8');
+      }
+      if (!cachedIndexHtmlTemplate) {
+        res
+          .status(503)
+          .set({ 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': '3' })
+          .send('JK ESPORTS frontend build is initializing. Please retry shortly.');
+        return;
+      }
       const origin = resolvePublicOrigin(req);
-      const { html, statusCode } = injectSeoIntoHtml(indexHtmlTemplate, req.path, origin);
+      const { html, statusCode } = injectSeoIntoHtml(cachedIndexHtmlTemplate, req.path, origin);
       res
         .status(statusCode)
         .set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' })
@@ -5639,14 +5764,16 @@ self.addEventListener('activate', (event) => {
     });
   }
 
-  const httpServer = app.listen(PORT, '0.0.0.0', () => {
+  const httpServer = app.listen(PORT, HOST, () => {
     console.log(
-      `JK ESPORTS server listening on http://0.0.0.0:${PORT} (mode=${isProductionMode ? 'production' : 'development'})`
+      `[JK ESPORTS] Express server listening on http://${HOST}:${PORT} (mode=${
+        isProductionMode ? 'production' : 'development'
+      })`
     );
   });
 
   httpServer.on('error', (err) => {
-    console.error(`[JK ESPORTS] HTTP server failed to bind on 0.0.0.0:${PORT}:`, err);
+    console.error(`[JK ESPORTS] HTTP server failed to bind on ${HOST}:${PORT}:`, err);
     process.exit(1);
   });
 

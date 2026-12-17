@@ -2,10 +2,14 @@ import type { MatchType, PlatformSettings } from '../types';
 
 export const ADMIN_BOOTSTRAP_EMAIL = 'mohsinmeer5030@gmail.com';
 
+export const MERCHANT_UPI_ID = 'mir-mohsin@ptyes';
+export const MERCHANT_UPI_NAME = 'JK ESPORTS';
+
 export const REFERRAL_REWARD_INR = 50;
 export const REFERRAL_MIN_MATCHES = 4;
 export const REFERRAL_MIN_DEPOSIT = 250;
 
+export const WHATSAPP_SUPPORT_DIGITS = '919149799368';
 export const WHATSAPP_SUPPORT_NUMBER = '+91 91497 99368';
 export const WHATSAPP_SUPPORT_URL =
   'https://wa.me/919149799368?text=Problem%20occurs%20in%20App%2Fwebsite';
@@ -125,4 +129,65 @@ export function formatCountdown(targetMs: number, nowMs: number): string {
   const seconds = totalSeconds % 60;
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
+}
+
+export function buildUpiPaymentUri(input: {
+  upiId?: string;
+  payeeName?: string;
+  amountInr: number;
+  transactionNote?: string;
+}): string {
+  const pa = (input.upiId || MERCHANT_UPI_ID).trim();
+  const pn = (input.payeeName || MERCHANT_UPI_NAME).trim() || 'JK ESPORTS';
+  const am = Number.isFinite(input.amountInr)
+    ? Math.max(1, Math.round(input.amountInr))
+    : 50;
+  const tn = (input.transactionNote || `JK ESPORTS Wallet Deposit Rs ${am}`)
+    .trim()
+    .slice(0, 60);
+  const encodedPa = encodeURIComponent(pa).replace(/%40/g, '@');
+  return `upi://pay?pa=${encodedPa}&pn=${encodeURIComponent(pn)}&am=${am.toFixed(2)}&cu=INR&tn=${encodeURIComponent(tn)}`;
+}
+
+export function extractWhatsAppDigits(whatsappUrl?: string): string {
+  if (whatsappUrl) {
+    try {
+      const parsed = new URL(whatsappUrl);
+      if (parsed.hostname === 'wa.me' || parsed.hostname === 'www.wa.me') {
+        const digits = parsed.pathname.replace(/\D/g, '');
+        if (digits.length >= 10 && digits.length <= 15) return digits;
+      }
+      if (parsed.hostname === 'api.whatsapp.com') {
+        const phone = (parsed.searchParams.get('phone') || '').replace(/\D/g, '');
+        if (phone.length >= 10 && phone.length <= 15) return phone;
+      }
+    } catch {
+      // Fallback safely to default support number
+    }
+  }
+  return WHATSAPP_SUPPORT_DIGITS;
+}
+
+export function buildPendingDepositWhatsAppUrl(input: {
+  whatsappUrl?: string;
+  whatsappDigits?: string;
+  depositId: string;
+  amount: number;
+  utrNumber?: string;
+  merchantUpiId?: string;
+}): string {
+  const digits =
+    (input.whatsappDigits || '').replace(/\D/g, '') ||
+    extractWhatsAppDigits(input.whatsappUrl);
+  const cleanAmount = Math.max(1, Math.round(input.amount || 0));
+  const cleanUtr = (input.utrNumber || '').trim() || 'Pending';
+  const cleanVpa = (input.merchantUpiId || MERCHANT_UPI_ID).trim();
+  const message = [
+    'Hello JK ESPORTS Support, my UPI wallet deposit is pending verification.',
+    `Deposit ID: ${input.depositId}`,
+    `Amount: ₹${cleanAmount}`,
+    `UTR / Reference: ${cleanUtr}`,
+    `Merchant UPI: ${cleanVpa}`,
+  ].join('\n');
+  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
 }

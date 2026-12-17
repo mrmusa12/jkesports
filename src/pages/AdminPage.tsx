@@ -41,6 +41,7 @@ import {
   formatIstDateTime,
   getDefaultModeImage,
   getMatchImage,
+  MERCHANT_UPI_ID,
   SLOT_DEFAULTS,
 } from '../lib/constants';
 import {
@@ -963,7 +964,7 @@ export function AdminPage({
     }
     const q = depUtrSearch.trim().toLowerCase();
     if (q) {
-      const hay = `${d.utrNumber} ${d.userName} ${d.referenceNote}`.toLowerCase();
+      const hay = `${d.id} ${d.orderId || ''} ${d.utrNumber} ${d.userName} ${d.referenceNote} ${d.merchantUpiId || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -1127,25 +1128,31 @@ export function AdminPage({
 
             {youpiStatus && (
               <>
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
                   <div className="p-3 rounded-xl bg-zinc-900 border border-zinc-800">
-                    <p className="text-zinc-500">Live Status</p>
+                    <p className="text-zinc-500">Merchant UPI ID</p>
+                    <p className="font-mono-num font-bold text-amber-300 mt-0.5 break-all">
+                      {youpiStatus.merchantUpiId || MERCHANT_UPI_ID}
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-zinc-900 border border-zinc-800">
+                    <p className="text-zinc-500">Auto-Verification Feed</p>
                     <p
                       className={`font-bold mt-0.5 ${
                         youpiStatus.youpiLiveEnabled ? 'text-emerald-400' : 'text-amber-300'
                       }`}
                     >
-                      {youpiStatus.youpiLiveEnabled ? 'LIVE ACTIVE' : 'LOCKED (SAFE MODE)'}
+                      {youpiStatus.youpiLiveEnabled ? 'CONNECTED & ACTIVE' : 'MANUAL VERIFY ONLY'}
                     </p>
                   </div>
                   <div className="p-3 rounded-xl bg-zinc-900 border border-zinc-800">
-                    <p className="text-zinc-500">Server Credentials</p>
+                    <p className="text-zinc-500">Provider Credentials</p>
                     <p
                       className={`font-bold mt-0.5 ${
                         youpiStatus.isConfigured ? 'text-emerald-400' : 'text-red-300'
                       }`}
                     >
-                      {youpiStatus.isConfigured ? `Configured (${youpiStatus.baseUrlHost})` : 'Incomplete Env Vars'}
+                      {youpiStatus.isConfigured ? `Configured (${youpiStatus.baseUrlHost})` : 'Not Connected'}
                     </p>
                   </div>
                   <div className="p-3 rounded-xl bg-zinc-900 border border-zinc-800">
@@ -1170,7 +1177,8 @@ export function AdminPage({
 
                 {youpiStatus.configErrors.length > 0 && (
                   <div className="p-3 rounded-xl bg-amber-950/35 border border-amber-700/40 text-xs text-amber-200">
-                    Missing server env settings: {youpiStatus.configErrors.join(' · ')} · Webhook path:{' '}
+                    Auto-verification bank/provider feed not connected ({youpiStatus.configErrors.join(' · ')}). Direct UPI QR payments to{' '}
+                    <span className="font-mono-num text-white">{youpiStatus.merchantUpiId || MERCHANT_UPI_ID}</span> are recorded as <strong className="text-white">Pending</strong> for manual bank verification. Webhook endpoint:{' '}
                     <span className="font-mono-num text-white">{youpiStatus.webhookUrlPath}</span>
                   </div>
                 )}
@@ -1204,7 +1212,7 @@ export function AdminPage({
           </div>
 
           <div className="p-4 rounded-2xl bg-amber-950/25 border border-amber-700/40 text-xs text-amber-200">
-            For <strong className="text-white">Manual UPI</strong> or <strong className="text-white">OBSERVED_SUCCESS (NOT_RECONCILED)</strong> deposits, verify the actual bank statement credit against the UTR &amp; amount before clicking Approve &amp; Credit.
+            For <strong className="text-white">UPI QR ({youpiStatus?.merchantUpiId || MERCHANT_UPI_ID})</strong> or <strong className="text-white">OBSERVED_SUCCESS (NOT_RECONCILED)</strong> deposits, verify actual received payment in your receiving bank statement against Deposit ID, UTR &amp; amount (₹) before clicking Approve &amp; Credit.
           </div>
 
           {/* Filters & Search */}
@@ -1274,7 +1282,7 @@ export function AdminPage({
                       <td className="py-3.5 px-4">
                         <p className="font-semibold text-white">{d.userName}</p>
                         <p className="text-[11px] text-zinc-400 font-mono-num">
-                          {d.orderId || d.referenceNote}
+                          ID: {d.id} · {d.orderId || d.referenceNote}
                         </p>
                       </td>
                       <td className="py-3.5 px-4">
@@ -1282,6 +1290,9 @@ export function AdminPage({
                       </td>
                       <td className="py-3.5 px-4 font-mono-num text-zinc-200 space-y-1">
                         <p>{d.utrNumber || '—'}</p>
+                        <p className="text-[10px] text-zinc-400">
+                          UPI: {d.merchantUpiId || MERCHANT_UPI_ID}
+                        </p>
                         <div className="flex flex-wrap gap-1">
                           {d.method && (
                             <span className="px-1.5 py-0.5 rounded bg-zinc-800 text-[10px] text-zinc-300">
@@ -2790,7 +2801,7 @@ export function AdminPage({
           </h2>
 
           <div className="p-4 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-zinc-300">
-            Deposits are powered by server-side <strong className="text-white">YouPI-PG</strong> verification with HMAC webhook checks and manual bank confirmation. Manage test verification and live activation in the <strong className="text-white">Deposits &amp; YouPI-PG</strong> tab.
+            UPI QR deposits use merchant UPI <strong className="text-amber-300 font-mono-num">{MERCHANT_UPI_ID}</strong> with manual bank confirmation and optional server-side <strong className="text-white">YouPI-PG</strong> HMAC webhook reconciliation. Manage approvals and test verification in the <strong className="text-white">Deposits &amp; YouPI-PG</strong> tab.
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

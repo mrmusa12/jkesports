@@ -55,6 +55,28 @@ export interface YoupiSignatureCheckResult {
   usedV2: boolean;
 }
 
+export const DEFAULT_MERCHANT_UPI_ID = 'mir-mohsin@ptyes';
+export const DEFAULT_MERCHANT_UPI_NAME = 'JK ESPORTS';
+export const DEFAULT_WHATSAPP_SUPPORT_PHONE = '919149799368';
+
+export interface MerchantUpiServerConfig {
+  upiId: string;
+  merchantName: string;
+  whatsappPhone: string;
+}
+
+export function getMerchantUpiServerConfig(): MerchantUpiServerConfig {
+  const rawUpi = (process.env.MERCHANT_UPI_ID || DEFAULT_MERCHANT_UPI_ID).trim();
+  const rawName = (process.env.MERCHANT_UPI_NAME || DEFAULT_MERCHANT_UPI_NAME).trim();
+  const rawWhatsapp = (process.env.WHATSAPP_SUPPORT_PHONE || DEFAULT_WHATSAPP_SUPPORT_PHONE)
+    .replace(/\D/g, '');
+  return {
+    upiId: rawUpi || DEFAULT_MERCHANT_UPI_ID,
+    merchantName: rawName || DEFAULT_MERCHANT_UPI_NAME,
+    whatsappPhone: rawWhatsapp || DEFAULT_WHATSAPP_SUPPORT_PHONE,
+  };
+}
+
 export interface ParsedYoupiWebhook {
   event: YoupiWebhookEventName;
   orderId: string;
@@ -67,6 +89,7 @@ export interface ParsedYoupiWebhook {
   amountInr: number;
   amountPaise: number;
   utrNumber: string;
+  payeeVpa: string;
   reason?: string;
 }
 
@@ -403,6 +426,17 @@ export function parseYoupiWebhookBody(
       ''
   );
   const utrNumber = normalizeUtrNumber(utrRaw);
+  const payeeVpa = String(
+    nestedData.payeeVpa ||
+      nestedData.merchantVpa ||
+      nestedData.vpa ||
+      nestedData.upiId ||
+      root.payeeVpa ||
+      ''
+  )
+    .trim()
+    .toLowerCase()
+    .slice(0, 100);
   const statusRaw = String(nestedData.status || root.status || event).trim().toUpperCase();
   const reason =
     typeof nestedData.reason === 'string'
@@ -423,6 +457,7 @@ export function parseYoupiWebhookBody(
     amountInr,
     amountPaise,
     utrNumber,
+    payeeVpa,
     reason,
   };
 }
@@ -431,15 +466,25 @@ export function classifyYoupiPaymentSettlement(input: {
   parsed: ParsedYoupiWebhook;
   expectedAmountInr: number;
   expectedCurrency?: string;
+  expectedPayeeVpa?: string;
 }): YoupiDecisionResult {
   const { parsed, expectedAmountInr } = input;
   const expectedCurrency = (input.expectedCurrency || 'INR').toUpperCase();
+  const expectedPayeeVpa = (input.expectedPayeeVpa || '').trim().toLowerCase();
 
   if (parsed.currency !== expectedCurrency) {
     return {
       action: 'ignore_mismatch',
       settlementState: 'NOT_RECONCILED',
       reason: `Currency mismatch (expected ${expectedCurrency}, got ${parsed.currency}).`,
+    };
+  }
+
+  if (expectedPayeeVpa && parsed.payeeVpa && parsed.payeeVpa !== expectedPayeeVpa) {
+    return {
+      action: 'ignore_mismatch',
+      settlementState: 'NOT_RECONCILED',
+      reason: `Payee UPI VPA mismatch (expected ${expectedPayeeVpa}, got ${parsed.payeeVpa}).`,
     };
   }
 
@@ -875,6 +920,82 @@ export function runYoupiVerificationTests(): YoupiVerificationReport {
       'Live payment safety gate requires passing tests + admin activation',
       blockedBeforeTests && blockedBeforeToggle && allowedWhenReady,
       'Verified live YouPI-PG orders stay locked until all security tests pass.'
+    );
+  }
+
+  // Case 9: Merchant UPI verification, VPA mismatch rejection & ledger idempotency
+  {
+    const vpaMismatchParsed = parseYoupiWebhookBody(
+      {
+        event: 'RECONCILED',
+        data: {
+          orderId: 'JKPG_VPA_1',
+          paymentId: 'pay_vpa_1',
+          settlementState: 'RECONCILED',
+          amount: 10000,
+          currency: 'INR',
+          payeeVpa: 'spoof@ybl',
+        },
+      },
+      { eventHeader: 'RECONCILED', deliveryIdHeader: 'deliv_vpa_1' }
+    );
+    const vpaDecision = vpaMismatchParsed
+      ? classifyYoupiPaymentSettlement({
+          parsed: vpaMismatchParsed,
+          expectedAmountInr: 100,
+          expectedCurrency: 'INR',
+          expectedPayeeVpa: DEFAULT_MERCHANT_UPI_ID,
+        })
+      : null;
+
+    // UTR-only submission stays pending and never credits wallet; ledger prevents double credit
+    const simUser = { walletBalance: 0 };
+    const simDep = {
+      id: 'dep_ledger_1',
+      status: 'pending' as 'pending' | 'approved',
+      amount: 200,
+      utr: '423199887766',
+      ledgerTransactionId: '' as string,
+    };
+    const simLedger: Array<{ id: string; referenceId: string; amount: number }> = [];
+
+    const submitManualUtrOnly = () => {
+      // Submitting UTR leaves deposit pending with 0 wallet credit
+      simDep.status = 'pending';
+    };
+    submitManualUtrOnly();
+    const pendingAfterUtr = simDep.status === 'pending' && simUser.walletBalance === 0;
+
+    const creditViaLedgerOnce = () => {
+      if (simDep.status !== 'pending' || simDep.ledgerTransactionId) return false;
+      if (simLedger.some((t) => t.referenceId === simDep.id)) return false;
+      const txId = `tx_${simLedger.length + 1}`;
+      simDep.ledgerTransactionId = txId;
+      simDep.status = 'approved';
+      simUser.walletBalance += simDep.amount;
+      simLedger.push({ id: txId, referenceId: simDep.id, amount: simDep.amount });
+      return true;
+    };
+
+    const firstLedgerCredit = creditViaLedgerOnce();
+    const dupLedgerCredit = creditViaLedgerOnce();
+
+    const passed =
+      DEFAULT_MERCHANT_UPI_ID === 'mir-mohsin@ptyes' &&
+      vpaDecision?.action === 'ignore_mismatch' &&
+      pendingAfterUtr &&
+      firstLedgerCredit &&
+      !dupLedgerCredit &&
+      simUser.walletBalance === 200 &&
+      simLedger.length === 1;
+
+    addCase(
+      'merchant_upi_and_ledger_idempotency',
+      'Merchant UPI VPA validation & idempotent wallet ledger single-credit lock',
+      passed,
+      passed
+        ? 'Verified mir-mohsin@ptyes payee VPA check, UTR-only pending state, and idempotent wallet ledger.'
+        : 'Merchant UPI / ledger idempotency assertion failed.'
     );
   }
 

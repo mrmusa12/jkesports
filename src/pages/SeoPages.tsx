@@ -1605,7 +1605,7 @@ export function TrustPolicyPage({
           <section className="space-y-2">
             <h2 className="font-display text-xl font-bold text-white">3. ₹ INR Wallet &amp; Payout Rules</h2>
             <p>
-              All match entry fees, prize payouts, and withdrawals are processed strictly in Indian Rupees (₹ INR). Online deposit gateways are disabled; minimum withdrawal is ₹101 directly
+              All match entry fees, prize payouts, and withdrawals are processed strictly in Indian Rupees (₹ INR). UPI QR deposits to mir-mohsin@ptyes remain Pending until UTR and actual bank payment verification; minimum withdrawal is ₹101 directly
               to your saved UPI ID.
             </p>
           </section>

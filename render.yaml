@@ -13,6 +13,12 @@ services:
         value: /var/data/jkesports
       - key: YOUPI_AMOUNT_UNIT
         value: paise
+      - key: MERCHANT_UPI_ID
+        value: mir-mohsin@ptyes
+      - key: MERCHANT_UPI_NAME
+        value: JK ESPORTS
+      - key: WHATSAPP_SUPPORT_PHONE
+        value: "919149799368"
       - key: ADMIN_EMAIL
         sync: false
       - key: ADMIN_PASSWORD

@@ -132,6 +132,10 @@ export interface YoupiPublicStatus {
   youpiLiveEnabled: boolean;
   verificationTestsPassed: boolean;
   lastTestRunAtMs?: number;
+  merchantUpiId?: string;
+  merchantUpiName?: string;
+  whatsappSupportPhone?: string;
+  autoVerificationFeedConnected?: boolean;
 }
 
 export interface YoupiAdminStatus {
@@ -147,6 +151,8 @@ export interface YoupiAdminStatus {
   verificationTestsPassed: boolean;
   lastTestReport: YoupiVerificationReport | null;
   webhookUrlPath: string;
+  merchantUpiId?: string;
+  autoVerificationFeedConnected?: boolean;
   persistentStorage: {
     dataDir: string;
     isRenderDisk: boolean;
@@ -161,6 +167,7 @@ export interface DepositRequest {
   utrNumber: string;
   referenceNote: string;
   method?: string;
+  merchantUpiId?: string;
   orderId?: string;
   gatewayPaymentId?: string;
   checkoutUrl?: string;
@@ -168,6 +175,7 @@ export interface DepositRequest {
   gatewayEvent?: string;
   idempotencyKey?: string;
   creditedAtMs?: number;
+  ledgerTransactionId?: string;
   webhookDeliveryId?: string;
   status: RequestStatus;
   rejectionReason?: string;

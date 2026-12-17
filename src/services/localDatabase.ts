@@ -10,9 +10,12 @@ import {
 import {
   ADMIN_BOOTSTRAP_EMAIL,
   DEFAULT_SETTINGS,
+  MERCHANT_UPI_ID,
+  MERCHANT_UPI_NAME,
   REFERRAL_MIN_DEPOSIT,
   REFERRAL_MIN_MATCHES,
   REFERRAL_REWARD_INR,
+  WHATSAPP_SUPPORT_DIGITS,
   WHATSAPP_SUPPORT_URL,
 } from '../lib/constants';
 import {
@@ -1687,6 +1690,12 @@ export async function getYoupiPublicStatus(): Promise<YoupiPublicStatus> {
       if (res.ok) {
         const data = (await res.json()) as Partial<YoupiPublicStatus>;
         return {
+          merchantUpiId: data.merchantUpiId || MERCHANT_UPI_ID,
+          merchantUpiName: data.merchantUpiName || MERCHANT_UPI_NAME,
+          whatsappSupportPhone: data.whatsappSupportPhone || WHATSAPP_SUPPORT_DIGITS,
+          autoVerificationFeedConnected: Boolean(
+            data.autoVerificationFeedConnected ?? data.youpiLiveEnabled
+          ),
           youpiConfigured: Boolean(data.youpiConfigured),
           youpiLiveEnabled: Boolean(data.youpiLiveEnabled),
           verificationTestsPassed: Boolean(data.verificationTestsPassed),
@@ -1698,6 +1707,10 @@ export async function getYoupiPublicStatus(): Promise<YoupiPublicStatus> {
     }
   }
   return {
+    merchantUpiId: MERCHANT_UPI_ID,
+    merchantUpiName: MERCHANT_UPI_NAME,
+    whatsappSupportPhone: WHATSAPP_SUPPORT_DIGITS,
+    autoVerificationFeedConnected: false,
     youpiConfigured: false,
     youpiLiveEnabled: false,
     verificationTestsPassed: false,
@@ -1865,23 +1878,39 @@ export async function adminApproveDeposit(
     },
     body: JSON.stringify({ decision: 'approve' }),
   });
-  const data = (await res.json()) as { error?: string };
+  const data = (await res.json()) as {
+    error?: string;
+    deposit?: StoredDeposit;
+    user?: RawServerUserPayload;
+  };
   if (!res.ok) {
     throw new Error(data.error || 'Could not approve deposit.');
   }
   const db = loadDb();
   const depIdx = db.deposits.findIndex((d) => d.id === deposit.id);
-  if (depIdx !== -1) {
+  if (data.deposit) {
+    if (depIdx !== -1) {
+      db.deposits[depIdx] = data.deposit;
+    } else {
+      db.deposits.unshift(data.deposit);
+    }
+  } else if (depIdx !== -1) {
     db.deposits[depIdx].status = 'approved';
     db.deposits[depIdx].settlementState = 'RECONCILED';
     db.deposits[depIdx].reviewedBy = adminUid;
     db.deposits[depIdx].updatedAtMs = Date.now();
   }
-  const uIdx = db.users.findIndex((u) => u.uid === deposit.userId);
-  if (uIdx !== -1) {
-    db.users[uIdx].walletBalance += deposit.amount;
-    db.users[uIdx].totalDeposits += deposit.amount;
-    db.users[uIdx].updatedAtMs = Date.now();
+  if (data.user) {
+    const syncedUser = serverUserToStored(data.user);
+    const uIdx = db.users.findIndex((u) => u.uid === syncedUser.uid);
+    if (uIdx !== -1) {
+      db.users[uIdx] = {
+        ...db.users[uIdx],
+        walletBalance: syncedUser.walletBalance,
+        totalDeposits: syncedUser.totalDeposits,
+        updatedAtMs: syncedUser.updatedAtMs,
+      };
+    }
   }
   saveDb(db);
 }
@@ -1902,13 +1931,20 @@ export async function adminRejectDeposit(
     },
     body: JSON.stringify({ decision: 'reject', reason: reason.trim() }),
   });
-  const data = (await res.json()) as { error?: string };
+  const data = (await res.json()) as { error?: string; deposit?: StoredDeposit };
   if (!res.ok) {
     throw new Error(data.error || 'Could not reject deposit.');
   }
   const db = loadDb();
   const depIdx = db.deposits.findIndex((d) => d.id === deposit.id);
-  if (depIdx !== -1) {
+  if (data.deposit) {
+    if (depIdx !== -1) {
+      db.deposits[depIdx] = data.deposit;
+    } else {
+      db.deposits.unshift(data.deposit);
+    }
+    saveDb(db);
+  } else if (depIdx !== -1) {
     db.deposits[depIdx].status = 'rejected';
     db.deposits[depIdx].settlementState = 'FAILED';
     db.deposits[depIdx].rejectionReason = reason.trim();
