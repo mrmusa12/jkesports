@@ -475,7 +475,7 @@ export function classifyYoupiPaymentSettlement(input: {
     };
   }
 
-  if (expectedPayeeVpa && parsed.payeeVpa && parsed.payeeVpa !== expectedPayeeVpa) {
+  if (expectedPayeeVpa && (!parsed.payeeVpa || parsed.payeeVpa !== expectedPayeeVpa)) {
     return {
       action: 'ignore_mismatch',
       settlementState: 'NOT_RECONCILED',
