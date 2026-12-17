@@ -139,14 +139,13 @@ export function getYoupiServerConfig(): YoupiServerConfig {
   const urlCheck = validateYoupiBaseUrl(rawBaseUrl);
   const configErrors: string[] = [];
   if (!urlCheck.valid && urlCheck.error) configErrors.push(urlCheck.error);
-  if (!apiKey) configErrors.push('YOUPI_MERCHANT_API_KEY is missing.');
+  if (!merchantId) configErrors.push('YOUPI_MERCHANT_ID is missing.');
   if (!webhookSecret) configErrors.push('YOUPI_WEBHOOK_SECRET is missing.');
 
   const hasBaseUrl = urlCheck.valid;
   const hasMerchantId = merchantId.length > 0;
   const hasApiKey = apiKey.length >= 8;
   const hasWebhookSecret = webhookSecret.length >= 12;
-  if (apiKey && !hasApiKey) configErrors.push('YOUPI_MERCHANT_API_KEY is too short.');
   if (webhookSecret && !hasWebhookSecret) {
     configErrors.push('YOUPI_WEBHOOK_SECRET must be at least 12 characters.');
   }
@@ -163,7 +162,7 @@ export function getYoupiServerConfig(): YoupiServerConfig {
     hasMerchantId,
     hasApiKey,
     hasWebhookSecret,
-    isConfigured: hasBaseUrl && hasApiKey && hasWebhookSecret,
+    isConfigured: hasBaseUrl && hasMerchantId && hasWebhookSecret,
     configErrors,
   };
 }
@@ -396,7 +395,8 @@ export function parseYoupiWebhookBody(
 
   const rawAmountPaise = Number(nestedData.amountPaise ?? root.amountPaise);
   const rawAmountInr = Number(nestedData.amountInr ?? root.amountInr);
-  const rawGenericAmount = Number(nestedData.amount ?? root.amount);
+  const rawGenericAmountValue = nestedData.amount ?? root.amount;
+  const rawGenericAmount = Number(rawGenericAmountValue);
 
   let amountPaise = 0;
   let amountInr = 0;
@@ -407,14 +407,10 @@ export function parseYoupiWebhookBody(
     amountInr = Math.round(rawAmountInr);
     amountPaise = amountInr * 100;
   } else if (Number.isFinite(rawGenericAmount) && rawGenericAmount > 0) {
-    // YouPI-PG sends amount in paise in REST/webhooks; treat >= 1000 cleanly as paise when exact *100
-    if (rawGenericAmount >= 100 && rawGenericAmount % 100 === 0) {
-      amountPaise = Math.round(rawGenericAmount);
-      amountInr = Math.round(amountPaise / 100);
-    } else {
-      amountInr = Math.round(rawGenericAmount);
-      amountPaise = amountInr * 100;
-    }
+    // YouPI-PG's documented "amount" field is INR (e.g. "499.00").
+    // Paise must arrive explicitly through amountPaise to avoid ₹100/₹500 being misread.
+    amountInr = Math.round(rawGenericAmount);
+    amountPaise = Math.round(rawGenericAmount * 100);
   }
 
   const utrRaw = String(
@@ -569,20 +565,11 @@ export async function createYoupiGatewayOrder(input: {
     throw new Error(config.configErrors[0] || 'YouPI-PG server configuration is incomplete.');
   }
 
-  const gatewayAmount =
-    config.amountUnit === 'inr'
-      ? Math.round(input.amountInr)
-      : Math.round(input.amountInr * 100);
-
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'Idempotency-Key': input.idempotencyKey,
-    Authorization: `Bearer ${config.apiKey}`,
-    'X-Api-Key': config.apiKey,
+    'X-Merchant-Id': config.merchantId,
   };
-  if (config.merchantId) {
-    headers['X-Merchant-Id'] = config.merchantId;
-  }
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 12000);
@@ -594,14 +581,13 @@ export async function createYoupiGatewayOrder(input: {
       signal: controller.signal,
       body: JSON.stringify({
         orderId: input.orderId,
-        amount: gatewayAmount,
+        amount: input.amountInr.toFixed(2),
         currency: 'INR',
-        method: 'MANUAL_UPI',
+        description: 'JK ESPORTS Wallet Deposit',
         returnUrl: input.returnUrl,
-        customerDetails: {
-          phone: input.customerPhone || '',
-          uid: input.customerUid,
+        customer: {
           name: input.customerName,
+          phoneNumber: input.customerPhone || '',
         },
         metadata: {
           platform: 'JK_ESPORTS',
@@ -651,12 +637,8 @@ export async function fetchYoupiGatewayStatus(input: {
   if (!config.isConfigured || !gatewayPaymentId) return null;
 
   const headers: Record<string, string> = {
-    Authorization: `Bearer ${config.apiKey}`,
-    'X-Api-Key': config.apiKey,
+    'X-Merchant-Id': config.merchantId,
   };
-  if (config.merchantId) {
-    headers['X-Merchant-Id'] = config.merchantId;
-  }
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 10000);
