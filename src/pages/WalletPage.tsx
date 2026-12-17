@@ -46,17 +46,18 @@ function isSafeHttpUrl(raw?: string): boolean {
 
 
 function buildDepositSupportUrl(input: { orderId?: string; amount: number; utr?: string }): string {
-  const phone = WHATSAPP_SUPPORT_NUMBER.replace(/\\D/g, '');
+  const phone = WHATSAPP_SUPPORT_NUMBER.replace(/\D/g, '');
   const message = [
     'JK ESPORTS Deposit Support',
     `Deposit ID: ${input.orderId || 'Not available'}`,
     `Amount: ₹${input.amount}`,
     `UTR: ${input.utr || 'Not submitted'}`,
     'Please help verify my pending deposit.',
-  ].join('\\n');
+  ].join('\n');
   return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
 }
-\nfunction StatusBadge({ status }: { status: 'pending' | 'approved' | 'rejected' }) {
+
+function StatusBadge({ status }: { status: 'pending' | 'approved' | 'rejected' }) {
   if (status === 'approved') {
     return (
       <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
