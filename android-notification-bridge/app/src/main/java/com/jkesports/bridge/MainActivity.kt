@@ -3,7 +3,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
-import android.service.notification.NotificationListenerService
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
@@ -20,7 +19,7 @@ private val paymentApps = listOf(
  "Google Pay" to "com.google.android.apps.nbu.paisa.user",
  "PhonePe" to "com.phonepe.app",
  "Paytm" to "net.one97.paytm",
- "BHIM" to "in.org.npci.upiapp"
+ "Google Messages (SMS notifications)" to "com.google.android.apps.messaging"
 )
 class MainActivity : ComponentActivity() {
  override fun onCreate(savedInstanceState: android.os.Bundle?) {
@@ -37,10 +36,10 @@ class MainActivity : ComponentActivity() {
  var count by remember { mutableIntStateOf(context.getSharedPreferences("bridge_events",0).getInt("count",0)) }
  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement=Arrangement.spacedBy(14.dp)) {
   Text("JK ESPORTS Payment Bridge",style=MaterialTheme.typography.headlineSmall)
-  Text("Select payment apps to monitor on this phone.")
+  Text("Select which app notifications this phone may monitor. Google Messages monitoring observes notifications only; it does not request SMS inbox permission.")
   Text("Notification Access: "+if(enabled) "Enabled" else "Not enabled")
   Button(onClick={context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}) { Text("Open Notification Access settings") }
-  Text("Payment apps",style=MaterialTheme.typography.titleMedium)
+  Text("Apps",style=MaterialTheme.typography.titleMedium)
   paymentApps.forEach { (label,pkg) ->
    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
     Checkbox(checked=selected.contains(pkg),onCheckedChange={checked ->
@@ -54,8 +53,9 @@ class MainActivity : ComponentActivity() {
   }
   Button(onClick={enabled=accessEnabled(context);count=context.getSharedPreferences("bridge_events",0).getInt("count",0)}) { Text("Refresh status") }
   Text("Captured payment-like alerts: $count")
-  Text("Privacy: this prototype stores only app package, time, optional amount and a reference-present flag. It does not upload notification text, read SMS, access Gmail, or credit wallets.")
-  Text("Every notification remains unverified. Wallet credit requires independent bank/payment-provider settlement confirmation.")
+  Text("Privacy: this prototype stores only app package, time, optional amount and a reference-present flag. It does not upload notification text, read the SMS inbox, access Gmail, or credit wallets.")
+  Text("Google Messages notifications may contain unrelated or sensitive messages. Keep that source disabled unless you explicitly want its notification alerts monitored. Every captured alert remains unverified.")
+  Text("Wallet credit requires independent bank/payment-provider settlement confirmation.")
  }
 }
 private fun accessEnabled(context:Context):Boolean {
