@@ -770,6 +770,7 @@ export function runYoupiVerificationTests(): YoupiVerificationReport {
           settlementState: 'RECONCILED',
           amount: 100, // ₹100 instead of ₹500
           currency: 'INR',
+          payeeVpa: 'merchant@upi',
         },
       },
       { eventHeader: 'RECONCILED', deliveryIdHeader: 'deliv_amt_1' }
@@ -783,15 +784,16 @@ export function runYoupiVerificationTests(): YoupiVerificationReport {
           settlementState: 'RECONCILED',
           amount: 500,
           currency: 'USD',
+          payeeVpa: 'merchant@upi',
         },
       },
       { eventHeader: 'RECONCILED', deliveryIdHeader: 'deliv_amt_2' }
     );
     const decAmt = parsedBadAmt
-      ? classifyYoupiPaymentSettlement({ parsed: parsedBadAmt, expectedAmountInr: 500 })
+      ? classifyYoupiPaymentSettlement({ parsed: parsedBadAmt, expectedAmountInr: 500, expectedPayeeVpa: 'merchant@upi' })
       : null;
     const decCur = parsedBadCur
-      ? classifyYoupiPaymentSettlement({ parsed: parsedBadCur, expectedAmountInr: 500 })
+      ? classifyYoupiPaymentSettlement({ parsed: parsedBadCur, expectedAmountInr: 500, expectedPayeeVpa: 'merchant@upi' })
       : null;
     addCase(
       'amount_currency_mismatch_blocked',
