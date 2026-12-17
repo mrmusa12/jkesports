@@ -13,14 +13,17 @@ class PaymentNotificationListener:NotificationListenerService() {
   val e=sbn.notification.extras
   val title=e.getCharSequence("android.title")?.toString().orEmpty()
   val body=e.getCharSequence("android.text")?.toString().orEmpty()+" "+e.getCharSequence("android.bigText")?.toString().orEmpty()
-  val combined="$title $body".lowercase(Locale.ROOT)
-  if(listOf("upi","credited","received","payment","paid","transaction","debited","successful").none { combined.contains(it) }) return
-  val amount=Regex("(?:₹|inr\\s?|rs\\.?\\s?)([0-9,]+(?:\\.[0-9]{1,2})?)",RegexOption.IGNORE_CASE).find("$title $body")?.groupValues?.getOrNull(1)?.replace(",","")?.toDoubleOrNull()
+  val raw="$title $body"
+  val combined=raw.lowercase(Locale.ROOT)
+  if(Regex("\\b(otp|one[- ]time password|verification code|login code)\\b",RegexOption.IGNORE_CASE).containsMatchIn(raw)) return
+  val isMessages=sbn.packageName=="com.google.android.apps.messaging"
+  val looksLikePayment=if(isMessages) Regex("(upi|payment|credited|debited|transaction|paid to|received from|amount of|₹|\\binr\\b)",RegexOption.IGNORE_CASE).containsMatchIn(raw)
+   else listOf("upi","credited","received","payment","paid","transaction","debited","successful").any { combined.contains(it) }
+  if(!looksLikePayment) return
+  val amount=Regex("(?:₹|inr\\s?|rs\\.?\\s?)([0-9,]+(?:\\.[0-9]{1,2})?)",RegexOption.IGNORE_CASE).find(raw)?.groupValues?.getOrNull(1)?.replace(",","")?.toDoubleOrNull()
   val event=JSONObject().apply {
-   put("sourcePackage",sbn.packageName); put("observedAtMs",sbn.postTime)
-   put("amountInr",amount ?: JSONObject.NULL)
-   put("hasPaymentReference",Regex("\\b[0-9]{8,}\\b").containsMatchIn("$title $body"))
-   put("verificationState","PENDING_VERIFICATION")
+   put("sourcePackage",sbn.packageName); put("observedAtMs",sbn.postTime); put("amountInr",amount ?: JSONObject.NULL)
+   put("hasPaymentReference",Regex("\\b[0-9]{8,}\\b").containsMatchIn(raw)); put("verificationState","PENDING_VERIFICATION")
   }
   synchronized(LOCK) {
    val store=getSharedPreferences("bridge_events",MODE_PRIVATE)
