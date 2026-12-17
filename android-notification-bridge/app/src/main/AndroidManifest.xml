@@ -1,0 +1,12 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+ <queries>
+  <package android:name="com.google.android.apps.nbu.paisa.user"/>
+  <package android:name="com.phonepe.app"/>
+  <package android:name="net.one97.paytm"/>
+  <package android:name="in.org.npci.upiapp"/>
+ </queries>
+ <application android:allowBackup="false" android:label="JK ESPORTS Payment Bridge" android:supportsRtl="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+  <activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
+  <service android:name=".PaymentNotificationListener" android:label="JK ESPORTS payment notification listener" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="true"><intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter></service>
+ </application>
+</manifest>
