@@ -67,6 +67,7 @@ import { LevelBadge } from '../components/LevelBadge';
 import {
   adminActionReferral,
   adminAdjustUserBalance,
+  adminApproveDeposit,
   adminApproveWithdrawal,
   adminCancelMatchWithRefund,
   adminDeleteMatch,
@@ -80,16 +81,20 @@ import {
   adminGetMatchParticipants,
   adminGetReferrals,
   adminGetUserProfileChanges,
+  adminGetYoupiStatus,
   adminPublishPerKillResults,
   adminPublishRoomCredentials,
   adminPublishTopPrizeResults,
+  adminRejectDeposit,
   adminRejectWithdrawal,
   adminResolveFraudAlert,
   adminResolveReport,
+  adminRunYoupiTests,
   adminSaveMatch,
   adminSaveTimetable,
   adminSendNotification,
   adminToggleBanUser,
+  adminToggleYoupiLive,
   adminTournamentAction,
   adminUpdateChampionshipConfig,
   adminVerifyChampionshipWinner,
@@ -116,6 +121,7 @@ import type {
   UserProfile,
   WalletTransaction,
   WithdrawalRequest,
+  YoupiAdminStatus,
 } from '../types';
 
 type AdminTab =
@@ -251,15 +257,19 @@ export function AdminPage({
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState('');
   const [errorToast, setErrorToast] = useState('');
+  const [youpiStatus, setYoupiStatus] = useState<YoupiAdminStatus | null>(null);
+  const [youpiBusy, setYoupiBusy] = useState(false);
+  const [depBusyId, setDepBusyId] = useState<string | null>(null);
 
-  // Historical Deposits filter & Withdrawal Reject modal
+  // Deposits filter & Approve/Reject modal
   const [depFilter, setDepFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
   const [depDateFilter, setDepDateFilter] = useState('');
   const [depUtrSearch, setDepUtrSearch] = useState('');
-  const [rejectTarget, setRejectTarget] = useState<{
-    kind: 'withdrawal';
-    item: WithdrawalRequest;
-  } | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<
+    | { kind: 'withdrawal'; item: WithdrawalRequest }
+    | { kind: 'deposit'; item: DepositRequest }
+    | null
+  >(null);
   const [rejectReason, setRejectReason] = useState('');
 
   // Match Create / Edit / Room / Participants / Results
@@ -348,7 +358,7 @@ export function AdminPage({
     if (!isAdmin) return;
     setLoading(true);
     try {
-      const [dep, wd, usr, txs, reps, tt, refs, alerts, logs, champ] = await Promise.all([
+      const [dep, wd, usr, txs, reps, tt, refs, alerts, logs, champ, yp] = await Promise.all([
         adminGetAllDeposits(),
         adminGetAllWithdrawals(),
         adminGetAllUsers(),
@@ -359,6 +369,7 @@ export function AdminPage({
         adminGetFraudAlerts().catch(() => []),
         adminGetAuditLogs().catch(() => []),
         getChampionshipData().catch(() => null),
+        adminGetYoupiStatus().catch(() => null),
       ]);
       setDeposits(dep);
       setWithdrawals(wd);
@@ -369,6 +380,7 @@ export function AdminPage({
       setReferralsList(refs);
       setFraudAlerts(alerts);
       setAuditLogs(logs);
+      setYoupiStatus(yp);
       if (champ) {
         setChampState({
           config: champ.config,
@@ -542,17 +554,65 @@ export function AdminPage({
     e.preventDefault();
     if (!rejectTarget) return;
     try {
-      await adminRejectWithdrawal(
-        rejectTarget.item,
-        rejectReason,
-        profile.uid
-      );
-      notifyToast('Withdrawal rejected and user notified.');
+      if (rejectTarget.kind === 'deposit') {
+        await adminRejectDeposit(rejectTarget.item, rejectReason, profile.uid);
+        notifyToast('Deposit rejected and player notified.');
+      } else {
+        await adminRejectWithdrawal(rejectTarget.item, rejectReason, profile.uid);
+        notifyToast('Withdrawal rejected and user notified.');
+      }
       setRejectTarget(null);
       setRejectReason('');
       await loadAdminData();
     } catch (err) {
       notifyError(err, 'Failed to reject request.');
+    }
+  };
+
+  const handleApproveDeposit = async (d: DepositRequest) => {
+    setDepBusyId(d.id);
+    try {
+      await adminApproveDeposit(d, profile.uid);
+      await Promise.all([loadAdminData(), refreshProfile()]);
+      notifyToast(`Verified & credited ₹${d.amount} to ${d.userName}.`);
+    } catch (err) {
+      notifyError(err, 'Failed to approve deposit.');
+    } finally {
+      setDepBusyId(null);
+    }
+  };
+
+  const handleRunYoupiTests = async () => {
+    setYoupiBusy(true);
+    try {
+      const res = await adminRunYoupiTests();
+      await loadAdminData();
+      notifyToast(
+        res.report.allPassed
+          ? `All ${res.report.passedCount}/${res.report.totalCount} YouPI-PG security & verification tests passed.`
+          : `${res.report.passedCount}/${res.report.totalCount} tests passed. Live payments remain locked.`
+      );
+    } catch (err) {
+      notifyError(err, 'Failed to run verification tests.');
+    } finally {
+      setYoupiBusy(false);
+    }
+  };
+
+  const handleToggleYoupiLive = async (enable: boolean) => {
+    setYoupiBusy(true);
+    try {
+      const res = await adminToggleYoupiLive(enable);
+      await Promise.all([loadAdminData(), refreshSettings()]);
+      notifyToast(
+        res.youpiLiveEnabled
+          ? 'Live YouPI-PG payments enabled.'
+          : 'Live YouPI-PG payments paused.'
+      );
+    } catch (err) {
+      notifyError(err, 'Could not change live payment gate.');
+    } finally {
+      setYoupiBusy(false);
     }
   };
 
@@ -946,7 +1006,7 @@ export function AdminPage({
   const navItems: Array<{ id: AdminTab; label: string; icon: React.ReactNode; badge?: number }> = [
     { id: 'dashboard', label: 'Overview', icon: <BarChart3 className="w-4 h-4" /> },
     { id: 'withdrawals', label: 'Withdrawals', icon: <Wallet className="w-4 h-4" />, badge: pendingWithdrawals.length },
-    { id: 'deposits', label: 'Deposit History', icon: <Wallet className="w-4 h-4" /> },
+    { id: 'deposits', label: 'Deposits & YouPI-PG', icon: <Wallet className="w-4 h-4" />, badge: pendingDeposits.length },
     { id: 'matches', label: 'Matches', icon: <Gamepad2 className="w-4 h-4" /> },
     { id: 'timetable', label: 'Timetable (IST)', icon: <CalendarClock className="w-4 h-4" /> },
     { id: 'users', label: 'Users & Ranks', icon: <Users className="w-4 h-4" /> },
@@ -1015,11 +1075,136 @@ export function AdminPage({
 
       {loading && <p className="text-xs text-zinc-400">Syncing records...</p>}
 
-      {/* HISTORICAL DEPOSIT RECORDS (READ-ONLY) */}
+      {/* DEPOSITS & YOUPI-PG VERIFICATION CONSOLE */}
       {tab === 'deposits' && (
         <div className="space-y-6">
-          <div className="p-4 rounded-2xl bg-[#141418] border border-zinc-800 text-xs text-zinc-300">
-            Online payment gateways have been removed. This tab displays read-only historical deposit records. Use <strong className="text-white">Users &amp; Ranks</strong> to manually adjust a player&apos;s wallet balance if needed.
+          {/* YouPI-PG Security Gate & Verification Tests */}
+          <div className="p-5 rounded-2xl bg-[#141418] border border-zinc-800 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="font-display text-xl font-bold text-white">
+                  YouPI-PG Gateway Security &amp; Live Activation Gate
+                </h2>
+                <p className="text-xs text-zinc-400 mt-0.5">
+                  Live payments stay locked until all security &amp; payment verification tests pass and server credentials are configured.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={youpiBusy}
+                  onClick={() => void handleRunYoupiTests()}
+                  className="min-h-[40px] px-4 bg-zinc-800 border border-zinc-700 text-zinc-100 text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 hover:bg-zinc-700 disabled:opacity-50"
+                >
+                  <RefreshCw className="w-3.5 h-3.5 text-orange-400" />
+                  {youpiBusy ? 'Running Tests...' : 'Run Verification Tests'}
+                </button>
+                {youpiStatus?.youpiLiveEnabled ? (
+                  <button
+                    type="button"
+                    disabled={youpiBusy}
+                    onClick={() => void handleToggleYoupiLive(false)}
+                    className="min-h-[40px] px-4 bg-red-600/20 border border-red-600/50 text-red-300 text-xs font-semibold rounded-xl disabled:opacity-50"
+                  >
+                    Pause Live Payments
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={
+                      youpiBusy ||
+                      !youpiStatus?.verificationTestsPassed ||
+                      !youpiStatus?.isConfigured
+                    }
+                    onClick={() => void handleToggleYoupiLive(true)}
+                    className="min-h-[40px] px-4 bg-emerald-600 text-white text-xs font-semibold rounded-xl disabled:opacity-40"
+                  >
+                    Enable Live Payments
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {youpiStatus && (
+              <>
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                  <div className="p-3 rounded-xl bg-zinc-900 border border-zinc-800">
+                    <p className="text-zinc-500">Live Status</p>
+                    <p
+                      className={`font-bold mt-0.5 ${
+                        youpiStatus.youpiLiveEnabled ? 'text-emerald-400' : 'text-amber-300'
+                      }`}
+                    >
+                      {youpiStatus.youpiLiveEnabled ? 'LIVE ACTIVE' : 'LOCKED (SAFE MODE)'}
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-zinc-900 border border-zinc-800">
+                    <p className="text-zinc-500">Server Credentials</p>
+                    <p
+                      className={`font-bold mt-0.5 ${
+                        youpiStatus.isConfigured ? 'text-emerald-400' : 'text-red-300'
+                      }`}
+                    >
+                      {youpiStatus.isConfigured ? `Configured (${youpiStatus.baseUrlHost})` : 'Incomplete Env Vars'}
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-zinc-900 border border-zinc-800">
+                    <p className="text-zinc-500">Verification Suite</p>
+                    <p
+                      className={`font-bold mt-0.5 ${
+                        youpiStatus.verificationTestsPassed ? 'text-emerald-400' : 'text-amber-300'
+                      }`}
+                    >
+                      {youpiStatus.lastTestReport
+                        ? `${youpiStatus.lastTestReport.passedCount}/${youpiStatus.lastTestReport.totalCount} Passed`
+                        : 'Not Run Yet'}
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-zinc-900 border border-zinc-800">
+                    <p className="text-zinc-500">Persistent Storage</p>
+                    <p className="font-mono-num text-zinc-200 mt-0.5 truncate" title={youpiStatus.persistentStorage.dataDir}>
+                      {youpiStatus.persistentStorage.isRenderDisk ? 'Render Disk' : 'Local Data Dir'}
+                    </p>
+                  </div>
+                </div>
+
+                {youpiStatus.configErrors.length > 0 && (
+                  <div className="p-3 rounded-xl bg-amber-950/35 border border-amber-700/40 text-xs text-amber-200">
+                    Missing server env settings: {youpiStatus.configErrors.join(' · ')} · Webhook path:{' '}
+                    <span className="font-mono-num text-white">{youpiStatus.webhookUrlPath}</span>
+                  </div>
+                )}
+
+                {youpiStatus.lastTestReport && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                    {youpiStatus.lastTestReport.results.map((tc) => (
+                      <div
+                        key={tc.id}
+                        className={`p-2.5 rounded-xl border text-xs flex items-start gap-2 ${
+                          tc.passed
+                            ? 'bg-emerald-950/20 border-emerald-700/35 text-emerald-200'
+                            : 'bg-red-950/30 border-red-700/40 text-red-200'
+                        }`}
+                      >
+                        {tc.passed ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                        ) : (
+                          <XCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                        )}
+                        <div className="min-w-0">
+                          <p className="font-semibold text-white">{tc.name}</p>
+                          <p className="text-[11px] text-zinc-400">{tc.details}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+
+          <div className="p-4 rounded-2xl bg-amber-950/25 border border-amber-700/40 text-xs text-amber-200">
+            For <strong className="text-white">Manual UPI</strong> or <strong className="text-white">OBSERVED_SUCCESS (NOT_RECONCILED)</strong> deposits, verify the actual bank statement credit against the UTR &amp; amount before clicking Approve &amp; Credit.
           </div>
 
           {/* Filters & Search */}
@@ -1046,7 +1231,7 @@ export function AdminPage({
                   type="text"
                   value={depUtrSearch}
                   onChange={(e) => setDepUtrSearch(e.target.value)}
-                  placeholder="Search reference, player..."
+                  placeholder="Search UTR, order, player..."
                   className="min-h-[40px] pl-8 pr-3 bg-[#141418] border border-zinc-800 rounded-xl text-xs text-white"
                 />
               </div>
@@ -1076,11 +1261,11 @@ export function AdminPage({
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-zinc-800 text-xs text-zinc-400">
-                    <th className="py-3.5 px-4 font-medium">User &amp; Ref</th>
+                    <th className="py-3.5 px-4 font-medium">User &amp; Order</th>
                     <th className="py-3.5 px-4 font-medium">Amount</th>
-                    <th className="py-3.5 px-4 font-medium">Reference</th>
+                    <th className="py-3.5 px-4 font-medium">UTR / Gateway</th>
                     <th className="py-3.5 px-4 font-medium">Time (IST)</th>
-                    <th className="py-3.5 px-4 font-medium">Status</th>
+                    <th className="py-3.5 px-4 font-medium">Status &amp; Verification</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-800/80 text-xs">
@@ -1088,21 +1273,70 @@ export function AdminPage({
                     <tr key={d.id} className="hover:bg-zinc-900/40">
                       <td className="py-3.5 px-4">
                         <p className="font-semibold text-white">{d.userName}</p>
-                        <p className="text-[11px] text-zinc-500 font-mono-num">{d.referenceNote}</p>
+                        <p className="text-[11px] text-zinc-400 font-mono-num">
+                          {d.orderId || d.referenceNote}
+                        </p>
                       </td>
                       <td className="py-3.5 px-4">
                         <InrAmount amount={d.amount} className="text-sm font-bold text-white" />
                       </td>
-                      <td className="py-3.5 px-4 font-mono-num text-zinc-200">
-                        {d.utrNumber || '—'}
+                      <td className="py-3.5 px-4 font-mono-num text-zinc-200 space-y-1">
+                        <p>{d.utrNumber || '—'}</p>
+                        <div className="flex flex-wrap gap-1">
+                          {d.method && (
+                            <span className="px-1.5 py-0.5 rounded bg-zinc-800 text-[10px] text-zinc-300">
+                              {d.method}
+                            </span>
+                          )}
+                          {d.settlementState && (
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                                d.settlementState === 'RECONCILED'
+                                  ? 'bg-emerald-500/15 text-emerald-300'
+                                  : d.settlementState === 'FAILED'
+                                  ? 'bg-red-500/15 text-red-300'
+                                  : 'bg-amber-500/15 text-amber-300'
+                              }`}
+                            >
+                              {d.settlementState}
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="py-3.5 px-4 text-zinc-400">
                         {d.createdAt?.toDate ? formatIstDateTime(d.createdAt.toDate()) : ''}
                       </td>
-                      <td className="py-3.5 px-4 space-y-1">
-                        <DepositStatusBadge status={d.status} />
+                      <td className="py-3.5 px-4 space-y-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <DepositStatusBadge status={d.status} />
+                          {d.status === 'pending' && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={depBusyId === d.id}
+                                onClick={() => void handleApproveDeposit(d)}
+                                className="min-h-[34px] px-3 bg-emerald-600 text-white text-[11px] font-semibold rounded-lg inline-flex items-center gap-1 disabled:opacity-50"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                Approve &amp; Credit
+                              </button>
+                              <button
+                                type="button"
+                                disabled={depBusyId === d.id}
+                                onClick={() => {
+                                  setRejectTarget({ kind: 'deposit', item: d });
+                                  setRejectReason('');
+                                }}
+                                className="min-h-[34px] px-3 bg-red-600/20 border border-red-600/50 text-red-300 text-[11px] font-semibold rounded-lg inline-flex items-center gap-1 disabled:opacity-50"
+                              >
+                                <XCircle className="w-3.5 h-3.5" />
+                                Reject
+                              </button>
+                            </>
+                          )}
+                        </div>
                         {d.rejectionReason && (
-                          <p className="text-[11px] text-red-400 mt-1">{d.rejectionReason}</p>
+                          <p className="text-[11px] text-red-400">{d.rejectionReason}</p>
                         )}
                       </td>
                     </tr>
@@ -2556,10 +2790,21 @@ export function AdminPage({
           </h2>
 
           <div className="p-4 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-zinc-300">
-            Online payment gateways are completely disabled on JK ESPORTS. Player wallet balances are managed via tournament entries, verified prize payouts, referrals, UPI withdrawal requests, and Admin manual balance adjustments.
+            Deposits are powered by server-side <strong className="text-white">YouPI-PG</strong> verification with HMAC webhook checks and manual bank confirmation. Manage test verification and live activation in the <strong className="text-white">Deposits &amp; YouPI-PG</strong> tab.
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs text-zinc-400 mb-1">Minimum Deposit (₹)</label>
+              <input
+                type="number"
+                required
+                min={1}
+                value={sMinDep}
+                onChange={(e) => setSMinDep(e.target.value)}
+                className="w-full min-h-[42px] px-3 bg-zinc-900 border border-zinc-800 rounded-xl text-sm text-white font-mono-num"
+              />
+            </div>
             <div>
               <label className="block text-xs text-zinc-400 mb-1">Minimum Withdrawal (₹)</label>
               <input
@@ -3046,7 +3291,7 @@ export function AdminPage({
             className="max-w-md w-full bg-[#141418] border border-zinc-800 rounded-2xl p-5 space-y-4"
           >
             <h3 className="font-display text-xl font-bold text-white">
-              Reject Withdrawal
+              {rejectTarget.kind === 'deposit' ? 'Reject Deposit' : 'Reject Withdrawal'}
             </h3>
             <input
               type="text"

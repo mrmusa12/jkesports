@@ -105,6 +105,54 @@ export interface PlatformSettings {
   updatedAt: Timestamp;
 }
 
+export type YoupiSettlementState =
+  | 'NOT_RECONCILED'
+  | 'RECONCILED'
+  | 'MANUAL_REVIEW'
+  | 'FAILED';
+
+export interface YoupiVerificationCaseResult {
+  id: string;
+  name: string;
+  passed: boolean;
+  details: string;
+}
+
+export interface YoupiVerificationReport {
+  runId: string;
+  ranAtMs: number;
+  allPassed: boolean;
+  passedCount: number;
+  totalCount: number;
+  results: YoupiVerificationCaseResult[];
+}
+
+export interface YoupiPublicStatus {
+  youpiConfigured: boolean;
+  youpiLiveEnabled: boolean;
+  verificationTestsPassed: boolean;
+  lastTestRunAtMs?: number;
+}
+
+export interface YoupiAdminStatus {
+  hasBaseUrl: boolean;
+  baseUrlHost: string;
+  hasMerchantId: boolean;
+  hasApiKey: boolean;
+  hasWebhookSecret: boolean;
+  isConfigured: boolean;
+  configErrors: string[];
+  youpiLiveEnabled: boolean;
+  envLiveFlag: boolean | null;
+  verificationTestsPassed: boolean;
+  lastTestReport: YoupiVerificationReport | null;
+  webhookUrlPath: string;
+  persistentStorage: {
+    dataDir: string;
+    isRenderDisk: boolean;
+  };
+}
+
 export interface DepositRequest {
   id: string;
   userId: string;
@@ -113,6 +161,14 @@ export interface DepositRequest {
   utrNumber: string;
   referenceNote: string;
   method?: string;
+  orderId?: string;
+  gatewayPaymentId?: string;
+  checkoutUrl?: string;
+  settlementState?: YoupiSettlementState;
+  gatewayEvent?: string;
+  idempotencyKey?: string;
+  creditedAtMs?: number;
+  webhookDeliveryId?: string;
   status: RequestStatus;
   rejectionReason?: string;
   reviewedBy?: string;

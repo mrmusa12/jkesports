@@ -44,6 +44,18 @@ import {
   resolveMonotonicLevel,
   type PlayerLevelName,
 } from './src/lib/levels.ts';
+import {
+  classifyYoupiPaymentSettlement,
+  createYoupiGatewayOrder,
+  fetchYoupiGatewayStatus,
+  getYoupiServerConfig,
+  normalizeUtrNumber,
+  parseYoupiWebhookBody,
+  runYoupiVerificationTests,
+  verifyYoupiWebhookSignatures,
+  type YoupiSettlementState,
+  type YoupiVerificationReport,
+} from './src/lib/youpiPgEngine.ts';
 import type { MatchType, RewardType, TimetableSlot } from './src/types/index.ts';
 import firebaseConfig from './firebase-applet-config.json' with { type: 'json' };
 
@@ -70,12 +82,60 @@ function resolveServerPort(): number {
   return Number.isFinite(envPort) && envPort > 0 ? envPort : 3000;
 }
 
+function resolvePersistentDataDir(): { dir: string; isRenderDisk: boolean } {
+  const legacyDir = path.resolve(process.cwd(), '.data');
+  const explicitDir = (process.env.DATA_DIR || process.env.RENDER_DISK_PATH || '').trim();
+  const isRenderEnv = Boolean(process.env.RENDER || process.env.RENDER_SERVICE_ID);
+
+  let chosenDir = explicitDir ? path.resolve(explicitDir) : '';
+  let isRenderDisk = Boolean(explicitDir && chosenDir !== legacyDir);
+
+  if (!chosenDir && isRenderEnv) {
+    try {
+      if (fs.existsSync('/var/data')) {
+        fs.accessSync('/var/data', fs.constants.W_OK);
+        chosenDir = path.join('/var/data', 'jkesports');
+        isRenderDisk = true;
+      }
+    } catch {
+      // Fallback below if /var/data is not writable
+    }
+  }
+
+  if (!chosenDir) {
+    chosenDir = legacyDir;
+  }
+
+  if (!fs.existsSync(chosenDir)) {
+    fs.mkdirSync(chosenDir, { recursive: true });
+  }
+
+  // Non-destructive initial seed copy when migrating to a mounted Render Persistent Disk
+  if (chosenDir !== legacyDir && fs.existsSync(legacyDir)) {
+    try {
+      const entries = fs.readdirSync(legacyDir);
+      for (const name of entries) {
+        if (!name.endsWith('.json')) continue;
+        const srcPath = path.join(legacyDir, name);
+        const destPath = path.join(chosenDir, name);
+        if (!fs.existsSync(destPath) && fs.statSync(srcPath).isFile()) {
+          fs.copyFileSync(srcPath, destPath);
+        }
+      }
+    } catch (err) {
+      console.warn('[JK ESPORTS] Initial persistent disk seed copy warning:', err);
+    }
+  }
+
+  return { dir: chosenDir, isRenderDisk };
+}
+
 const PORT = resolveServerPort();
 const FIXED_ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'mohsinmeer5030@gmail.com')
   .trim()
   .toLowerCase();
 const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
-const AUTH_DATA_DIR = path.resolve(process.cwd(), '.data');
+const { dir: AUTH_DATA_DIR, isRenderDisk: IS_RENDER_PERSISTENT_DISK } = resolvePersistentDataDir();
 const AUTH_FILE = path.join(AUTH_DATA_DIR, 'admin-auth.json');
 const TOURNAMENT_FILE = path.join(AUTH_DATA_DIR, 'tournaments-state.json');
 const USERS_FILE = path.join(AUTH_DATA_DIR, 'users-state.json');
@@ -186,6 +246,14 @@ interface ServerDepositRecord {
   utrNumber: string;
   referenceNote: string;
   method?: string;
+  orderId?: string;
+  gatewayPaymentId?: string;
+  checkoutUrl?: string;
+  settlementState?: YoupiSettlementState;
+  gatewayEvent?: string;
+  idempotencyKey?: string;
+  creditedAtMs?: number;
+  webhookDeliveryId?: string;
   status: 'pending' | 'approved' | 'rejected';
   rejectionReason?: string;
   reviewedBy?: string;
@@ -242,6 +310,9 @@ interface ServerFinanceState {
   transactions: ServerTransactionRecord[];
   referrals: ServerReferralRecord[];
   minDepositInr: number;
+  youpiLiveEnabled: boolean;
+  youpiTestReport: YoupiVerificationReport | null;
+  processedWebhookDeliveryIds: string[];
   updatedAtMs: number;
 }
 
@@ -602,7 +673,7 @@ function readFinanceState(): ServerFinanceState {
   const now = Date.now();
   const parsed = readJsonAtomic<Partial<ServerFinanceState>>(FINANCE_FILE, () => ({}));
   return {
-    version: 3,
+    version: 4,
     deposits: Array.isArray(parsed.deposits) ? parsed.deposits : [],
     withdrawals: Array.isArray(parsed.withdrawals) ? parsed.withdrawals : [],
     transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
@@ -611,12 +682,162 @@ function readFinanceState(): ServerFinanceState {
       Number.isFinite(Number(parsed.minDepositInr)) && Number(parsed.minDepositInr) >= 1
         ? Math.round(Number(parsed.minDepositInr))
         : 50,
+    youpiLiveEnabled: Boolean(parsed.youpiLiveEnabled),
+    youpiTestReport:
+      parsed.youpiTestReport && typeof parsed.youpiTestReport === 'object'
+        ? parsed.youpiTestReport
+        : null,
+    processedWebhookDeliveryIds: Array.isArray(parsed.processedWebhookDeliveryIds)
+      ? parsed.processedWebhookDeliveryIds.slice(0, 2000)
+      : [],
     updatedAtMs: parsed.updatedAtMs || now,
   };
 }
 
 function writeFinanceState(state: ServerFinanceState): void {
   writeJsonAtomic(FINANCE_FILE, state);
+}
+
+function isYoupiLiveActive(fin: ServerFinanceState): boolean {
+  const cfg = getYoupiServerConfig();
+  if (!cfg.isConfigured) return false;
+  if (cfg.envLiveFlag === false) return false;
+  if (!fin.youpiTestReport || !fin.youpiTestReport.allPassed) return false;
+  return Boolean(fin.youpiLiveEnabled || cfg.envLiveFlag === true);
+}
+
+function recordWebhookDeliveryId(fin: ServerFinanceState, deliveryId: string): void {
+  if (!deliveryId) return;
+  if (!fin.processedWebhookDeliveryIds.includes(deliveryId)) {
+    fin.processedWebhookDeliveryIds.unshift(deliveryId);
+    if (fin.processedWebhookDeliveryIds.length > 2000) {
+      fin.processedWebhookDeliveryIds = fin.processedWebhookDeliveryIds.slice(0, 2000);
+    }
+  }
+}
+
+function creditDepositAtomically(input: {
+  fin: ServerFinanceState;
+  uState: ServerUsersState;
+  tState: ServerTournamentState;
+  deposit: ServerDepositRecord;
+  reviewerLabel: string;
+  descriptionSuffix?: string;
+}):
+  | {
+      ok: true;
+      user: ServerStoredUser;
+      deposit: ServerDepositRecord;
+      creditedNotifs: Array<Omit<ServerNotificationRecord, 'id' | 'isRead' | 'createdAtMs'>>;
+    }
+  | {
+      ok: false;
+      status: number;
+      error: string;
+      duplicateUtr?: boolean;
+    } {
+  const { fin, uState, tState, deposit, reviewerLabel } = input;
+  if (deposit.status !== 'pending' || deposit.creditedAtMs) {
+    return {
+      ok: false,
+      status: 409,
+      error: 'Deposit has already been processed.',
+    };
+  }
+
+  const normUtr = deposit.utrNumber ? normalizeUtrNumber(deposit.utrNumber) : '';
+  if (normUtr) {
+    const dupApprovedUtr = fin.deposits.find(
+      (d) =>
+        d.id !== deposit.id &&
+        d.status === 'approved' &&
+        d.utrNumber &&
+        normalizeUtrNumber(d.utrNumber) === normUtr
+    );
+    if (dupApprovedUtr) {
+      return {
+        ok: false,
+        status: 409,
+        duplicateUtr: true,
+        error: `Duplicate UTR ${normUtr} is already approved on another deposit.`,
+      };
+    }
+  }
+
+  if (deposit.gatewayPaymentId) {
+    const dupGateway = fin.deposits.find(
+      (d) =>
+        d.id !== deposit.id &&
+        d.status === 'approved' &&
+        d.gatewayPaymentId &&
+        d.gatewayPaymentId === deposit.gatewayPaymentId
+    );
+    if (dupGateway) {
+      return {
+        ok: false,
+        status: 409,
+        duplicateUtr: true,
+        error: `Gateway payment ${deposit.gatewayPaymentId} is already credited.`,
+      };
+    }
+  }
+
+  const uIdx = uState.users.findIndex((u) => u.uid === deposit.userId);
+  if (uIdx === -1) {
+    return { ok: false, status: 404, error: 'Player account not found.' };
+  }
+
+  const now = Date.now();
+  const creditAmt = Math.max(1, Math.round(deposit.amount));
+  uState.users[uIdx].walletBalance = Math.max(
+    0,
+    Math.round((uState.users[uIdx].walletBalance || 0) + creditAmt)
+  );
+  uState.users[uIdx].totalDeposits = Math.max(
+    0,
+    Math.round((uState.users[uIdx].totalDeposits || 0) + creditAmt)
+  );
+  uState.users[uIdx].updatedAtMs = now;
+  uState.updatedAtMs = now;
+
+  deposit.status = 'approved';
+  deposit.settlementState = 'RECONCILED';
+  deposit.creditedAtMs = now;
+  deposit.reviewedBy = reviewerLabel;
+  deposit.updatedAtMs = now;
+
+  const refLabel = deposit.utrNumber || deposit.orderId || deposit.id;
+  fin.transactions.unshift({
+    id: makeServerId('tx'),
+    userId: deposit.userId,
+    userName: deposit.userName,
+    type: 'deposit',
+    amount: creditAmt,
+    status: 'completed',
+    description:
+      input.descriptionSuffix ||
+      `Verified Wallet Deposit (Ref: ${refLabel})`,
+    referenceId: deposit.id,
+    createdAtMs: now,
+  });
+
+  const { creditedNotifs } = evaluateReferralRewardsInFinance(
+    deposit.userId,
+    fin,
+    uState,
+    tState
+  );
+
+  fin.updatedAtMs = now;
+  writeFinanceState(fin);
+  writeUsersState(uState);
+
+  return {
+    ok: true,
+    user: uState.users[uIdx],
+    deposit,
+    creditedNotifs,
+  };
 }
 
 function readChampionshipState(): ServerChampionshipConfig {
@@ -1313,6 +1534,292 @@ async function startServer() {
       },
     })
   );
+  // Health Check endpoint for Render & Cloud Run readiness probes
+  app.get('/api/health', (_req, res) => {
+    res.status(200).json({
+      ok: true,
+      service: 'jkesports',
+      port: PORT,
+      persistentDisk: IS_RENDER_PERSISTENT_DISK,
+      uptimeSec: Math.round(process.uptime()),
+    });
+  });
+
+  // Authoritative YouPI-PG Webhook Handler (MUST use raw bytes before express.json)
+  app.post(
+    '/api/webhooks/youpi',
+    express.raw({ type: 'application/json', limit: '256kb' }),
+    async (req, res) => {
+      const cfg = getYoupiServerConfig();
+      const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      const signatureV1 = String(req.headers['x-gateway-signature'] || '');
+      const signatureV2 = String(req.headers['x-gateway-signature-v2'] || '');
+      const timestampHeader = String(req.headers['x-gateway-timestamp'] || '');
+      const eventHeader = String(req.headers['x-gateway-event'] || '');
+      const deliveryIdHeader = String(req.headers['x-gateway-delivery-id'] || '');
+
+      const sigCheck = verifyYoupiWebhookSignatures({
+        rawBody,
+        secret: cfg.webhookSecret,
+        signatureV1,
+        signatureV2,
+        timestampHeader,
+      });
+
+      if (!sigCheck.valid) {
+        await appendAuditLog({
+          actorUid: 'youpi_webhook',
+          actorRole: 'system',
+          action: 'YOUPI_WEBHOOK_SIG_REJECTED',
+          details: sigCheck.reason || 'Invalid webhook signature',
+        });
+        res.status(401).json({ error: sigCheck.reason || 'Invalid webhook signature.' });
+        return;
+      }
+
+      let jsonBody: unknown = null;
+      try {
+        jsonBody = JSON.parse(rawBody.toString('utf8'));
+      } catch {
+        res.status(400).json({ error: 'Invalid JSON webhook body.' });
+        return;
+      }
+
+      const parsed = parseYoupiWebhookBody(jsonBody, {
+        eventHeader,
+        deliveryIdHeader,
+      });
+      if (!parsed || (!parsed.orderId && !parsed.gatewayPaymentId)) {
+        res.status(400).json({ error: 'Webhook missing orderId or paymentId.' });
+        return;
+      }
+
+      const outcome = await withUsersLock(async () =>
+        withFinanceLock(async () =>
+          withTournamentLock(() => {
+            const fin = readFinanceState();
+            const uState = readUsersState();
+            const tState = readTournamentState();
+            const now = Date.now();
+
+            if (parsed.deliveryId && fin.processedWebhookDeliveryIds.includes(parsed.deliveryId)) {
+              return { status: 200, body: { ok: true, deduplicated: true } };
+            }
+
+            const dep = fin.deposits.find(
+              (d) =>
+                (parsed.orderId && d.orderId === parsed.orderId) ||
+                (parsed.gatewayPaymentId && d.gatewayPaymentId === parsed.gatewayPaymentId)
+            );
+            if (!dep) {
+              return { status: 404, body: { error: 'Matching deposit order not found.' } };
+            }
+
+            recordWebhookDeliveryId(fin, parsed.deliveryId);
+
+            if (dep.status !== 'pending' || dep.creditedAtMs) {
+              fin.updatedAtMs = now;
+              writeFinanceState(fin);
+              return { status: 200, body: { ok: true, alreadyFinalized: true, status: dep.status } };
+            }
+
+            const decision = classifyYoupiPaymentSettlement({
+              parsed,
+              expectedAmountInr: dep.amount,
+              expectedCurrency: 'INR',
+            });
+
+            if (decision.action === 'ignore_mismatch') {
+              dep.settlementState = 'NOT_RECONCILED';
+              dep.gatewayEvent = parsed.event;
+              dep.webhookDeliveryId = parsed.deliveryId || dep.webhookDeliveryId;
+              dep.updatedAtMs = now;
+              fin.updatedAtMs = now;
+              writeFinanceState(fin);
+              return {
+                status: 400,
+                mismatchAlert: {
+                  uid: dep.userId,
+                  userName: dep.userName,
+                  reason: decision.reason,
+                },
+                body: { error: decision.reason },
+              };
+            }
+
+            if (parsed.gatewayPaymentId && !dep.gatewayPaymentId) {
+              dep.gatewayPaymentId = parsed.gatewayPaymentId;
+            }
+            if (parsed.utrNumber) {
+              const collision = fin.deposits.find(
+                (other) =>
+                  other.id !== dep.id &&
+                  other.status === 'approved' &&
+                  other.utrNumber &&
+                  normalizeUtrNumber(other.utrNumber) === parsed.utrNumber
+              );
+              if (collision) {
+                dep.settlementState = 'MANUAL_REVIEW';
+                dep.gatewayEvent = parsed.event;
+                dep.updatedAtMs = now;
+                fin.updatedAtMs = now;
+                writeFinanceState(fin);
+                return {
+                  status: 409,
+                  dupUtrAlert: {
+                    uid: dep.userId,
+                    userName: dep.userName,
+                    utr: parsed.utrNumber,
+                  },
+                  body: { error: 'Duplicate UTR conflict; kept pending for admin audit.' },
+                };
+              }
+              dep.utrNumber = parsed.utrNumber;
+            }
+
+            dep.gatewayEvent = parsed.event;
+            dep.webhookDeliveryId = parsed.deliveryId || dep.webhookDeliveryId;
+
+            if (decision.action === 'mark_rejected') {
+              dep.status = 'rejected';
+              dep.settlementState = 'FAILED';
+              dep.rejectionReason = decision.reason;
+              dep.reviewedBy = 'youpi_pg_gateway';
+              dep.updatedAtMs = now;
+              fin.transactions.unshift({
+                id: makeServerId('tx'),
+                userId: dep.userId,
+                userName: dep.userName,
+                type: 'deposit',
+                amount: dep.amount,
+                status: 'rejected',
+                description: `Deposit Failed (${parsed.event})`,
+                referenceId: dep.id,
+                createdAtMs: now,
+              });
+              fin.updatedAtMs = now;
+              writeFinanceState(fin);
+              return {
+                status: 200,
+                userNotif: {
+                  userId: dep.userId,
+                  title: 'Deposit Failed',
+                  message: `Your ₹${dep.amount} deposit (${dep.orderId || dep.id}) could not be completed: ${decision.reason}`,
+                  category: 'wallet' as const,
+                },
+                body: { ok: true, status: 'rejected', settlementState: dep.settlementState },
+              };
+            }
+
+            if (decision.action === 'keep_pending') {
+              dep.settlementState = decision.settlementState;
+              dep.updatedAtMs = now;
+              fin.updatedAtMs = now;
+              writeFinanceState(fin);
+              return {
+                status: 200,
+                adminNotif: {
+                  userId: 'ADMIN_DEPOSITS',
+                  title: 'Manual UPI Observed (Pending Bank Verification)',
+                  message: `${dep.userName} · ₹${dep.amount} (${parsed.event}${dep.utrNumber ? ` · UTR: ${dep.utrNumber}` : ''}). Verify bank statement before approving.`,
+                  category: 'wallet' as const,
+                },
+                userNotif: {
+                  userId: dep.userId,
+                  title: 'Deposit Pending Bank Verification',
+                  message: `Your ₹${dep.amount} payment was observed (${parsed.event}) and will be credited once bank settlement is verified.`,
+                  category: 'wallet' as const,
+                },
+                body: { ok: true, status: 'pending', settlementState: dep.settlementState },
+              };
+            }
+
+            // decision.action === 'credit_eligible'
+            if (!isYoupiLiveActive(fin)) {
+              dep.settlementState = 'MANUAL_REVIEW';
+              dep.updatedAtMs = now;
+              fin.updatedAtMs = now;
+              writeFinanceState(fin);
+              return {
+                status: 200,
+                adminNotif: {
+                  userId: 'ADMIN_DEPOSITS',
+                  title: 'Reconciled Webhook Held (Live Gate Inactive)',
+                  message: `₹${dep.amount} from ${dep.userName} kept pending because Live Payments gate is currently off.`,
+                  category: 'wallet' as const,
+                },
+                body: { ok: true, status: 'pending', reason: 'Live payment auto-credit gate is locked.' },
+              };
+            }
+
+            const credited = creditDepositAtomically({
+              fin,
+              uState,
+              tState,
+              deposit: dep,
+              reviewerLabel: 'youpi_pg_reconciled',
+              descriptionSuffix: `YouPI-PG Reconciled Deposit (${dep.utrNumber || dep.orderId || dep.id})`,
+            });
+
+            if (!credited.ok) {
+              return {
+                status: credited.status,
+                dupUtrAlert: credited.duplicateUtr
+                  ? { uid: dep.userId, userName: dep.userName, utr: dep.utrNumber }
+                  : undefined,
+                body: { error: credited.error },
+              };
+            }
+
+            return {
+              status: 200,
+              creditedAmount: dep.amount,
+              userId: dep.userId,
+              extraNotifs: credited.creditedNotifs,
+              userNotif: {
+                userId: dep.userId,
+                title: `Deposit Credited (+₹${dep.amount})`,
+                message: `₹${dep.amount} verified and credited to your JK ESPORTS wallet.`,
+                category: 'wallet' as const,
+              },
+              body: { ok: true, status: 'approved', settlementState: 'RECONCILED' },
+            };
+          })
+        )
+      );
+
+      if ('mismatchAlert' in outcome && outcome.mismatchAlert) {
+        await appendSecurityAlert({
+          uid: outcome.mismatchAlert.uid,
+          userName: outcome.mismatchAlert.userName,
+          type: 'duplicate_utr',
+          severity: 'high',
+          message: `YouPI webhook amount/currency mismatch blocked: ${outcome.mismatchAlert.reason}`,
+        });
+      }
+      if ('dupUtrAlert' in outcome && outcome.dupUtrAlert) {
+        await appendSecurityAlert({
+          uid: outcome.dupUtrAlert.uid,
+          userName: outcome.dupUtrAlert.userName,
+          type: 'duplicate_utr',
+          severity: 'high',
+          message: `Duplicate UTR ${outcome.dupUtrAlert.utr} blocked during YouPI webhook reconciliation.`,
+        });
+      }
+      if ('adminNotif' in outcome && outcome.adminNotif) {
+        await pushServerNotification(outcome.adminNotif);
+      }
+      if ('userNotif' in outcome && outcome.userNotif) {
+        await pushServerNotification(outcome.userNotif);
+      }
+      if ('extraNotifs' in outcome && Array.isArray(outcome.extraNotifs)) {
+        for (const n of outcome.extraNotifs) await pushServerNotification(n);
+      }
+
+      res.status(outcome.status).json(outcome.body);
+    }
+  );
+
   app.use(express.json({ limit: '512kb' }));
 
   // Allowlisted CORS + Security Headers
@@ -1325,7 +1832,7 @@ async function startServer() {
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
       res.setHeader(
         'Access-Control-Allow-Headers',
-        'Content-Type, Authorization, X-Requested-With'
+        'Content-Type, Authorization, X-Requested-With, Idempotency-Key'
       );
       res.setHeader('Access-Control-Max-Age', '86400');
     }
@@ -1835,13 +2342,19 @@ async function startServer() {
     res.json({ sessions });
   });
 
-  // --- Public Platform Settings & Historical Deposit Reads (Zero Payment Gateways) ---
+  // --- Public Platform Settings, YouPI-PG Deposits & Admin Deposit Verification API ---
 
   app.get('/api/settings/public', async (_req, res) => {
+    const cfg = getYoupiServerConfig();
     const fin = await withFinanceLock(() => readFinanceState());
+    const youpiLiveEnabled = isYoupiLiveActive(fin);
     res.json({
       minDepositInr: fin.minDepositInr,
-      paymentGatewaysEnabled: false,
+      paymentGatewaysEnabled: youpiLiveEnabled,
+      youpiConfigured: cfg.isConfigured,
+      youpiLiveEnabled,
+      verificationTestsPassed: Boolean(fin.youpiTestReport?.allPassed),
+      lastTestRunAtMs: fin.youpiTestReport?.ranAtMs,
     });
   });
 
@@ -1858,13 +2371,16 @@ async function startServer() {
       }
       fin.updatedAtMs = Date.now();
       writeFinanceState(fin);
-      return { minDepositInr: fin.minDepositInr };
+      return {
+        minDepositInr: fin.minDepositInr,
+        youpiLiveEnabled: isYoupiLiveActive(fin),
+      };
     });
     await appendAuditLog({
       actorUid: admin.email,
       actorRole: 'admin',
       action: 'SETTINGS_UPDATED',
-      details: `minDeposit=₹${updated.minDepositInr}, paymentGatewaysEnabled=false`,
+      details: `minDeposit=₹${updated.minDepositInr}, youpiLiveEnabled=${updated.youpiLiveEnabled}`,
     });
     res.json(updated);
   });
@@ -1886,6 +2402,457 @@ async function startServer() {
     res.json({ deposits });
   });
 
+  app.post('/api/payments/youpi/create-order', async (req, res) => {
+    const authHeader = req.headers.authorization || '';
+    const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const verified = await verifyFirebaseIdToken(idToken);
+    if (!verified) {
+      res.status(401).json({ error: 'Valid Google sign-in required.' });
+      return;
+    }
+
+    const rawIdem =
+      typeof req.headers['idempotency-key'] === 'string'
+        ? req.headers['idempotency-key']
+        : typeof req.body?.idempotencyKey === 'string'
+        ? req.body.idempotencyKey
+        : '';
+    const idempotencyKey = rawIdem.trim().slice(0, 80);
+    if (!idempotencyKey || idempotencyKey.length < 8) {
+      res.status(400).json({ error: 'Unique Idempotency-Key header is required.' });
+      return;
+    }
+
+    const amountInr = Math.round(Number(req.body?.amount));
+    const cfg = getYoupiServerConfig();
+
+    const preCheck = await withUsersLock(async () =>
+      withFinanceLock(() => {
+        const uState = readUsersState();
+        const fin = readFinanceState();
+        const user = uState.users.find((u) => u.uid === verified.uid);
+        if (!user) return { status: 404, body: { error: 'Account not found.' } };
+        if (user.isBanned) {
+          return { status: 403, body: { error: 'Suspended accounts cannot initiate deposits.' } };
+        }
+        if (!isYoupiLiveActive(fin)) {
+          return {
+            status: 403,
+            body: {
+              error:
+                'Live YouPI-PG payments are currently locked until all security and payment verification tests pass.',
+            },
+          };
+        }
+        if (
+          !Number.isFinite(amountInr) ||
+          amountInr < fin.minDepositInr ||
+          amountInr > 100000
+        ) {
+          return {
+            status: 400,
+            body: {
+              error: `Deposit amount must be between ₹${fin.minDepositInr} and ₹1,00,000.`,
+            },
+          };
+        }
+
+        const existingByKey = fin.deposits.find(
+          (d) => d.userId === verified.uid && d.idempotencyKey === idempotencyKey
+        );
+        if (existingByKey) {
+          return {
+            status: 200,
+            deduplicated: true,
+            body: {
+              deposit: existingByKey,
+              orderId: existingByKey.orderId,
+              checkoutUrl: existingByKey.checkoutUrl || '',
+              deduplicated: true,
+            },
+          };
+        }
+
+        const now = Date.now();
+        const orderId = `JKPG_${now.toString(36).toUpperCase()}_${crypto
+          .randomBytes(3)
+          .toString('hex')
+          .toUpperCase()}`;
+        const depId = makeServerId('dep');
+        return {
+          status: 100,
+          user,
+          orderId,
+          depId,
+          now,
+        };
+      })
+    );
+
+    if (preCheck.status !== 100 || !('user' in preCheck) || !preCheck.user) {
+      res.status(preCheck.status).json(preCheck.body);
+      return;
+    }
+
+    const origin = resolvePublicOrigin(req);
+    let gatewayRes: { gatewayPaymentId: string; checkoutUrl: string; rawStatus: string };
+    try {
+      gatewayRes = await createYoupiGatewayOrder({
+        config: cfg,
+        orderId: preCheck.orderId,
+        amountInr,
+        idempotencyKey,
+        returnUrl: `${origin}/wallet?orderId=${encodeURIComponent(preCheck.orderId)}`,
+        customerPhone: preCheck.user.mobileNumber || '',
+        customerUid: preCheck.user.uid,
+        customerName: preCheck.user.displayName,
+      });
+    } catch (err) {
+      await appendAuditLog({
+        actorUid: verified.uid,
+        actorRole: 'user',
+        action: 'YOUPI_ORDER_CREATE_FAILED',
+        targetId: preCheck.orderId,
+        details: err instanceof Error ? err.message : 'Gateway request failed',
+        amountInr,
+      });
+      res.status(502).json({
+        error:
+          err instanceof Error
+            ? `Payment gateway unavailable: ${err.message}`
+            : 'Failed to create YouPI-PG payment order.',
+      });
+      return;
+    }
+
+    const saved = await withFinanceLock(() => {
+      const fin = readFinanceState();
+      const dup = fin.deposits.find(
+        (d) => d.userId === verified.uid && d.idempotencyKey === idempotencyKey
+      );
+      if (dup) return dup;
+      const record: ServerDepositRecord = {
+        id: preCheck.depId,
+        userId: verified.uid,
+        userName: preCheck.user!.displayName,
+        amount: amountInr,
+        utrNumber: '',
+        referenceNote: `JKES-${preCheck.orderId}`,
+        method: 'YOUPI_MANUAL_UPI',
+        orderId: preCheck.orderId,
+        gatewayPaymentId: gatewayRes.gatewayPaymentId,
+        checkoutUrl: gatewayRes.checkoutUrl,
+        settlementState: 'NOT_RECONCILED',
+        gatewayEvent: gatewayRes.rawStatus || 'PENDING',
+        idempotencyKey,
+        status: 'pending',
+        createdAtMs: preCheck.now!,
+        updatedAtMs: preCheck.now!,
+      };
+      fin.deposits.unshift(record);
+      fin.updatedAtMs = preCheck.now!;
+      writeFinanceState(fin);
+      return record;
+    });
+
+    await appendAuditLog({
+      actorUid: verified.uid,
+      actorRole: 'user',
+      action: 'YOUPI_ORDER_CREATED',
+      targetId: saved.orderId || saved.id,
+      details: `Created YouPI-PG order (${saved.gatewayPaymentId || 'checkout'})`,
+      amountInr,
+    });
+
+    res.status(201).json({
+      deposit: saved,
+      orderId: saved.orderId,
+      checkoutUrl: saved.checkoutUrl || '',
+    });
+  });
+
+  app.post('/api/payments/youpi/submit-utr', async (req, res) => {
+    const authHeader = req.headers.authorization || '';
+    const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const verified = await verifyFirebaseIdToken(idToken);
+    if (!verified) {
+      res.status(401).json({ error: 'Valid Google sign-in required.' });
+      return;
+    }
+
+    const orderId = typeof req.body?.orderId === 'string' ? req.body.orderId.trim().slice(0, 80) : '';
+    const rawUtr = typeof req.body?.utrNumber === 'string' ? req.body.utrNumber : '';
+    const utrNumber = normalizeUtrNumber(rawUtr);
+    const amount = Math.round(Number(req.body?.amount));
+    const idempotencyKey =
+      typeof req.body?.idempotencyKey === 'string'
+        ? req.body.idempotencyKey.trim().slice(0, 80)
+        : '';
+
+    if (utrNumber.length < 10 || utrNumber.length > 32) {
+      res.status(400).json({ error: 'Enter a valid 10-32 character UPI UTR / Transaction Reference.' });
+      return;
+    }
+
+    const outcome = await withUsersLock(async () =>
+      withFinanceLock(() => {
+        const uState = readUsersState();
+        const fin = readFinanceState();
+        const now = Date.now();
+        const user = uState.users.find((u) => u.uid === verified.uid);
+        if (!user) return { status: 404, body: { error: 'Account not found.' } };
+        if (user.isBanned) {
+          return { status: 403, body: { error: 'Suspended accounts cannot submit deposits.' } };
+        }
+
+        const dupUtr = fin.deposits.find(
+          (d) =>
+            d.utrNumber &&
+            normalizeUtrNumber(d.utrNumber) === utrNumber &&
+            (!orderId || d.orderId !== orderId) &&
+            d.status !== 'rejected'
+        );
+        if (dupUtr) {
+          return {
+            status: 409,
+            dupAlert: {
+              uid: verified.uid,
+              userName: user.displayName,
+              utrNumber,
+            },
+            body: {
+              error:
+                'This UTR reference has already been submitted. Duplicate UTR submissions are blocked.',
+            },
+          };
+        }
+
+        if (orderId) {
+          const existingOrder = fin.deposits.find(
+            (d) => d.orderId === orderId && d.userId === verified.uid
+          );
+          if (!existingOrder) {
+            return { status: 404, body: { error: 'Payment order not found.' } };
+          }
+          if (existingOrder.status !== 'pending') {
+            return { status: 409, body: { error: 'Order is already finalized.' } };
+          }
+          existingOrder.utrNumber = utrNumber;
+          existingOrder.settlementState = 'NOT_RECONCILED';
+          existingOrder.updatedAtMs = now;
+          fin.updatedAtMs = now;
+          writeFinanceState(fin);
+          return {
+            status: 200,
+            userName: user.displayName,
+            deposit: existingOrder,
+            body: { deposit: existingOrder },
+          };
+        }
+
+        if (!isYoupiLiveActive(fin)) {
+          return {
+            status: 403,
+            body: {
+              error:
+                'Live deposit submissions are disabled until all YouPI-PG security and payment verification tests pass.',
+            },
+          };
+        }
+
+        if (!Number.isFinite(amount) || amount < fin.minDepositInr || amount > 100000) {
+          return {
+            status: 400,
+            body: { error: `Amount must be between ₹${fin.minDepositInr} and ₹1,00,000.` },
+          };
+        }
+
+        if (idempotencyKey) {
+          const existingIdem = fin.deposits.find(
+            (d) => d.userId === verified.uid && d.idempotencyKey === idempotencyKey
+          );
+          if (existingIdem) {
+            return {
+              status: 200,
+              userName: user.displayName,
+              deposit: existingIdem,
+              body: { deposit: existingIdem, deduplicated: true },
+            };
+          }
+        }
+
+        const newOrderId = `JKUPI_${now.toString(36).toUpperCase()}_${crypto
+          .randomBytes(2)
+          .toString('hex')
+          .toUpperCase()}`;
+        const record: ServerDepositRecord = {
+          id: makeServerId('dep'),
+          userId: verified.uid,
+          userName: user.displayName,
+          amount,
+          utrNumber,
+          referenceNote: `JKES-UPI-${utrNumber.slice(-8)}`,
+          method: 'MANUAL_UPI',
+          orderId: newOrderId,
+          settlementState: 'NOT_RECONCILED',
+          gatewayEvent: 'MANUAL_REVIEW',
+          idempotencyKey: idempotencyKey || undefined,
+          status: 'pending',
+          createdAtMs: now,
+          updatedAtMs: now,
+        };
+        fin.deposits.unshift(record);
+        fin.updatedAtMs = now;
+        writeFinanceState(fin);
+        return {
+          status: 201,
+          userName: user.displayName,
+          deposit: record,
+          body: { deposit: record },
+        };
+      })
+    );
+
+    if ('dupAlert' in outcome && outcome.dupAlert) {
+      await appendSecurityAlert({
+        uid: outcome.dupAlert.uid,
+        userName: outcome.dupAlert.userName,
+        type: 'duplicate_utr',
+        severity: 'high',
+        message: `Blocked duplicate UTR submission (${outcome.dupAlert.utrNumber}).`,
+      });
+    } else if ((outcome.status === 200 || outcome.status === 201) && 'deposit' in outcome && outcome.deposit) {
+      await pushServerNotification({
+        userId: 'ADMIN_DEPOSITS',
+        title: 'Pending Manual UPI Deposit Verification',
+        message: `${outcome.userName} submitted UTR ${outcome.deposit.utrNumber} for ₹${outcome.deposit.amount}. Verify bank credit before approving.`,
+        category: 'wallet',
+      });
+      await appendAuditLog({
+        actorUid: verified.uid,
+        actorRole: 'user',
+        action: 'MANUAL_UPI_UTR_SUBMITTED',
+        targetId: outcome.deposit.id,
+        details: `Submitted UTR ${outcome.deposit.utrNumber} (kept pending bank verification)`,
+        amountInr: outcome.deposit.amount,
+      });
+    }
+
+    res.status(outcome.status).json(outcome.body);
+  });
+
+  app.get('/api/payments/youpi/status/:orderId', async (req, res) => {
+    const authHeader = req.headers.authorization || '';
+    const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const verified = await verifyFirebaseIdToken(idToken);
+    if (!verified) {
+      res.status(401).json({ error: 'Sign in required.' });
+      return;
+    }
+
+    const orderId = req.params.orderId.trim();
+    const initialDep = await withFinanceLock(() => {
+      const fin = readFinanceState();
+      return fin.deposits.find(
+        (d) => (d.orderId === orderId || d.id === orderId) && d.userId === verified.uid
+      ) || null;
+    });
+
+    if (!initialDep) {
+      res.status(404).json({ error: 'Deposit order not found.' });
+      return;
+    }
+
+    if (initialDep.status !== 'pending' || !initialDep.gatewayPaymentId) {
+      res.json({ deposit: initialDep });
+      return;
+    }
+
+    const cfg = getYoupiServerConfig();
+    if (!cfg.isConfigured) {
+      res.json({ deposit: initialDep });
+      return;
+    }
+
+    let remoteParsed = null;
+    try {
+      remoteParsed = await fetchYoupiGatewayStatus({
+        config: cfg,
+        gatewayPaymentId: initialDep.gatewayPaymentId,
+      });
+    } catch {
+      res.json({ deposit: initialDep });
+      return;
+    }
+
+    if (!remoteParsed) {
+      res.json({ deposit: initialDep });
+      return;
+    }
+
+    const synced = await withUsersLock(async () =>
+      withFinanceLock(async () =>
+        withTournamentLock(() => {
+          const fin = readFinanceState();
+          const uState = readUsersState();
+          const tState = readTournamentState();
+          const dep = fin.deposits.find((d) => d.id === initialDep.id);
+          if (!dep) return { deposit: initialDep, extraNotifs: [] as Array<Omit<ServerNotificationRecord, 'id' | 'isRead' | 'createdAtMs'>> };
+          if (dep.status !== 'pending' || dep.creditedAtMs) {
+            return { deposit: dep, extraNotifs: [] };
+          }
+          const decision = classifyYoupiPaymentSettlement({
+            parsed: remoteParsed,
+            expectedAmountInr: dep.amount,
+            expectedCurrency: 'INR',
+          });
+          dep.gatewayEvent = remoteParsed.event;
+          dep.settlementState = decision.settlementState;
+          if (remoteParsed.utrNumber && !dep.utrNumber) {
+            const dup = fin.deposits.some(
+              (other) =>
+                other.id !== dep.id &&
+                other.status === 'approved' &&
+                other.utrNumber &&
+                normalizeUtrNumber(other.utrNumber) === remoteParsed.utrNumber
+            );
+            if (!dup) dep.utrNumber = remoteParsed.utrNumber;
+          }
+          if (decision.action === 'mark_rejected') {
+            dep.status = 'rejected';
+            dep.rejectionReason = decision.reason;
+            dep.reviewedBy = 'youpi_pg_gateway';
+            dep.updatedAtMs = Date.now();
+            writeFinanceState(fin);
+            return { deposit: dep, extraNotifs: [] };
+          }
+          if (decision.action === 'credit_eligible' && isYoupiLiveActive(fin)) {
+            const credited = creditDepositAtomically({
+              fin,
+              uState,
+              tState,
+              deposit: dep,
+              reviewerLabel: 'youpi_pg_status_sync',
+              descriptionSuffix: `YouPI-PG Reconciled Deposit (${dep.utrNumber || dep.orderId || dep.id})`,
+            });
+            if (credited.ok) {
+              return { deposit: credited.deposit, extraNotifs: credited.creditedNotifs };
+            }
+          }
+          dep.updatedAtMs = Date.now();
+          fin.updatedAtMs = Date.now();
+          writeFinanceState(fin);
+          return { deposit: dep, extraNotifs: [] };
+        })
+      )
+    );
+
+    for (const n of synced.extraNotifs) {
+      await pushServerNotification(n);
+    }
+    res.json({ deposit: synced.deposit });
+  });
+
   app.get('/api/admin/deposits', async (req, res) => {
     if (!requireAdminAuth(req, res)) return;
     const deposits = await withFinanceLock(() => {
@@ -1893,6 +2860,239 @@ async function startServer() {
       return [...fin.deposits].sort((a, b) => b.createdAtMs - a.createdAtMs);
     });
     res.json({ deposits });
+  });
+
+  app.post('/api/admin/deposits/:id/verify', async (req, res) => {
+    const admin = requireAdminAuth(req, res);
+    if (!admin) return;
+    const depId = req.params.id;
+    const decision = req.body?.decision === 'reject' ? 'reject' : 'approve';
+    const reason =
+      typeof req.body?.reason === 'string' && req.body.reason.trim()
+        ? req.body.reason.trim().slice(0, 300)
+        : 'Bank statement verification failed';
+
+    const outcome = await withUsersLock(async () =>
+      withFinanceLock(async () =>
+        withTournamentLock(() => {
+          const fin = readFinanceState();
+          const uState = readUsersState();
+          const tState = readTournamentState();
+          const now = Date.now();
+          const dep = fin.deposits.find((d) => d.id === depId);
+          if (!dep) return { status: 404, body: { error: 'Deposit request not found.' } };
+          if (dep.status !== 'pending' || dep.creditedAtMs) {
+            return { status: 409, body: { error: 'Deposit has already been processed.' } };
+          }
+
+          if (decision === 'approve') {
+            const credited = creditDepositAtomically({
+              fin,
+              uState,
+              tState,
+              deposit: dep,
+              reviewerLabel: admin.email,
+              descriptionSuffix: `Admin Verified Deposit (${dep.utrNumber || dep.orderId || dep.id})`,
+            });
+            if (!credited.ok) {
+              return {
+                status: credited.status,
+                dupAlert: credited.duplicateUtr
+                  ? { uid: dep.userId, userName: dep.userName, utr: dep.utrNumber }
+                  : undefined,
+                body: { error: credited.error },
+              };
+            }
+            return {
+              status: 200,
+              amountInr: dep.amount,
+              extraNotifs: credited.creditedNotifs,
+              notif: {
+                userId: dep.userId,
+                title: `Deposit Approved (+₹${dep.amount})`,
+                message: `₹${dep.amount} verified by Admin and added to your wallet${dep.utrNumber ? ` (UTR: ${dep.utrNumber})` : ''}.`,
+                category: 'wallet' as const,
+              },
+              body: { deposit: credited.deposit, user: credited.user },
+            };
+          }
+
+          dep.status = 'rejected';
+          dep.settlementState = 'FAILED';
+          dep.rejectionReason = reason;
+          dep.reviewedBy = admin.email;
+          dep.updatedAtMs = now;
+          fin.transactions.unshift({
+            id: makeServerId('tx'),
+            userId: dep.userId,
+            userName: dep.userName,
+            type: 'deposit',
+            amount: dep.amount,
+            status: 'rejected',
+            description: `Deposit Rejected: ${reason}`,
+            referenceId: dep.id,
+            createdAtMs: now,
+          });
+          fin.updatedAtMs = now;
+          writeFinanceState(fin);
+          return {
+            status: 200,
+            amountInr: dep.amount,
+            notif: {
+              userId: dep.userId,
+              title: 'Deposit Rejected',
+              message: `Your ₹${dep.amount} deposit was rejected. Reason: ${reason}`,
+              category: 'wallet' as const,
+            },
+            body: { deposit: dep },
+          };
+        })
+      )
+    );
+
+    if ('dupAlert' in outcome && outcome.dupAlert) {
+      await appendSecurityAlert({
+        uid: outcome.dupAlert.uid,
+        userName: outcome.dupAlert.userName,
+        type: 'duplicate_utr',
+        severity: 'high',
+        message: `Admin approval blocked duplicate UTR ${outcome.dupAlert.utr}.`,
+      });
+    }
+    if (outcome.status === 200 && 'notif' in outcome && outcome.notif) {
+      await pushServerNotification(outcome.notif);
+      if ('extraNotifs' in outcome && Array.isArray(outcome.extraNotifs)) {
+        for (const n of outcome.extraNotifs) await pushServerNotification(n);
+      }
+      await appendAuditLog({
+        actorUid: admin.email,
+        actorRole: 'admin',
+        action: decision === 'approve' ? 'DEPOSIT_APPROVED' : 'DEPOSIT_REJECTED',
+        targetId: depId,
+        details:
+          decision === 'approve'
+            ? 'Verified bank payment and credited wallet'
+            : `Rejected deposit: ${reason}`,
+        amountInr: 'amountInr' in outcome ? outcome.amountInr : undefined,
+      });
+    }
+
+    res.status(outcome.status).json(outcome.body);
+  });
+
+  app.get('/api/admin/youpi/status', async (req, res) => {
+    if (!requireAdminAuth(req, res)) return;
+    const cfg = getYoupiServerConfig();
+    const fin = await withFinanceLock(() => readFinanceState());
+    res.json({
+      hasBaseUrl: cfg.hasBaseUrl,
+      baseUrlHost: cfg.baseUrlHost,
+      hasMerchantId: cfg.hasMerchantId,
+      hasApiKey: cfg.hasApiKey,
+      hasWebhookSecret: cfg.hasWebhookSecret,
+      isConfigured: cfg.isConfigured,
+      configErrors: cfg.configErrors,
+      youpiLiveEnabled: isYoupiLiveActive(fin),
+      envLiveFlag: cfg.envLiveFlag,
+      verificationTestsPassed: Boolean(fin.youpiTestReport?.allPassed),
+      lastTestReport: fin.youpiTestReport,
+      webhookUrlPath: '/api/webhooks/youpi',
+      persistentStorage: {
+        dataDir: AUTH_DATA_DIR,
+        isRenderDisk: IS_RENDER_PERSISTENT_DISK,
+      },
+    });
+  });
+
+  app.post('/api/admin/youpi/run-tests', async (req, res) => {
+    const admin = requireAdminAuth(req, res);
+    if (!admin) return;
+    const report = runYoupiVerificationTests();
+    const saved = await withFinanceLock(() => {
+      const fin = readFinanceState();
+      fin.youpiTestReport = report;
+      if (!report.allPassed) {
+        fin.youpiLiveEnabled = false;
+      }
+      fin.updatedAtMs = Date.now();
+      writeFinanceState(fin);
+      return {
+        report,
+        youpiLiveEnabled: isYoupiLiveActive(fin),
+      };
+    });
+    await appendAuditLog({
+      actorUid: admin.email,
+      actorRole: 'admin',
+      action: report.allPassed ? 'YOUPI_TESTS_PASSED' : 'YOUPI_TESTS_FAILED',
+      targetId: report.runId,
+      details: `${report.passedCount}/${report.totalCount} YouPI-PG security & verification tests passed`,
+    });
+    res.json(saved);
+  });
+
+  app.post('/api/admin/youpi/toggle-live', async (req, res) => {
+    const admin = requireAdminAuth(req, res);
+    if (!admin) return;
+    const enable = Boolean(req.body?.enable);
+    const cfg = getYoupiServerConfig();
+
+    const outcome = await withFinanceLock(() => {
+      const fin = readFinanceState();
+      if (enable) {
+        if (!fin.youpiTestReport?.allPassed) {
+          return {
+            status: 400,
+            body: {
+              error:
+                'Cannot enable live payments until all security and payment verification tests pass.',
+            },
+          };
+        }
+        if (!cfg.isConfigured) {
+          return {
+            status: 400,
+            body: {
+              error:
+                cfg.configErrors[0] ||
+                'Configure YOUPI_BASE_URL, YOUPI_MERCHANT_API_KEY, and YOUPI_WEBHOOK_SECRET in server environment variables first.',
+            },
+          };
+        }
+        if (cfg.envLiveFlag === false) {
+          return {
+            status: 400,
+            body: {
+              error:
+                'YOUPI_LIVE_ENABLED is locked to false in server environment variables.',
+            },
+          };
+        }
+      }
+      fin.youpiLiveEnabled = enable;
+      fin.updatedAtMs = Date.now();
+      writeFinanceState(fin);
+      return {
+        status: 200,
+        body: {
+          youpiLiveEnabled: isYoupiLiveActive(fin),
+          verificationTestsPassed: Boolean(fin.youpiTestReport?.allPassed),
+        },
+      };
+    });
+
+    if (outcome.status === 200) {
+      await appendAuditLog({
+        actorUid: admin.email,
+        actorRole: 'admin',
+        action: enable ? 'YOUPI_LIVE_ENABLED' : 'YOUPI_LIVE_DISABLED',
+        details: enable
+          ? 'Admin enabled live YouPI-PG deposits after verification suite passed'
+          : 'Admin paused live YouPI-PG deposits',
+      });
+    }
+
+    res.status(outcome.status).json(outcome.body);
   });
 
   // --- Unlimited Balance-Safe Withdrawals API (Atomic Pending-Hold Reservation) ---

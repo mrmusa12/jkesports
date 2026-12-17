@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: jkesports
+    runtime: node
+    plan: starter
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATA_DIR
+        value: /var/data/jkesports
+      - key: YOUPI_LIVE_ENABLED
+        value: "false"
+      - key: YOUPI_AMOUNT_UNIT
+        value: paise
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: YOUPI_BASE_URL
+        sync: false
+      - key: YOUPI_MERCHANT_ID
+        sync: false
+      - key: YOUPI_MERCHANT_API_KEY
+        sync: false
+      - key: YOUPI_WEBHOOK_SECRET
+        sync: false
+    disk:
+      name: jkesports-data
+      mountPath: /var/data
+      sizeGB: 1

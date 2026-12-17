@@ -55,6 +55,9 @@ import type {
   UserSessionRecord,
   WalletTransaction,
   WithdrawalRequest,
+  YoupiAdminStatus,
+  YoupiPublicStatus,
+  YoupiVerificationReport,
 } from '../types';
 import { auth } from '../lib/firebase';
 import {
@@ -1675,7 +1678,131 @@ export async function saveModeArtwork(
   saveDb(db);
 }
 
-// --- Historical Deposits Read-Only (All Payment Gateways Removed) ---
+// --- YouPI-PG Deposits & Manual UPI Verification ---
+
+export async function getYoupiPublicStatus(): Promise<YoupiPublicStatus> {
+  if (typeof window !== 'undefined' && typeof fetch === 'function') {
+    try {
+      const res = await fetch('/api/settings/public');
+      if (res.ok) {
+        const data = (await res.json()) as Partial<YoupiPublicStatus>;
+        return {
+          youpiConfigured: Boolean(data.youpiConfigured),
+          youpiLiveEnabled: Boolean(data.youpiLiveEnabled),
+          verificationTestsPassed: Boolean(data.verificationTestsPassed),
+          lastTestRunAtMs: typeof data.lastTestRunAtMs === 'number' ? data.lastTestRunAtMs : undefined,
+        };
+      }
+    } catch {
+      // Safe locked default if unreachable
+    }
+  }
+  return {
+    youpiConfigured: false,
+    youpiLiveEnabled: false,
+    verificationTestsPassed: false,
+  };
+}
+
+export async function createYoupiDepositOrder(
+  amount: number,
+  idempotencyKey = ''
+): Promise<{ deposit: DepositRequest; orderId: string; checkoutUrl: string }> {
+  const idToken = await getFirebaseIdTokenSafe();
+  if (!idToken) {
+    throw new Error('Please sign in with Google to add money.');
+  }
+  const cleanAmt = Math.round(amount);
+  const idem = idempotencyKey.trim() || `yp_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  const res = await fetch('/api/payments/youpi/create-order', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+      'Idempotency-Key': idem,
+    },
+    body: JSON.stringify({ amount: cleanAmt, idempotencyKey: idem }),
+  });
+  const data = (await res.json()) as {
+    error?: string;
+    deposit?: StoredDeposit;
+    orderId?: string;
+    checkoutUrl?: string;
+  };
+  if (!res.ok || !data.deposit) {
+    throw new Error(data.error || 'Could not create YouPI-PG payment order.');
+  }
+  const db = loadDb();
+  if (!db.deposits.some((d) => d.id === data.deposit!.id)) {
+    db.deposits.unshift(data.deposit);
+    saveDb(db);
+  }
+  return {
+    deposit: toDeposit(data.deposit),
+    orderId: data.orderId || data.deposit.orderId || data.deposit.id,
+    checkoutUrl: data.checkoutUrl || data.deposit.checkoutUrl || '',
+  };
+}
+
+export async function submitYoupiManualUtr(input: {
+  orderId?: string;
+  amount?: number;
+  utrNumber: string;
+  idempotencyKey?: string;
+}): Promise<DepositRequest> {
+  const idToken = await getFirebaseIdTokenSafe();
+  if (!idToken) {
+    throw new Error('Please sign in with Google first.');
+  }
+  const idem =
+    input.idempotencyKey?.trim() || `utr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const res = await fetch('/api/payments/youpi/submit-utr', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify({
+      orderId: input.orderId?.trim() || undefined,
+      amount: input.amount ? Math.round(input.amount) : undefined,
+      utrNumber: input.utrNumber.trim(),
+      idempotencyKey: idem,
+    }),
+  });
+  const data = (await res.json()) as { error?: string; deposit?: StoredDeposit };
+  if (!res.ok || !data.deposit) {
+    throw new Error(data.error || 'Could not submit UTR reference.');
+  }
+  const db = loadDb();
+  const idx = db.deposits.findIndex((d) => d.id === data.deposit!.id);
+  if (idx !== -1) {
+    db.deposits[idx] = data.deposit;
+  } else {
+    db.deposits.unshift(data.deposit);
+  }
+  saveDb(db);
+  return toDeposit(data.deposit);
+}
+
+export async function syncYoupiDepositStatus(orderId: string): Promise<DepositRequest | null> {
+  const idToken = await getFirebaseIdTokenSafe();
+  if (!idToken) return null;
+  const res = await fetch(`/api/payments/youpi/status/${encodeURIComponent(orderId)}`, {
+    headers: { Authorization: `Bearer ${idToken}` },
+  });
+  if (!res.ok) return null;
+  const data = (await res.json()) as { deposit?: StoredDeposit };
+  if (!data.deposit) return null;
+  const db = loadDb();
+  const idx = db.deposits.findIndex((d) => d.id === data.deposit!.id);
+  if (idx !== -1) {
+    db.deposits[idx] = data.deposit;
+  } else {
+    db.deposits.unshift(data.deposit);
+  }
+  saveDb(db);
+  return toDeposit(data.deposit);
+}
 
 export async function getUserDeposits(uid: string): Promise<DepositRequest[]> {
   const idToken = await getFirebaseIdTokenSafe();
@@ -1721,6 +1848,133 @@ export async function adminGetAllDeposits(): Promise<DepositRequest[]> {
   return [...db.deposits]
     .sort((a, b) => b.createdAtMs - a.createdAtMs)
     .map(toDeposit);
+}
+
+export async function adminApproveDeposit(
+  deposit: DepositRequest,
+  adminUid: string
+): Promise<void> {
+  if (!inMemoryAdminToken) {
+    throw new Error('Admin login required.');
+  }
+  const res = await fetch(`/api/admin/deposits/${encodeURIComponent(deposit.id)}/verify`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${inMemoryAdminToken}`,
+    },
+    body: JSON.stringify({ decision: 'approve' }),
+  });
+  const data = (await res.json()) as { error?: string };
+  if (!res.ok) {
+    throw new Error(data.error || 'Could not approve deposit.');
+  }
+  const db = loadDb();
+  const depIdx = db.deposits.findIndex((d) => d.id === deposit.id);
+  if (depIdx !== -1) {
+    db.deposits[depIdx].status = 'approved';
+    db.deposits[depIdx].settlementState = 'RECONCILED';
+    db.deposits[depIdx].reviewedBy = adminUid;
+    db.deposits[depIdx].updatedAtMs = Date.now();
+  }
+  const uIdx = db.users.findIndex((u) => u.uid === deposit.userId);
+  if (uIdx !== -1) {
+    db.users[uIdx].walletBalance += deposit.amount;
+    db.users[uIdx].totalDeposits += deposit.amount;
+    db.users[uIdx].updatedAtMs = Date.now();
+  }
+  saveDb(db);
+}
+
+export async function adminRejectDeposit(
+  deposit: DepositRequest,
+  reason: string,
+  adminUid: string
+): Promise<void> {
+  if (!inMemoryAdminToken) {
+    throw new Error('Admin login required.');
+  }
+  const res = await fetch(`/api/admin/deposits/${encodeURIComponent(deposit.id)}/verify`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${inMemoryAdminToken}`,
+    },
+    body: JSON.stringify({ decision: 'reject', reason: reason.trim() }),
+  });
+  const data = (await res.json()) as { error?: string };
+  if (!res.ok) {
+    throw new Error(data.error || 'Could not reject deposit.');
+  }
+  const db = loadDb();
+  const depIdx = db.deposits.findIndex((d) => d.id === deposit.id);
+  if (depIdx !== -1) {
+    db.deposits[depIdx].status = 'rejected';
+    db.deposits[depIdx].settlementState = 'FAILED';
+    db.deposits[depIdx].rejectionReason = reason.trim();
+    db.deposits[depIdx].reviewedBy = adminUid;
+    db.deposits[depIdx].updatedAtMs = Date.now();
+    saveDb(db);
+  }
+}
+
+export async function adminGetYoupiStatus(): Promise<YoupiAdminStatus | null> {
+  if (!inMemoryAdminToken) return null;
+  const res = await fetch('/api/admin/youpi/status', {
+    headers: { Authorization: `Bearer ${inMemoryAdminToken}` },
+  });
+  if (!res.ok) return null;
+  return (await res.json()) as YoupiAdminStatus;
+}
+
+export async function adminRunYoupiTests(): Promise<{
+  report: YoupiVerificationReport;
+  youpiLiveEnabled: boolean;
+}> {
+  if (!inMemoryAdminToken) throw new Error('Admin login required.');
+  const res = await fetch('/api/admin/youpi/run-tests', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${inMemoryAdminToken}` },
+  });
+  const data = (await res.json()) as {
+    error?: string;
+    report?: YoupiVerificationReport;
+    youpiLiveEnabled?: boolean;
+  };
+  if (!res.ok || !data.report) {
+    throw new Error(data.error || 'Failed to run YouPI-PG verification tests.');
+  }
+  return {
+    report: data.report,
+    youpiLiveEnabled: Boolean(data.youpiLiveEnabled),
+  };
+}
+
+export async function adminToggleYoupiLive(enable: boolean): Promise<{
+  youpiLiveEnabled: boolean;
+  verificationTestsPassed: boolean;
+}> {
+  if (!inMemoryAdminToken) throw new Error('Admin login required.');
+  const res = await fetch('/api/admin/youpi/toggle-live', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${inMemoryAdminToken}`,
+    },
+    body: JSON.stringify({ enable }),
+  });
+  const data = (await res.json()) as {
+    error?: string;
+    youpiLiveEnabled?: boolean;
+    verificationTestsPassed?: boolean;
+  };
+  if (!res.ok) {
+    throw new Error(data.error || 'Could not toggle live YouPI-PG payments.');
+  }
+  return {
+    youpiLiveEnabled: Boolean(data.youpiLiveEnabled),
+    verificationTestsPassed: Boolean(data.verificationTestsPassed),
+  };
 }
 
 // --- Withdrawals (Unlimited & Balance-Safe Pending Hold) ---

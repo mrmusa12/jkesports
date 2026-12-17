@@ -2,8 +2,13 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowDownLeft,
   ArrowUpRight,
+  CheckCircle2,
+  ExternalLink,
   Info,
+  Lock,
+  RefreshCw,
   ShieldAlert,
+  ShieldCheck,
   Wallet,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -11,12 +16,32 @@ import { formatIstDateTime } from '../lib/constants';
 import { InrAmount } from '../components/InrAmount';
 import { ReferAndEarnCard } from '../components/ReferAndEarnCard';
 import {
+  createYoupiDepositOrder,
   getUserDeposits,
   getUserTransactions,
   getWithdrawalSummary,
+  getYoupiPublicStatus,
   submitWithdrawalRequest,
+  submitYoupiManualUtr,
+  syncYoupiDepositStatus,
 } from '../services/localDatabase';
-import type { DepositRequest, WalletTransaction, WithdrawalRequest } from '../types';
+import type {
+  DepositRequest,
+  WalletTransaction,
+  WithdrawalRequest,
+  YoupiPublicStatus,
+  YoupiSettlementState,
+} from '../types';
+
+function isSafeHttpUrl(raw?: string): boolean {
+  if (!raw) return false;
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
 
 function StatusBadge({ status }: { status: 'pending' | 'approved' | 'rejected' }) {
   if (status === 'approved') {
@@ -40,9 +65,48 @@ function StatusBadge({ status }: { status: 'pending' | 'approved' | 'rejected' }
   );
 }
 
+function SettlementBadge({ state }: { state?: YoupiSettlementState }) {
+  if (!state) return null;
+  if (state === 'RECONCILED') {
+    return (
+      <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+        Bank Reconciled
+      </span>
+    );
+  }
+  if (state === 'FAILED') {
+    return (
+      <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-red-500/15 text-red-300 border border-red-500/30">
+        Failed
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-200 border border-amber-500/30">
+      Pending Bank Verification
+    </span>
+  );
+}
+
 export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }) {
   const { profile, settings, setAuthModalOpen, refreshProfile } = useAuth();
-  const [subTab, setSubTab] = useState<'withdraw' | 'refer' | 'transactions' | 'deposits'>('withdraw');
+  const [subTab, setSubTab] = useState<'deposit' | 'withdraw' | 'refer' | 'transactions' | 'deposits'>('deposit');
+
+  const [youpiStatus, setYoupiStatus] = useState<YoupiPublicStatus>({
+    youpiConfigured: false,
+    youpiLiveEnabled: false,
+    verificationTestsPassed: false,
+  });
+  const [depositAmount, setDepositAmount] = useState('100');
+  const [activeOrder, setActiveOrder] = useState<{
+    deposit: DepositRequest;
+    orderId: string;
+    checkoutUrl: string;
+  } | null>(null);
+  const [utrInput, setUtrInput] = useState('');
+  const [creatingOrder, setCreatingOrder] = useState(false);
+  const [submittingUtr, setSubmittingUtr] = useState(false);
+  const [syncingOrderId, setSyncingOrderId] = useState<string | null>(null);
 
   const [withdrawAmount, setWithdrawAmount] = useState('101');
   const [pendingHeld, setPendingHeld] = useState(0);
@@ -54,21 +118,25 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const wdIdempotencyRef = useRef<string>('');
+  const depIdempotencyRef = useRef<string>('');
+  const utrIdempotencyRef = useRef<string>('');
 
   const loadWalletData = useCallback(async () => {
     if (!profile) return;
     setLoading(true);
     try {
-      const [depList, wdSummary, txList] = await Promise.all([
+      const [depList, wdSummary, txList, pgStatus] = await Promise.all([
         getUserDeposits(profile.uid),
         getWithdrawalSummary(profile.uid),
         getUserTransactions(profile.uid),
+        getYoupiPublicStatus(),
       ]);
       setDeposits(depList);
       setWithdrawals(wdSummary.withdrawals);
       setPendingHeld(wdSummary.pendingHeld);
       setAvailableToWithdraw(wdSummary.availableToWithdraw);
       setTransactions(txList);
+      setYoupiStatus(pgStatus);
     } finally {
       setLoading(false);
     }
@@ -87,7 +155,7 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
         <div>
           <h2 className="font-display text-3xl font-bold text-white">Wallet &amp; Payouts</h2>
           <p className="text-sm text-zinc-400 mt-1">
-            All wallet balances, match winnings, referral rewards, and UPI payouts are in Indian Rupees (₹ INR). Sign in with Google to manage your wallet.
+            All wallet balances, YouPI-PG UPI deposits, match winnings, referral rewards, and payouts are in Indian Rupees (₹ INR). Sign in with Google to manage your wallet.
           </p>
         </div>
 
@@ -101,7 +169,124 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
     );
   }
 
+  const minDep = settings.minDeposit || 50;
   const minWd = settings.minWithdrawal || 101;
+
+  const handleCreateYoupiOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
+    if (profile.isBanned) {
+      setFeedback({ type: 'err', text: 'Suspended accounts cannot deposit.' });
+      return;
+    }
+    if (!youpiStatus.youpiLiveEnabled) {
+      setFeedback({
+        type: 'err',
+        text: 'Live YouPI-PG deposits are currently locked until all security and payment verification tests pass.',
+      });
+      return;
+    }
+    const amt = Math.round(Number(depositAmount));
+    if (!Number.isFinite(amt) || amt < minDep || amt > 100000) {
+      setFeedback({ type: 'err', text: `Deposit amount must be between ₹${minDep} and ₹1,00,000.` });
+      return;
+    }
+    if (!depIdempotencyRef.current) {
+      depIdempotencyRef.current = `yp_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    }
+    setCreatingOrder(true);
+    try {
+      const created = await createYoupiDepositOrder(amt, depIdempotencyRef.current);
+      depIdempotencyRef.current = '';
+      setActiveOrder(created);
+      await loadWalletData();
+      setFeedback({
+        type: 'ok',
+        text: `Payment order ${created.orderId} created for ₹${amt}. Complete payment on checkout and wait for bank settlement verification.`,
+      });
+    } catch (err: unknown) {
+      depIdempotencyRef.current = '';
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Could not initiate YouPI-PG order.',
+      });
+    } finally {
+      setCreatingOrder(false);
+    }
+  };
+
+  const handleSubmitUtr = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
+    if (profile.isBanned) {
+      setFeedback({ type: 'err', text: 'Suspended accounts cannot submit UTRs.' });
+      return;
+    }
+    const cleanUtr = utrInput.trim().replace(/\s+/g, '').toUpperCase();
+    if (cleanUtr.length < 10 || cleanUtr.length > 32) {
+      setFeedback({
+        type: 'err',
+        text: 'Enter a valid 10–32 character UPI UTR / Bank Reference number.',
+      });
+      return;
+    }
+    if (!utrIdempotencyRef.current) {
+      utrIdempotencyRef.current = `utr_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    }
+    setSubmittingUtr(true);
+    try {
+      const amt = Math.round(Number(depositAmount)) || minDep;
+      const saved = await submitYoupiManualUtr({
+        orderId: activeOrder?.orderId,
+        amount: activeOrder ? undefined : amt,
+        utrNumber: cleanUtr,
+        idempotencyKey: utrIdempotencyRef.current,
+      });
+      utrIdempotencyRef.current = '';
+      setUtrInput('');
+      if (activeOrder && activeOrder.orderId === saved.orderId) {
+        setActiveOrder({ ...activeOrder, deposit: saved });
+      }
+      await loadWalletData();
+      setFeedback({
+        type: 'ok',
+        text: `UTR ${saved.utrNumber} recorded. Deposit remains Pending until actual bank payment is independently verified.`,
+      });
+    } catch (err: unknown) {
+      utrIdempotencyRef.current = '';
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Could not submit UTR reference.',
+      });
+    } finally {
+      setSubmittingUtr(false);
+    }
+  };
+
+  const handleSyncOrderStatus = async (orderId: string) => {
+    setSyncingOrderId(orderId);
+    setFeedback(null);
+    try {
+      const updated = await syncYoupiDepositStatus(orderId);
+      await Promise.all([refreshProfile(), loadWalletData()]);
+      if (updated) {
+        if (activeOrder?.orderId === orderId) {
+          setActiveOrder((prev) => (prev ? { ...prev, deposit: updated } : null));
+        }
+        setFeedback({
+          type: updated.status === 'rejected' ? 'err' : 'ok',
+          text:
+            updated.status === 'approved'
+              ? `Deposit ${orderId} verified & ₹${updated.amount} credited to your wallet.`
+              : updated.status === 'rejected'
+              ? `Deposit ${orderId} was rejected: ${updated.rejectionReason || 'Verification failed'}`
+              : `Order ${orderId} status: Pending bank settlement verification (${updated.settlementState || 'NOT_RECONCILED'}).`,
+        });
+      }
+    } finally {
+      setSyncingOrderId(null);
+    }
+  };
 
   const handleSubmitWithdraw = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -157,7 +342,7 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
         <div>
           <h1 className="font-display text-3xl font-bold text-white">Wallet</h1>
           <p className="text-sm text-zinc-400 mt-0.5">
-            100% Indian Rupees (₹ INR) · Match Rewards, Referrals &amp; UPI Withdrawals
+            100% Indian Rupees (₹ INR) · YouPI-PG UPI Deposits, Match Rewards &amp; Withdrawals
           </p>
         </div>
       </div>
@@ -198,13 +383,14 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
       <div className="p-4 rounded-2xl bg-zinc-900/80 border border-zinc-800 flex items-start gap-3 text-xs text-zinc-300">
         <Info className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
         <p className="leading-relaxed">
-          Online payment gateways are disabled on JK ESPORTS. Your existing wallet balance remains active for joining tournaments, receiving match winnings and referral rewards, and submitting UPI withdrawal requests.
+          All deposits are processed via server-verified YouPI-PG orders with HMAC webhook verification. For manual UPI transfers, deposits remain <strong className="text-white">Pending</strong> until actual bank credit is independently verified.
         </p>
       </div>
 
       {/* Sub-Tabs */}
       <div className="flex items-center gap-1 p-1 bg-[#141418] border border-zinc-800 rounded-xl overflow-x-auto">
         {[
+          { id: 'deposit', label: 'Add Money (UPI)' },
           { id: 'withdraw', label: 'Withdraw' },
           { id: 'refer', label: 'Refer & Earn ₹50' },
           { id: 'transactions', label: 'Transactions' },
@@ -236,6 +422,179 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
           }`}
         >
           {feedback.text}
+        </div>
+      )}
+
+      {/* ADD MONEY (YouPI-PG) TAB */}
+      {subTab === 'deposit' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="p-5 rounded-2xl jk-card-surface space-y-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="font-display text-xl font-bold text-white">Add Money via YouPI-PG</h2>
+                <p className="text-xs text-zinc-400 mt-1">
+                  Min ₹{minDep} · Max ₹1,00,000 · Server-verified order &amp; idempotency protection
+                </p>
+              </div>
+              {youpiStatus.youpiLiveEnabled ? (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0">
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  Live Verified
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">
+                  <Lock className="w-3.5 h-3.5" />
+                  Verification Locked
+                </span>
+              )}
+            </div>
+
+            {!youpiStatus.youpiLiveEnabled ? (
+              <div className="p-4 rounded-xl bg-amber-950/30 border border-amber-600/40 space-y-2 text-xs text-amber-200">
+                <p className="font-semibold text-amber-300">
+                  Live Deposits Locked Pending Security Verification
+                </p>
+                <p className="leading-relaxed text-amber-100/80">
+                  New YouPI-PG orders stay disabled until the admin runs and passes all gateway signature, idempotency, and settlement security tests. Your existing wallet balance and withdrawals remain unaffected.
+                </p>
+              </div>
+            ) : (
+              <form onSubmit={handleCreateYoupiOrder} className="space-y-4">
+                <div className="flex flex-wrap gap-2">
+                  {[50, 100, 200, 500, 1000].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setDepositAmount(String(preset))}
+                      className={`min-h-[38px] px-3.5 rounded-lg text-xs font-semibold border font-mono-num ${
+                        Number(depositAmount) === preset
+                          ? 'bg-orange-500 text-zinc-950 border-orange-400'
+                          : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-700'
+                      }`}
+                    >
+                      ₹{preset}
+                    </button>
+                  ))}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-zinc-400 mb-1.5">
+                    Deposit Amount (₹ INR)
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min={minDep}
+                    max={100000}
+                    value={depositAmount}
+                    onChange={(e) => setDepositAmount(e.target.value)}
+                    className="w-full min-h-[46px] px-3.5 bg-zinc-900 border border-zinc-800 rounded-xl text-sm text-white font-mono-num"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={creatingOrder || profile.isBanned}
+                  className="w-full min-h-[48px] bg-gradient-to-r from-red-600 to-orange-500 text-white font-semibold text-sm rounded-xl disabled:opacity-50"
+                >
+                  {creatingOrder ? 'Creating Secure Order...' : 'Create YouPI-PG Payment Order'}
+                </button>
+              </form>
+            )}
+
+            {activeOrder && (
+              <div className="p-4 rounded-xl bg-zinc-900 border border-emerald-500/35 space-y-3 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-white">Order {activeOrder.orderId}</span>
+                  <StatusBadge status={activeOrder.deposit.status} />
+                </div>
+                <p className="text-zinc-400">
+                  Amount: <strong className="text-white">₹{activeOrder.deposit.amount}</strong> ·{' '}
+                  <SettlementBadge state={activeOrder.deposit.settlementState} />
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {isSafeHttpUrl(activeOrder.checkoutUrl) && (
+                    <a
+                      href={activeOrder.checkoutUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-h-[40px] px-4 bg-emerald-600 text-white font-semibold rounded-xl inline-flex items-center gap-1.5"
+                    >
+                      Open UPI Checkout
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    disabled={syncingOrderId === activeOrder.orderId}
+                    onClick={() => void handleSyncOrderStatus(activeOrder.orderId)}
+                    className="min-h-[40px] px-3.5 bg-zinc-800 border border-zinc-700 text-zinc-200 font-semibold rounded-xl inline-flex items-center gap-1.5"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    {syncingOrderId === activeOrder.orderId ? 'Checking...' : 'Check Status'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Submit Manual UPI UTR for Independent Bank Verification */}
+          <form onSubmit={handleSubmitUtr} className="p-5 rounded-2xl jk-card-surface space-y-5">
+            <div>
+              <h2 className="font-display text-xl font-bold text-white">Submit Manual UPI UTR Reference</h2>
+              <p className="text-xs text-zinc-400 mt-1">
+                Paid via manual UPI? Submit your 12-digit UTR number to link it for bank statement reconciliation. Deposits stay <strong className="text-zinc-200">Pending</strong> until actual bank credit is verified.
+              </p>
+            </div>
+
+            {activeOrder && (
+              <div className="p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-zinc-300 flex items-center justify-between gap-2">
+                <span>Linking UTR to Order <strong className="font-mono-num text-white">{activeOrder.orderId}</strong></span>
+                <button
+                  type="button"
+                  onClick={() => setActiveOrder(null)}
+                  className="text-orange-400 hover:underline"
+                >
+                  Clear
+                </button>
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-medium text-zinc-400 mb-1.5">
+                UPI UTR / Bank Reference ID (10–32 characters)
+              </label>
+              <input
+                type="text"
+                required
+                minLength={10}
+                maxLength={32}
+                value={utrInput}
+                onChange={(e) => setUtrInput(e.target.value)}
+                placeholder="e.g. 423199887766"
+                className="w-full min-h-[46px] px-3.5 bg-zinc-900 border border-zinc-800 rounded-xl text-sm text-white font-mono-num uppercase"
+              />
+            </div>
+
+            <div className="p-3 rounded-xl bg-zinc-900/90 border border-zinc-800 flex items-start gap-2.5 text-[11px] text-zinc-400">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+              <span>
+                Duplicate UTRs are automatically blocked. Wallets are never credited on UTR submission alone—admin or bank-reconciled webhook confirmation is required.
+              </span>
+            </div>
+
+            <button
+              type="submit"
+              disabled={
+                submittingUtr ||
+                profile.isBanned ||
+                (!activeOrder && !youpiStatus.youpiLiveEnabled)
+              }
+              className="w-full min-h-[48px] bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-white font-semibold text-sm rounded-xl disabled:opacity-50"
+            >
+              {submittingUtr ? 'Submitting UTR...' : 'Submit UTR for Bank Verification'}
+            </button>
+          </form>
         </div>
       )}
 
@@ -422,18 +781,18 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
         </div>
       )}
 
-      {/* HISTORICAL DEPOSIT RECORDS TAB (READ-ONLY) */}
+      {/* DEPOSIT HISTORY TAB */}
       {subTab === 'deposits' && (
         <div className="p-5 rounded-2xl jk-card-surface space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="font-display text-xl font-bold text-white">Deposit History</h2>
-            <span className="text-xs text-zinc-400">Read-only past records</span>
+            <span className="text-xs text-zinc-400">YouPI-PG &amp; Manual UPI</span>
           </div>
 
           {loading ? (
             <p className="text-sm text-zinc-500">Loading history...</p>
           ) : deposits.length === 0 ? (
-            <p className="text-sm text-zinc-500">No historical deposit records found.</p>
+            <p className="text-sm text-zinc-500">No deposit records found.</p>
           ) : (
             <div className="divide-y divide-zinc-800">
               {deposits.map((d) => (
@@ -444,11 +803,17 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <InrAmount amount={d.amount} className="text-base font-bold text-white" />
-                      {d.utrNumber && (
-                        <span className="font-mono-num text-xs text-zinc-300">
-                          Ref: {d.utrNumber}
+                      {d.orderId && (
+                        <span className="font-mono-num text-[11px] text-orange-300">
+                          {d.orderId}
                         </span>
                       )}
+                      {d.utrNumber && (
+                        <span className="font-mono-num text-xs text-zinc-300">
+                          UTR: {d.utrNumber}
+                        </span>
+                      )}
+                      <SettlementBadge state={d.settlementState} />
                     </div>
                     <p className="text-xs text-zinc-500 mt-0.5">
                       {d.createdAt?.toDate ? formatIstDateTime(d.createdAt.toDate()) : ''} · {d.referenceNote}
@@ -457,7 +822,20 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
                       <p className="text-xs text-red-400 mt-1">Rejected: {d.rejectionReason}</p>
                     )}
                   </div>
-                  <StatusBadge status={d.status} />
+                  <div className="flex items-center gap-2">
+                    {d.status === 'pending' && d.orderId && d.gatewayPaymentId && (
+                      <button
+                        type="button"
+                        disabled={syncingOrderId === d.orderId}
+                        onClick={() => void handleSyncOrderStatus(d.orderId!)}
+                        className="min-h-[34px] px-3 bg-zinc-800 border border-zinc-700 text-zinc-200 text-[11px] font-semibold rounded-lg inline-flex items-center gap-1"
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                        Refresh
+                      </button>
+                    )}
+                    <StatusBadge status={d.status} />
+                  </div>
                 </div>
               ))}
             </div>
