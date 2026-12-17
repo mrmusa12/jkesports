@@ -921,7 +921,7 @@ export function runYoupiVerificationTests(): YoupiVerificationReport {
           parsed: vpaMismatchParsed,
           expectedAmountInr: 100,
           expectedCurrency: 'INR',
-          expectedPayeeVpa: DEFAULT_MERCHANT_UPI_ID,
+          expectedPayeeVpa: 'merchant@upi',
         })
       : null;
 
@@ -958,7 +958,7 @@ export function runYoupiVerificationTests(): YoupiVerificationReport {
     const dupLedgerCredit = creditViaLedgerOnce();
 
     const passed =
-      DEFAULT_MERCHANT_UPI_ID === 'mir-mohsin@ptyes' &&
+      DEFAULT_MERCHANT_UPI_ID === '' &&
       vpaDecision?.action === 'ignore_mismatch' &&
       pendingAfterUtr &&
       firstLedgerCredit &&
@@ -971,8 +971,61 @@ export function runYoupiVerificationTests(): YoupiVerificationReport {
       'Merchant UPI VPA validation & idempotent wallet ledger single-credit lock',
       passed,
       passed
-        ? 'Verified mir-mohsin@ptyes payee VPA check, UTR-only pending state, and idempotent wallet ledger.'
+        ? 'Verified no legacy UPI fallback, strict payee VPA check, UTR-only pending state, and idempotent wallet ledger.'
         : 'Merchant UPI / ledger idempotency assertion failed.'
+    );
+  }
+
+  // Case 10: A RECONCILED event label alone is not bank-settlement evidence.
+  {
+    const eventOnly = parseYoupiWebhookBody({
+      event: 'RECONCILED',
+      data: { orderId: 'JKPG_EVENT_ONLY', paymentId: 'pay_event_only', amount: '250.00', currency: 'INR' },
+    }, { eventHeader: 'RECONCILED' });
+    const explicit = parseYoupiWebhookBody({
+      event: 'RECONCILED',
+      data: { orderId: 'JKPG_EXPLICIT', paymentId: 'pay_explicit', settlementState: 'RECONCILED', amount: '250.00', currency: 'INR' },
+    }, { eventHeader: 'RECONCILED' });
+    const eventOnlyDecision = eventOnly
+      ? classifyYoupiPaymentSettlement({ parsed: eventOnly, expectedAmountInr: 250 })
+      : null;
+    const explicitDecision = explicit
+      ? classifyYoupiPaymentSettlement({ parsed: explicit, expectedAmountInr: 250 })
+      : null;
+    const passed = eventOnly?.settlementState !== 'RECONCILED'
+      && eventOnlyDecision?.action === 'keep_pending'
+      && explicitDecision?.action === 'credit_eligible';
+    addCase(
+      'explicit_settlement_evidence_required',
+      'RECONCILED event name alone cannot trigger wallet credit',
+      passed,
+      passed ? 'Event-only webhook remains pending; explicit settlementState is required.' : 'Event-only reconciliation was accepted or explicit evidence rejected.'
+    );
+  }
+
+  // Case 11: Exact paise matching; missing and fractional mismatches cannot round into a match.
+  {
+    const wrongFraction = parseYoupiWebhookBody({
+      event: 'RECONCILED',
+      data: { settlementState: 'RECONCILED', amount: '250.50', currency: 'INR' },
+    }, { eventHeader: 'RECONCILED' });
+    const missingAmount = parseYoupiWebhookBody({
+      event: 'RECONCILED',
+      data: { settlementState: 'RECONCILED', currency: 'INR' },
+    }, { eventHeader: 'RECONCILED' });
+    const fractionalDecision = wrongFraction
+      ? classifyYoupiPaymentSettlement({ parsed: wrongFraction, expectedAmountInr: 250 })
+      : null;
+    const missingDecision = missingAmount
+      ? classifyYoupiPaymentSettlement({ parsed: missingAmount, expectedAmountInr: 250 })
+      : null;
+    const passed = fractionalDecision?.action === 'ignore_mismatch'
+      && missingDecision?.action === 'ignore_mismatch';
+    addCase(
+      'exact_amount_and_amount_presence_required',
+      'Exact paise amount and explicit amount field required',
+      passed,
+      passed ? 'Rejected ₹250.50 against ₹250 and rejected a missing amount.' : 'Amount validation accepted an absent or mismatched amount.'
     );
   }
 
