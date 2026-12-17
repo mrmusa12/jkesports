@@ -572,13 +572,20 @@ export async function adminApproveDeposit(deposit: DepositRequest, adminUid: str
   const userRef = doc(db, 'users', deposit.userId);
   const txId = makeId('tx');
   const notifId = makeId('notif');
+  const ledgerId = makeId('wle');
 
   try {
     await runTransaction(db, async (tx) => {
-      const depSnap = await tx.get(depRef);
+      const [depSnap, userSnap] = await Promise.all([tx.get(depRef), tx.get(userRef)]);
       if (!depSnap.exists()) throw new Error('Deposit not found.');
+      if (!userSnap.exists()) throw new Error('User not found.');
       const current = depSnap.data() as DepositRequest;
+      const currentUser = userSnap.data() as UserProfile;
       if (current.status !== 'pending') throw new Error('Deposit already processed.');
+      const amount = Math.round(current.amount);
+      if (!Number.isFinite(amount) || amount <= 0) throw new Error('Invalid deposit amount.');
+      const balanceBefore = Math.round(currentUser.walletBalance || 0);
+      const balanceAfter = balanceBefore + amount;
 
       tx.update(depRef, {
         status: 'approved',
@@ -586,19 +593,32 @@ export async function adminApproveDeposit(deposit: DepositRequest, adminUid: str
         updatedAt: serverTimestamp(),
       });
       tx.update(userRef, {
-        walletBalance: increment(deposit.amount),
-        totalDeposits: increment(deposit.amount),
+        walletBalance: balanceAfter,
+        totalDeposits: increment(amount),
         updatedAt: serverTimestamp(),
       });
       tx.set(doc(db, 'transactions', txId), {
         id: txId,
-        userId: deposit.userId,
-        userName: deposit.userName,
+        userId: current.userId,
+        userName: current.userName,
         type: 'deposit',
-        amount: deposit.amount,
+        amount,
         status: 'completed',
-        description: `UPI Deposit Approved (UTR: ${deposit.utrNumber})`,
-        referenceId: deposit.id,
+        description: `UPI Deposit Approved (UTR: ${current.utrNumber})`,
+        referenceId: current.id,
+        createdAt: serverTimestamp(),
+      });
+      tx.set(doc(db, 'wallet_ledger', ledgerId), {
+        id: ledgerId,
+        userId: current.userId,
+        userName: current.userName,
+        type: 'deposit',
+        direction: 'credit',
+        amount,
+        balanceBefore,
+        balanceAfter,
+        referenceId: current.id,
+        actorUid: adminUid,
         createdAt: serverTimestamp(),
       });
       tx.set(doc(db, 'notifications', notifId), {
@@ -677,6 +697,7 @@ export async function adminApproveWithdrawal(
   const userRef = doc(db, 'users', withdrawal.userId);
   const txId = makeId('tx');
   const notifId = makeId('notif');
+  const ledgerId = makeId('wle');
 
   try {
     await runTransaction(db, async (tx) => {
@@ -691,8 +712,15 @@ export async function adminApproveWithdrawal(
         throw new Error('User wallet balance is lower than withdrawal amount.');
       }
 
+      const amount = Math.round(currentWd.amount);
+      const balanceBefore = Math.round(currentUser.walletBalance || 0);
+      const balanceAfter = balanceBefore - amount;
+      if (!Number.isFinite(amount) || amount <= 0 || balanceAfter < 0) {
+        throw new Error('Invalid withdrawal amount or insufficient balance.');
+      }
+
       tx.update(userRef, {
-        walletBalance: currentUser.walletBalance - currentWd.amount,
+        walletBalance: balanceAfter,
         updatedAt: serverTimestamp(),
       });
       tx.update(wdRef, {
@@ -702,13 +730,26 @@ export async function adminApproveWithdrawal(
       });
       tx.set(doc(db, 'transactions', txId), {
         id: txId,
-        userId: withdrawal.userId,
-        userName: withdrawal.userName,
+        userId: currentWd.userId,
+        userName: currentWd.userName,
         type: 'withdraw',
-        amount: withdrawal.amount,
+        amount,
         status: 'completed',
-        description: `UPI Payout Sent to ${withdrawal.upiId}`,
-        referenceId: withdrawal.id,
+        description: `UPI Payout Sent to ${currentWd.upiId}`,
+        referenceId: currentWd.id,
+        createdAt: serverTimestamp(),
+      });
+      tx.set(doc(db, 'wallet_ledger', ledgerId), {
+        id: ledgerId,
+        userId: currentWd.userId,
+        userName: currentWd.userName,
+        type: 'withdraw',
+        direction: 'debit',
+        amount,
+        balanceBefore,
+        balanceAfter,
+        referenceId: currentWd.id,
+        actorUid: adminUid,
         createdAt: serverTimestamp(),
       });
       tx.set(doc(db, 'notifications', notifId), {
@@ -1054,38 +1095,61 @@ export async function adminAdjustUserBalance(
   delta: number,
   reason: string
 ): Promise<void> {
-  const newBalance = Math.max(0, Math.round(user.walletBalance + delta));
-  const actualDelta = newBalance - user.walletBalance;
+  const cleanDelta = Math.round(Number(delta));
+  const cleanReason = reason.trim().slice(0, 160);
+  if (!Number.isFinite(cleanDelta) || cleanDelta === 0 || !cleanReason) {
+    throw new Error('Enter a non-zero valid adjustment and reason.');
+  }
+  const userRef = doc(db, 'users', user.uid);
   const txId = makeId('tx');
   const notifId = makeId('notif');
-
-  const batch = writeBatch(db);
-  batch.update(doc(db, 'users', user.uid), {
-    walletBalance: newBalance,
-    updatedAt: serverTimestamp(),
-  });
-  batch.set(doc(db, 'transactions', txId), {
-    id: txId,
-    userId: user.uid,
-    userName: user.displayName,
-    type: 'admin_adjust',
-    amount: Math.abs(actualDelta),
-    status: 'completed',
-    description: `${actualDelta >= 0 ? 'Admin Credit' : 'Admin Debit'}: ${reason.trim()}`,
-    createdAt: serverTimestamp(),
-  });
-  batch.set(doc(db, 'notifications', notifId), {
-    id: notifId,
-    userId: user.uid,
-    title: 'Wallet Balance Updated',
-    message: `Admin adjusted your wallet by ${actualDelta >= 0 ? '+' : '-'}₹${Math.abs(actualDelta)}. Reason: ${reason.trim()}`,
-    category: 'wallet',
-    isRead: false,
-    createdAt: serverTimestamp(),
-  });
+  const ledgerId = makeId('wle');
 
   try {
-    await batch.commit();
+    await runTransaction(db, async (tx) => {
+      const userSnap = await tx.get(userRef);
+      if (!userSnap.exists()) throw new Error('User not found.');
+      const current = userSnap.data() as UserProfile;
+      const balanceBefore = Math.round(current.walletBalance || 0);
+      const balanceAfter = balanceBefore + cleanDelta;
+      if (balanceAfter < 0) throw new Error('Adjustment would make wallet balance negative.');
+
+      tx.update(userRef, {
+        walletBalance: balanceAfter,
+        updatedAt: serverTimestamp(),
+      });
+      tx.set(doc(db, 'transactions', txId), {
+        id: txId,
+        userId: current.uid,
+        userName: current.displayName,
+        type: 'admin_adjust',
+        amount: Math.abs(cleanDelta),
+        status: 'completed',
+        description: `${cleanDelta > 0 ? 'Admin Credit' : 'Admin Debit'}: ${cleanReason}`,
+        createdAt: serverTimestamp(),
+      });
+      tx.set(doc(db, 'wallet_ledger', ledgerId), {
+        id: ledgerId,
+        userId: current.uid,
+        userName: current.displayName,
+        type: 'admin_adjust',
+        direction: cleanDelta > 0 ? 'credit' : 'debit',
+        amount: Math.abs(cleanDelta),
+        balanceBefore,
+        balanceAfter,
+        actorUid: auth.currentUser?.uid || '',
+        createdAt: serverTimestamp(),
+      });
+      tx.set(doc(db, 'notifications', notifId), {
+        id: notifId,
+        userId: current.uid,
+        title: 'Wallet Balance Updated',
+        message: `Admin adjusted your wallet by ${cleanDelta > 0 ? '+' : '-'}₹${Math.abs(cleanDelta)}. Reason: ${cleanReason}`,
+        category: 'wallet',
+        isRead: false,
+        createdAt: serverTimestamp(),
+      });
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `users/${user.uid}`);
   }
