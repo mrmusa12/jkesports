@@ -576,10 +576,17 @@ export async function adminApproveDeposit(deposit: DepositRequest, adminUid: str
 
   try {
     await runTransaction(db, async (tx) => {
-      const [depSnap, userSnap] = await Promise.all([tx.get(depRef), tx.get(userRef)]);
+      const depSnap = await tx.get(depRef);
       if (!depSnap.exists()) throw new Error('Deposit not found.');
-      if (!userSnap.exists()) throw new Error('User not found.');
       const current = depSnap.data() as DepositRequest;
+      const normalizedUtr = String(current.utrNumber || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+      if (normalizedUtr.length < 6 || normalizedUtr.length > 40) {
+        throw new Error('Deposit has an invalid UTR.');
+      }
+      const utrLockRef = doc(db, 'utr_locks', `utr_${normalizedUtr}`);
+      const [userSnap, utrLockSnap] = await Promise.all([tx.get(userRef), tx.get(utrLockRef)]);
+      if (!userSnap.exists()) throw new Error('User not found.');
+      if (utrLockSnap.exists()) throw new Error('This UTR has already been used for another deposit.');
       const currentUser = userSnap.data() as UserProfile;
       if (current.status !== 'pending') throw new Error('Deposit already processed.');
       const amount = Math.round(current.amount);
@@ -587,6 +594,13 @@ export async function adminApproveDeposit(deposit: DepositRequest, adminUid: str
       const balanceBefore = Math.round(currentUser.walletBalance || 0);
       const balanceAfter = balanceBefore + amount;
 
+      tx.set(utrLockRef, {
+        id: `utr_${normalizedUtr}`,
+        normalizedUtr,
+        depositId: current.id,
+        userId: current.userId,
+        createdAt: serverTimestamp(),
+      });
       tx.update(depRef, {
         status: 'approved',
         reviewedBy: adminUid,
