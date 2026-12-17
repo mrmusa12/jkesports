@@ -988,14 +988,14 @@ export function runYoupiVerificationTests(): YoupiVerificationReport {
   {
     const eventOnly = parseYoupiWebhookBody({
       event: 'RECONCILED',
-      data: { orderId: 'JKPG_EVENT_ONLY', paymentId: 'pay_event_only', amount: '250.00', currency: 'INR' },
+      data: { orderId: 'JKPG_EVENT_ONLY', paymentId: 'pay_event_only', amount: '250.00', currency: 'INR', payeeVpa: 'merchant@upi' },
     }, { eventHeader: 'RECONCILED' });
     const explicit = parseYoupiWebhookBody({
       event: 'RECONCILED',
       data: { orderId: 'JKPG_EXPLICIT', paymentId: 'pay_explicit', settlementState: 'RECONCILED', amount: '250.00', currency: 'INR', payeeVpa: 'merchant@upi' },
     }, { eventHeader: 'RECONCILED' });
     const eventOnlyDecision = eventOnly
-      ? classifyYoupiPaymentSettlement({ parsed: eventOnly, expectedAmountInr: 250 })
+      ? classifyYoupiPaymentSettlement({ parsed: eventOnly, expectedAmountInr: 250, expectedPayeeVpa: 'merchant@upi' })
       : null;
     const explicitDecision = explicit
       ? classifyYoupiPaymentSettlement({ parsed: explicit, expectedAmountInr: 250, expectedPayeeVpa: 'merchant@upi' })
@@ -1015,17 +1015,17 @@ export function runYoupiVerificationTests(): YoupiVerificationReport {
   {
     const wrongFraction = parseYoupiWebhookBody({
       event: 'RECONCILED',
-      data: { settlementState: 'RECONCILED', amount: '250.50', currency: 'INR' },
+      data: { settlementState: 'RECONCILED', amount: '250.50', currency: 'INR', payeeVpa: 'merchant@upi' },
     }, { eventHeader: 'RECONCILED' });
     const missingAmount = parseYoupiWebhookBody({
       event: 'RECONCILED',
-      data: { settlementState: 'RECONCILED', currency: 'INR' },
+      data: { settlementState: 'RECONCILED', currency: 'INR', payeeVpa: 'merchant@upi' },
     }, { eventHeader: 'RECONCILED' });
     const fractionalDecision = wrongFraction
-      ? classifyYoupiPaymentSettlement({ parsed: wrongFraction, expectedAmountInr: 250 })
+      ? classifyYoupiPaymentSettlement({ parsed: wrongFraction, expectedAmountInr: 250, expectedPayeeVpa: 'merchant@upi' })
       : null;
     const missingDecision = missingAmount
-      ? classifyYoupiPaymentSettlement({ parsed: missingAmount, expectedAmountInr: 250 })
+      ? classifyYoupiPaymentSettlement({ parsed: missingAmount, expectedAmountInr: 250, expectedPayeeVpa: 'merchant@upi' })
       : null;
     const passed = fractionalDecision?.action === 'ignore_mismatch'
       && missingDecision?.action === 'ignore_mismatch';
