@@ -314,6 +314,7 @@ service cloud.firestore {
          (data.direction == 'debit' && data.balanceAfter == data.balanceBefore - data.amount)) &&
         (!('referenceId' in data) || (data.referenceId is string && data.referenceId.size() <= 128)) &&
         isValidId(data.actorUid) &&
+        data.actorUid == request.auth.uid &&
         data.createdAt is timestamp;
     }
 
