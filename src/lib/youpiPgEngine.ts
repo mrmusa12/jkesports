@@ -475,7 +475,15 @@ export function classifyYoupiPaymentSettlement(input: {
     };
   }
 
-  if (expectedPayeeVpa && (!parsed.payeeVpa || parsed.payeeVpa !== expectedPayeeVpa)) {
+  if (!expectedPayeeVpa) {
+    return {
+      action: 'keep_pending',
+      settlementState: 'NOT_RECONCILED',
+      reason: 'Expected merchant payee VPA is not configured; payment remains pending for manual bank verification.',
+    };
+  }
+
+  if (!parsed.payeeVpa || parsed.payeeVpa !== expectedPayeeVpa) {
     return {
       action: 'ignore_mismatch',
       settlementState: 'NOT_RECONCILED',
@@ -984,13 +992,13 @@ export function runYoupiVerificationTests(): YoupiVerificationReport {
     }, { eventHeader: 'RECONCILED' });
     const explicit = parseYoupiWebhookBody({
       event: 'RECONCILED',
-      data: { orderId: 'JKPG_EXPLICIT', paymentId: 'pay_explicit', settlementState: 'RECONCILED', amount: '250.00', currency: 'INR' },
+      data: { orderId: 'JKPG_EXPLICIT', paymentId: 'pay_explicit', settlementState: 'RECONCILED', amount: '250.00', currency: 'INR', payeeVpa: 'merchant@upi' },
     }, { eventHeader: 'RECONCILED' });
     const eventOnlyDecision = eventOnly
       ? classifyYoupiPaymentSettlement({ parsed: eventOnly, expectedAmountInr: 250 })
       : null;
     const explicitDecision = explicit
-      ? classifyYoupiPaymentSettlement({ parsed: explicit, expectedAmountInr: 250 })
+      ? classifyYoupiPaymentSettlement({ parsed: explicit, expectedAmountInr: 250, expectedPayeeVpa: 'merchant@upi' })
       : null;
     const passed = eventOnly?.settlementState !== 'RECONCILED'
       && eventOnlyDecision?.action === 'keep_pending'
