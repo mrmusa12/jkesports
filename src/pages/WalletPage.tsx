@@ -6,6 +6,7 @@ import {
   ExternalLink,
   Info,
   Lock,
+  MessageCircle,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
