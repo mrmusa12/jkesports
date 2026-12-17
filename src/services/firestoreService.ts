@@ -618,7 +618,7 @@ export async function adminApproveDeposit(deposit: DepositRequest, adminUid: str
         balanceBefore,
         balanceAfter,
         referenceId: current.id,
-        actorUid: adminUid,
+        actorUid: auth.currentUser?.uid || '',
         createdAt: serverTimestamp(),
       });
       tx.set(doc(db, 'notifications', notifId), {
