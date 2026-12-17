@@ -11,8 +11,6 @@ services:
         value: production
       - key: DATA_DIR
         value: /var/data/jkesports
-      - key: YOUPI_LIVE_ENABLED
-        value: "false"
       - key: YOUPI_AMOUNT_UNIT
         value: paise
       - key: ADMIN_EMAIL
