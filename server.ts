@@ -1675,11 +1675,17 @@ async function startServer() {
               return { status: 200, body: { ok: true, deduplicated: true } };
             }
 
-            const dep = fin.deposits.find(
-              (d) =>
-                (parsed.orderId && d.orderId === parsed.orderId) ||
-                (parsed.gatewayPaymentId && d.gatewayPaymentId === parsed.gatewayPaymentId)
-            );
+            if (!parsed.orderId && !parsed.gatewayPaymentId) {
+              return { status: 400, body: { error: 'Webhook must include orderId or gatewayPaymentId.' } };
+            }
+
+            const dep = fin.deposits.find((d) => {
+              const orderProvided = Boolean(parsed.orderId);
+              const paymentProvided = Boolean(parsed.gatewayPaymentId);
+              const orderMatches = !orderProvided || d.orderId === parsed.orderId;
+              const paymentMatches = !paymentProvided || d.gatewayPaymentId === parsed.gatewayPaymentId;
+              return orderMatches && paymentMatches && (orderProvided || paymentProvided);
+            });
             if (!dep) {
               return { status: 404, body: { error: 'Matching deposit order not found.' } };
             }

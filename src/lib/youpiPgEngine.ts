@@ -55,7 +55,7 @@ export interface YoupiSignatureCheckResult {
   usedV2: boolean;
 }
 
-export const DEFAULT_MERCHANT_UPI_ID = 'mir-mohsin@ptyes';
+export const DEFAULT_MERCHANT_UPI_ID = '';
 export const DEFAULT_MERCHANT_UPI_NAME = 'JK ESPORTS';
 export const DEFAULT_WHATSAPP_SUPPORT_PHONE = '919149799368';
 
@@ -66,12 +66,12 @@ export interface MerchantUpiServerConfig {
 }
 
 export function getMerchantUpiServerConfig(): MerchantUpiServerConfig {
-  const rawUpi = (process.env.MERCHANT_UPI_ID || DEFAULT_MERCHANT_UPI_ID).trim();
+  const rawUpi = (process.env.MERCHANT_UPI_ID || '').trim();
   const rawName = (process.env.MERCHANT_UPI_NAME || DEFAULT_MERCHANT_UPI_NAME).trim();
   const rawWhatsapp = (process.env.WHATSAPP_SUPPORT_PHONE || DEFAULT_WHATSAPP_SUPPORT_PHONE)
     .replace(/\D/g, '');
   return {
-    upiId: rawUpi || DEFAULT_MERCHANT_UPI_ID,
+    upiId: rawUpi,
     merchantName: rawName || DEFAULT_MERCHANT_UPI_NAME,
     whatsappPhone: rawWhatsapp || DEFAULT_WHATSAPP_SUPPORT_PHONE,
   };
@@ -140,6 +140,7 @@ export function getYoupiServerConfig(): YoupiServerConfig {
   const configErrors: string[] = [];
   if (!urlCheck.valid && urlCheck.error) configErrors.push(urlCheck.error);
   if (!merchantId) configErrors.push('YOUPI_MERCHANT_ID is missing.');
+  if (!apiKey) configErrors.push('YOUPI_MERCHANT_API_KEY is missing.');
   if (!webhookSecret) configErrors.push('YOUPI_WEBHOOK_SECRET is missing.');
 
   const hasBaseUrl = urlCheck.valid;
@@ -162,7 +163,7 @@ export function getYoupiServerConfig(): YoupiServerConfig {
     hasMerchantId,
     hasApiKey,
     hasWebhookSecret,
-    isConfigured: hasBaseUrl && hasMerchantId && hasWebhookSecret,
+    isConfigured: hasBaseUrl && hasMerchantId && hasApiKey && hasWebhookSecret,
     configErrors,
   };
 }
@@ -384,8 +385,6 @@ export function parseYoupiWebhookBody(
     event === 'CANCELLED'
   ) {
     settlementState = 'FAILED';
-  } else if (event === 'RECONCILED') {
-    settlementState = 'RECONCILED';
   }
 
   const currency = String(nestedData.currency || root.currency || 'INR')
@@ -404,12 +403,12 @@ export function parseYoupiWebhookBody(
     amountPaise = Math.round(rawAmountPaise);
     amountInr = Math.round(amountPaise / 100);
   } else if (Number.isFinite(rawAmountInr) && rawAmountInr > 0) {
-    amountInr = Math.round(rawAmountInr);
-    amountPaise = amountInr * 100;
+    amountInr = rawAmountInr;
+    amountPaise = Math.round(rawAmountInr * 100);
   } else if (Number.isFinite(rawGenericAmount) && rawGenericAmount > 0) {
     // YouPI-PG's documented "amount" field is INR (e.g. "499.00").
     // Paise must arrive explicitly through amountPaise to avoid ₹100/₹500 being misread.
-    amountInr = Math.round(rawGenericAmount);
+    amountInr = rawGenericAmount;
     amountPaise = Math.round(rawGenericAmount * 100);
   }
 
@@ -476,7 +475,15 @@ export function classifyYoupiPaymentSettlement(input: {
     };
   }
 
-  if (expectedPayeeVpa && parsed.payeeVpa && parsed.payeeVpa !== expectedPayeeVpa) {
+  if (!expectedPayeeVpa) {
+    return {
+      action: 'keep_pending',
+      settlementState: 'NOT_RECONCILED',
+      reason: 'Expected merchant payee VPA is not configured; payment remains pending for manual bank verification.',
+    };
+  }
+
+  if (!parsed.payeeVpa || parsed.payeeVpa !== expectedPayeeVpa) {
     return {
       action: 'ignore_mismatch',
       settlementState: 'NOT_RECONCILED',
@@ -485,11 +492,7 @@ export function classifyYoupiPaymentSettlement(input: {
   }
 
   const expectedPaise = Math.round(expectedAmountInr * 100);
-  if (
-    parsed.amountPaise > 0 &&
-    parsed.amountPaise !== expectedPaise &&
-    parsed.amountInr !== Math.round(expectedAmountInr)
-  ) {
+  if (parsed.amountPaise <= 0 || parsed.amountPaise !== expectedPaise) {
     return {
       action: 'ignore_mismatch',
       settlementState: 'NOT_RECONCILED',
@@ -514,9 +517,7 @@ export function classifyYoupiPaymentSettlement(input: {
   // Manual UPI / OBSERVED_SUCCESS / NOT_RECONCILED / MANUAL_REVIEW must NEVER auto-credit.
   // Deposits remain pending until actual bank payment is independently verified (RECONCILED + settlementState=RECONCILED or Admin verification).
   if (
-    parsed.event === 'OBSERVED_SUCCESS' ||
-    parsed.event === 'MANUAL_REVIEW' ||
-    parsed.event === 'PENDING' ||
+    parsed.event !== 'RECONCILED' ||
     parsed.settlementState !== 'RECONCILED'
   ) {
     return {
@@ -569,6 +570,7 @@ export async function createYoupiGatewayOrder(input: {
     'Content-Type': 'application/json',
     'Idempotency-Key': input.idempotencyKey,
     'X-Merchant-Id': config.merchantId,
+    'X-Merchant-Key': config.apiKey,
   };
 
   const controller = new AbortController();
@@ -638,6 +640,7 @@ export async function fetchYoupiGatewayStatus(input: {
 
   const headers: Record<string, string> = {
     'X-Merchant-Id': config.merchantId,
+    'X-Merchant-Key': config.apiKey,
   };
 
   const controller = new AbortController();
@@ -738,7 +741,7 @@ export function runYoupiVerificationTests(): YoupiVerificationReport {
           paymentId: 'pay_obs_1',
           method: 'MANUAL_UPI',
           settlementState: 'NOT_RECONCILED',
-          amount: 25000,
+          amount: 250,
           currency: 'INR',
           utr: '423199887766',
         },
@@ -765,8 +768,9 @@ export function runYoupiVerificationTests(): YoupiVerificationReport {
           orderId: 'JKPG_AMT_1',
           paymentId: 'pay_amt_1',
           settlementState: 'RECONCILED',
-          amount: 10000, // ₹100 instead of ₹500
+          amount: 100, // ₹100 instead of ₹500
           currency: 'INR',
+          payeeVpa: 'merchant@upi',
         },
       },
       { eventHeader: 'RECONCILED', deliveryIdHeader: 'deliv_amt_1' }
@@ -778,17 +782,18 @@ export function runYoupiVerificationTests(): YoupiVerificationReport {
           orderId: 'JKPG_AMT_1',
           paymentId: 'pay_amt_2',
           settlementState: 'RECONCILED',
-          amount: 50000,
+          amount: 500,
           currency: 'USD',
+          payeeVpa: 'merchant@upi',
         },
       },
       { eventHeader: 'RECONCILED', deliveryIdHeader: 'deliv_amt_2' }
     );
     const decAmt = parsedBadAmt
-      ? classifyYoupiPaymentSettlement({ parsed: parsedBadAmt, expectedAmountInr: 500 })
+      ? classifyYoupiPaymentSettlement({ parsed: parsedBadAmt, expectedAmountInr: 500, expectedPayeeVpa: 'merchant@upi' })
       : null;
     const decCur = parsedBadCur
-      ? classifyYoupiPaymentSettlement({ parsed: parsedBadCur, expectedAmountInr: 500 })
+      ? classifyYoupiPaymentSettlement({ parsed: parsedBadCur, expectedAmountInr: 500, expectedPayeeVpa: 'merchant@upi' })
       : null;
     addCase(
       'amount_currency_mismatch_blocked',
@@ -914,7 +919,7 @@ export function runYoupiVerificationTests(): YoupiVerificationReport {
           orderId: 'JKPG_VPA_1',
           paymentId: 'pay_vpa_1',
           settlementState: 'RECONCILED',
-          amount: 10000,
+          amount: 100,
           currency: 'INR',
           payeeVpa: 'spoof@ybl',
         },
@@ -926,7 +931,7 @@ export function runYoupiVerificationTests(): YoupiVerificationReport {
           parsed: vpaMismatchParsed,
           expectedAmountInr: 100,
           expectedCurrency: 'INR',
-          expectedPayeeVpa: DEFAULT_MERCHANT_UPI_ID,
+          expectedPayeeVpa: 'merchant@upi',
         })
       : null;
 
@@ -963,7 +968,7 @@ export function runYoupiVerificationTests(): YoupiVerificationReport {
     const dupLedgerCredit = creditViaLedgerOnce();
 
     const passed =
-      DEFAULT_MERCHANT_UPI_ID === 'mir-mohsin@ptyes' &&
+      DEFAULT_MERCHANT_UPI_ID === '' &&
       vpaDecision?.action === 'ignore_mismatch' &&
       pendingAfterUtr &&
       firstLedgerCredit &&
@@ -976,8 +981,61 @@ export function runYoupiVerificationTests(): YoupiVerificationReport {
       'Merchant UPI VPA validation & idempotent wallet ledger single-credit lock',
       passed,
       passed
-        ? 'Verified mir-mohsin@ptyes payee VPA check, UTR-only pending state, and idempotent wallet ledger.'
+        ? 'Verified no legacy UPI fallback, strict payee VPA check, UTR-only pending state, and idempotent wallet ledger.'
         : 'Merchant UPI / ledger idempotency assertion failed.'
+    );
+  }
+
+  // Case 10: A RECONCILED event label alone is not bank-settlement evidence.
+  {
+    const eventOnly = parseYoupiWebhookBody({
+      event: 'RECONCILED',
+      data: { orderId: 'JKPG_EVENT_ONLY', paymentId: 'pay_event_only', amount: '250.00', currency: 'INR', payeeVpa: 'merchant@upi' },
+    }, { eventHeader: 'RECONCILED' });
+    const explicit = parseYoupiWebhookBody({
+      event: 'RECONCILED',
+      data: { orderId: 'JKPG_EXPLICIT', paymentId: 'pay_explicit', settlementState: 'RECONCILED', amount: '250.00', currency: 'INR', payeeVpa: 'merchant@upi' },
+    }, { eventHeader: 'RECONCILED' });
+    const eventOnlyDecision = eventOnly
+      ? classifyYoupiPaymentSettlement({ parsed: eventOnly, expectedAmountInr: 250, expectedPayeeVpa: 'merchant@upi' })
+      : null;
+    const explicitDecision = explicit
+      ? classifyYoupiPaymentSettlement({ parsed: explicit, expectedAmountInr: 250, expectedPayeeVpa: 'merchant@upi' })
+      : null;
+    const passed = eventOnly?.settlementState !== 'RECONCILED'
+      && eventOnlyDecision?.action === 'keep_pending'
+      && explicitDecision?.action === 'credit_eligible';
+    addCase(
+      'explicit_settlement_evidence_required',
+      'RECONCILED event name alone cannot trigger wallet credit',
+      passed,
+      passed ? 'Event-only webhook remains pending; explicit settlementState is required.' : 'Event-only reconciliation was accepted or explicit evidence rejected.'
+    );
+  }
+
+  // Case 11: Exact paise matching; missing and fractional mismatches cannot round into a match.
+  {
+    const wrongFraction = parseYoupiWebhookBody({
+      event: 'RECONCILED',
+      data: { settlementState: 'RECONCILED', amount: '250.50', currency: 'INR', payeeVpa: 'merchant@upi' },
+    }, { eventHeader: 'RECONCILED' });
+    const missingAmount = parseYoupiWebhookBody({
+      event: 'RECONCILED',
+      data: { settlementState: 'RECONCILED', currency: 'INR', payeeVpa: 'merchant@upi' },
+    }, { eventHeader: 'RECONCILED' });
+    const fractionalDecision = wrongFraction
+      ? classifyYoupiPaymentSettlement({ parsed: wrongFraction, expectedAmountInr: 250, expectedPayeeVpa: 'merchant@upi' })
+      : null;
+    const missingDecision = missingAmount
+      ? classifyYoupiPaymentSettlement({ parsed: missingAmount, expectedAmountInr: 250, expectedPayeeVpa: 'merchant@upi' })
+      : null;
+    const passed = fractionalDecision?.action === 'ignore_mismatch'
+      && missingDecision?.action === 'ignore_mismatch';
+    addCase(
+      'exact_amount_and_amount_presence_required',
+      'Exact paise amount and explicit amount field required',
+      passed,
+      passed ? 'Rejected ₹250.50 against ₹250 and rejected a missing amount.' : 'Amount validation accepted an absent or mismatched amount.'
     );
   }
 

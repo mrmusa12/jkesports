@@ -302,6 +302,39 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
     }
   };
 
+  // Keep an active hosted checkout synchronized while the player is on the wallet page.
+  // This only refreshes server-verified status; it never credits the wallet in the browser.
+  useEffect(() => {
+    const orderId = activeOrder?.orderId;
+    if (!orderId || activeOrder?.deposit.status !== 'pending') return;
+
+    let checking = false;
+    const poll = async () => {
+      if (checking) return;
+      checking = true;
+      try {
+        const updated = await syncYoupiDepositStatus(orderId);
+        if (!updated) return;
+        setActiveOrder((current) =>
+          current && current.orderId === orderId
+            ? { ...current, deposit: updated }
+            : current
+        );
+        if (updated.status === 'approved' || updated.status === 'rejected') {
+          await Promise.all([refreshProfile(), loadWalletData()]);
+        }
+      } catch {
+        // A temporary network error leaves the order pending; the next poll retries.
+      } finally {
+        checking = false;
+      }
+    };
+
+    const timer = window.setInterval(() => void poll(), 5000);
+    void poll();
+    return () => window.clearInterval(timer);
+  }, [activeOrder?.orderId, activeOrder?.deposit.status, refreshProfile, loadWalletData]);
+
   const handleSubmitWithdraw = async (e: React.FormEvent) => {
     e.preventDefault();
     setFeedback(null);
