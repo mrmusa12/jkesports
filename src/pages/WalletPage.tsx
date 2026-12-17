@@ -463,58 +463,65 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
               )}
             </div>
 
-            {!youpiStatus.youpiLiveEnabled ? (
+            {!youpiStatus.youpiLiveEnabled && (
               <div className="p-4 rounded-xl bg-amber-950/30 border border-amber-600/40 space-y-2 text-xs text-amber-200">
                 <p className="font-semibold text-amber-300">
-                  Live Deposits Locked Pending Security Verification
+                  YouPI-PG checkout is temporarily unavailable
                 </p>
                 <p className="leading-relaxed text-amber-100/80">
-                  New YouPI-PG orders stay disabled until the admin runs and passes all gateway signature, idempotency, and settlement security tests. Your existing wallet balance and withdrawals remain unaffected.
+                  You can enter your deposit amount below. Payment creation will become available after the gateway is configured and its verification checks are enabled. No payment or wallet credit will be accepted while it is locked.
                 </p>
               </div>
-            ) : (
-              <form onSubmit={handleCreateYoupiOrder} className="space-y-4">
-                <div className="flex flex-wrap gap-2">
-                  {[50, 100, 200, 500, 1000].map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => setDepositAmount(String(preset))}
-                      className={`min-h-[38px] px-3.5 rounded-lg text-xs font-semibold border font-mono-num ${
-                        Number(depositAmount) === preset
-                          ? 'bg-orange-500 text-zinc-950 border-orange-400'
-                          : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-700'
-                      }`}
-                    >
-                      ₹{preset}
-                    </button>
-                  ))}
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-zinc-400 mb-1.5">
-                    Deposit Amount (₹ INR)
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    min={minDep}
-                    max={100000}
-                    value={depositAmount}
-                    onChange={(e) => setDepositAmount(e.target.value)}
-                    className="w-full min-h-[46px] px-3.5 bg-zinc-900 border border-zinc-800 rounded-xl text-sm text-white font-mono-num"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={creatingOrder || profile.isBanned}
-                  className="w-full min-h-[48px] bg-gradient-to-r from-red-600 to-orange-500 text-white font-semibold text-sm rounded-xl disabled:opacity-50"
-                >
-                  {creatingOrder ? 'Creating Secure Order...' : 'Create YouPI-PG Payment Order'}
-                </button>
-              </form>
             )}
+
+            <form onSubmit={handleCreateYoupiOrder} className="space-y-4">
+              <div className="flex flex-wrap gap-2">
+                {[50, 100, 200, 500, 1000].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setDepositAmount(String(preset))}
+                    className={`min-h-[38px] px-3.5 rounded-lg text-xs font-semibold border font-mono-num ${
+                      Number(depositAmount) === preset
+                        ? 'bg-orange-500 text-zinc-950 border-orange-400'
+                        : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-700'
+                    }`}
+                  >
+                    ₹{preset}
+                  </button>
+                ))}
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-zinc-400 mb-1.5">
+                  Enter Custom Amount (₹ INR)
+                </label>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  required
+                  min={minDep}
+                  max={100000}
+                  step="1"
+                  value={depositAmount}
+                  onChange={(e) => setDepositAmount(e.target.value)}
+                  placeholder={`Minimum ₹${minDep}`}
+                  className="w-full min-h-[50px] px-3.5 bg-zinc-900 border border-zinc-800 rounded-xl text-base text-white font-mono-num"
+                />
+              </div>
+
+              <p className="text-[11px] text-zinc-500">
+                After a secure order is created, YouPI-PG opens its hosted checkout with the payment QR and UPI app options for that exact amount. Never pay using an unrelated UPI ID or QR.
+              </p>
+
+              <button
+                type="submit"
+                disabled={creatingOrder || profile.isBanned || !youpiStatus.youpiLiveEnabled}
+                className="w-full min-h-[48px] bg-gradient-to-r from-red-600 to-orange-500 text-white font-semibold text-sm rounded-xl disabled:opacity-50"
+              >
+                {creatingOrder ? 'Creating Secure Order...' : 'Continue to YouPI-PG QR Checkout'}
+              </button>
+            </form>
 
             {activeOrder && (
               <div className="p-4 rounded-xl bg-zinc-900 border border-emerald-500/35 space-y-3 text-xs">
