@@ -594,7 +594,7 @@ export async function adminApproveDeposit(deposit: DepositRequest, adminUid: str
       const balanceBefore = Math.round(currentUser.walletBalance || 0);
       const balanceAfter = balanceBefore + amount;
 
-      tx.create(utrLockRef, {
+      tx.set(utrLockRef, {
         id: `utr_${normalizedUtr}`,
         normalizedUtr,
         depositId: current.id,
