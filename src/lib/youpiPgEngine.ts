@@ -55,7 +55,7 @@ export interface YoupiSignatureCheckResult {
   usedV2: boolean;
 }
 
-export const DEFAULT_MERCHANT_UPI_ID = 'mir-mohsin@ptyes';
+export const DEFAULT_MERCHANT_UPI_ID = '';
 export const DEFAULT_MERCHANT_UPI_NAME = 'JK ESPORTS';
 export const DEFAULT_WHATSAPP_SUPPORT_PHONE = '919149799368';
 
@@ -66,12 +66,12 @@ export interface MerchantUpiServerConfig {
 }
 
 export function getMerchantUpiServerConfig(): MerchantUpiServerConfig {
-  const rawUpi = (process.env.MERCHANT_UPI_ID || DEFAULT_MERCHANT_UPI_ID).trim();
+  const rawUpi = (process.env.MERCHANT_UPI_ID || '').trim();
   const rawName = (process.env.MERCHANT_UPI_NAME || DEFAULT_MERCHANT_UPI_NAME).trim();
   const rawWhatsapp = (process.env.WHATSAPP_SUPPORT_PHONE || DEFAULT_WHATSAPP_SUPPORT_PHONE)
     .replace(/\D/g, '');
   return {
-    upiId: rawUpi || DEFAULT_MERCHANT_UPI_ID,
+    upiId: rawUpi,
     merchantName: rawName || DEFAULT_MERCHANT_UPI_NAME,
     whatsappPhone: rawWhatsapp || DEFAULT_WHATSAPP_SUPPORT_PHONE,
   };
@@ -140,6 +140,7 @@ export function getYoupiServerConfig(): YoupiServerConfig {
   const configErrors: string[] = [];
   if (!urlCheck.valid && urlCheck.error) configErrors.push(urlCheck.error);
   if (!merchantId) configErrors.push('YOUPI_MERCHANT_ID is missing.');
+  if (!apiKey) configErrors.push('YOUPI_MERCHANT_API_KEY is missing.');
   if (!webhookSecret) configErrors.push('YOUPI_WEBHOOK_SECRET is missing.');
 
   const hasBaseUrl = urlCheck.valid;
@@ -162,7 +163,7 @@ export function getYoupiServerConfig(): YoupiServerConfig {
     hasMerchantId,
     hasApiKey,
     hasWebhookSecret,
-    isConfigured: hasBaseUrl && hasMerchantId && hasWebhookSecret,
+    isConfigured: hasBaseUrl && hasMerchantId && hasApiKey && hasWebhookSecret,
     configErrors,
   };
 }
@@ -384,8 +385,6 @@ export function parseYoupiWebhookBody(
     event === 'CANCELLED'
   ) {
     settlementState = 'FAILED';
-  } else if (event === 'RECONCILED') {
-    settlementState = 'RECONCILED';
   }
 
   const currency = String(nestedData.currency || root.currency || 'INR')
@@ -404,12 +403,12 @@ export function parseYoupiWebhookBody(
     amountPaise = Math.round(rawAmountPaise);
     amountInr = Math.round(amountPaise / 100);
   } else if (Number.isFinite(rawAmountInr) && rawAmountInr > 0) {
-    amountInr = Math.round(rawAmountInr);
-    amountPaise = amountInr * 100;
+    amountInr = rawAmountInr;
+    amountPaise = Math.round(rawAmountInr * 100);
   } else if (Number.isFinite(rawGenericAmount) && rawGenericAmount > 0) {
     // YouPI-PG's documented "amount" field is INR (e.g. "499.00").
     // Paise must arrive explicitly through amountPaise to avoid ₹100/₹500 being misread.
-    amountInr = Math.round(rawGenericAmount);
+    amountInr = rawGenericAmount;
     amountPaise = Math.round(rawGenericAmount * 100);
   }
 
@@ -485,11 +484,7 @@ export function classifyYoupiPaymentSettlement(input: {
   }
 
   const expectedPaise = Math.round(expectedAmountInr * 100);
-  if (
-    parsed.amountPaise > 0 &&
-    parsed.amountPaise !== expectedPaise &&
-    parsed.amountInr !== Math.round(expectedAmountInr)
-  ) {
+  if (parsed.amountPaise <= 0 || parsed.amountPaise !== expectedPaise) {
     return {
       action: 'ignore_mismatch',
       settlementState: 'NOT_RECONCILED',
@@ -514,9 +509,7 @@ export function classifyYoupiPaymentSettlement(input: {
   // Manual UPI / OBSERVED_SUCCESS / NOT_RECONCILED / MANUAL_REVIEW must NEVER auto-credit.
   // Deposits remain pending until actual bank payment is independently verified (RECONCILED + settlementState=RECONCILED or Admin verification).
   if (
-    parsed.event === 'OBSERVED_SUCCESS' ||
-    parsed.event === 'MANUAL_REVIEW' ||
-    parsed.event === 'PENDING' ||
+    parsed.event !== 'RECONCILED' ||
     parsed.settlementState !== 'RECONCILED'
   ) {
     return {
@@ -569,6 +562,7 @@ export async function createYoupiGatewayOrder(input: {
     'Content-Type': 'application/json',
     'Idempotency-Key': input.idempotencyKey,
     'X-Merchant-Id': config.merchantId,
+    'X-Merchant-Key': config.apiKey,
   };
 
   const controller = new AbortController();
@@ -638,6 +632,7 @@ export async function fetchYoupiGatewayStatus(input: {
 
   const headers: Record<string, string> = {
     'X-Merchant-Id': config.merchantId,
+    'X-Merchant-Key': config.apiKey,
   };
 
   const controller = new AbortController();
