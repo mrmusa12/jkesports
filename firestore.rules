@@ -293,6 +293,31 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidWalletLedgerEntry(data) {
+      return data.keys().hasAll([
+          'id', 'userId', 'userName', 'type', 'direction', 'amount',
+          'balanceBefore', 'balanceAfter', 'actorUid', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'userName', 'type', 'direction', 'amount',
+          'balanceBefore', 'balanceAfter', 'referenceId', 'actorUid', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.userId) &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 60 &&
+        data.type in ['deposit', 'withdraw', 'admin_adjust'] &&
+        data.direction in ['credit', 'debit'] &&
+        data.amount is number && data.amount > 0 && data.amount <= 1000000 &&
+        data.balanceBefore is number && data.balanceBefore >= 0 &&
+        data.balanceAfter is number && data.balanceAfter >= 0 &&
+        ((data.direction == 'credit' && data.balanceAfter == data.balanceBefore + data.amount) ||
+         (data.direction == 'debit' && data.balanceAfter == data.balanceBefore - data.amount)) &&
+        (!('referenceId' in data) || (data.referenceId is string && data.referenceId.size() <= 128)) &&
+        isValidId(data.actorUid) &&
+        data.actorUid == request.auth.uid &&
+        data.createdAt is timestamp;
+    }
+
     // --- Collection Rules ---
 
     match /admins/{uid} {
@@ -518,6 +543,16 @@ service cloud.firestore {
         );
         allow update: if isValidId(matchId) && isValidId(uid) && isAdmin() && isValidParticipant(incoming());
       }
+    }
+
+    match /wallet_ledger/{entryId} {
+      allow get: if isValidId(entryId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(entryId) && isAdmin() &&
+        isValidWalletLedgerEntry(incoming()) &&
+        incoming().id == entryId &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
     }
 
     match /transactions/{txId} {
