@@ -256,7 +256,7 @@ export function AdminPage({
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState('');
   const [errorToast, setErrorToast] = useState('');
-  const [youpiBusy, setYoupiBusy] = useState(false);
+  const [backupBusy, setYoupiBusy] = useState(false);
   const [depBusyId, setDepBusyId] = useState<string | null>(null);
 
   // Deposits filter & Approve/Reject modal
