@@ -597,6 +597,9 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
                   Amount: <strong className="text-white">₹{activeOrder.deposit.amount}</strong> ·{' '}
                   <SettlementBadge state={activeOrder.deposit.settlementState} />
                 </p>
+                {activeOrder.deposit.rejectionReason && (
+                  <p className="text-xs text-amber-300">Pending review: {activeOrder.deposit.rejectionReason}</p>
+                )}
                 <div className="flex flex-wrap gap-2">
                   {isSafeHttpUrl(activeOrder.checkoutUrl) && (
                     <a
@@ -980,7 +983,9 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
                       {d.createdAt?.toDate ? formatIstDateTime(d.createdAt.toDate()) : ''} · {d.referenceNote}
                     </p>
                     {d.rejectionReason && (
-                      <p className="text-xs text-red-400 mt-1">Rejected: {d.rejectionReason}</p>
+                      <p className={`text-xs mt-1 ${d.status === 'pending' ? 'text-amber-300' : 'text-red-400'}`}>
+                        {d.status === 'pending' ? 'Pending review: ' : 'Rejected: '}{d.rejectionReason}
+                      </p>
                     )}
                   </div>
                   <div className="flex items-center gap-2">
