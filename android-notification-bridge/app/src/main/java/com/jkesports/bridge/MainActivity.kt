@@ -41,7 +41,7 @@ class MainActivity : ComponentActivity() {
  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
   Text("JK ESPORTS Payment Bridge",style=MaterialTheme.typography.headlineSmall)
   Text("Choose which app notifications this phone may monitor. Google Messages monitoring observes notifications only; it does not request SMS inbox permission.")
-  Card(Modifier.fillMaxWidth(), colors=CardDefaults.cardColors(containerColor=if(connected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)) { Text(if(connected) "✓ WEBSITE CONNECTED\\n"+bridgeStatus else "WEBSITE STATUS\\n"+bridgeStatus, modifier=Modifier.padding(14.dp), style=MaterialTheme.typography.bodyMedium) }
+  Card(Modifier.fillMaxWidth(), colors=CardDefaults.cardColors(containerColor=if(connected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)) { Text(if(connected) "✓ WEBSITE CONNECTED\n"+bridgeStatus else "WEBSITE STATUS\n"+bridgeStatus, modifier=Modifier.padding(14.dp), style=MaterialTheme.typography.bodyMedium) }
   OutlinedTextField(value=pairingCode,onValueChange={ pairingCode=it.filter(Char::isDigit).take(6) },label={ Text("6-digit admin pairing code") },singleLine=true)
   Button(enabled=!pairingBusy && !connected,onClick={
    if(pairingCode.length!=6) {
@@ -57,7 +57,8 @@ class MainActivity : ComponentActivity() {
     }
    }
   }) { Text(if(pairingBusy) "Connecting..." else if(connected) "Connected ✓" else "Connect to jkesports.live") }
-  Text("Pairing codes expire after 10 minutes. If rejected, generate a new code on the website.")
+  if(connected) OutlinedButton(onClick={ BridgeApi.clearSavedToken(context); connected=false; bridgeStatus="Connection token cleared. Generate a fresh code in website admin and connect again." }) { Text("Reset connection / Pair again") }
+  Text("Pairing codes expire after 10 minutes. If rejected, generate a new code on the website admin panel.")
   Text("Notification Access: "+if(enabled) "Enabled" else "Not enabled")
   Button(onClick={context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}) { Text("Open Notification Access settings") }
   Text("Apps",style=MaterialTheme.typography.titleMedium)
