@@ -1721,6 +1721,44 @@ export async function getYoupiPublicStatus(): Promise<YoupiPublicStatus> {
   };
 }
 
+export async function createUpiGatewayDepositOrder(
+  amount: number,
+  idempotencyKey = ''
+): Promise<{ deposit: DepositRequest; orderId: string; checkoutUrl: string }> {
+  const idToken = await getFirebaseIdTokenSafe();
+  if (!idToken) throw new Error('Please sign in to add money.');
+  const cleanAmt = Math.round(amount);
+  const idem = idempotencyKey.trim() || `upi_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  const res = await fetch('/api/payments/upi-gateway/create-order', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+      'Idempotency-Key': idem,
+    },
+    body: JSON.stringify({ amount: cleanAmt, idempotencyKey: idem }),
+  });
+  const responseText = await res.text();
+  let data: { error?: string; deposit?: StoredDeposit; orderId?: string; checkoutUrl?: string };
+  try { data = JSON.parse(responseText) as typeof data; }
+  catch {
+    throw new Error(`UPI Gateway returned an invalid response (HTTP ${res.status}).`);
+  }
+  if (!res.ok || !data.deposit) {
+    throw new Error(data.error || `Could not create UPI Gateway order (HTTP ${res.status}).`);
+  }
+  const db = loadDb();
+  if (!db.deposits.some((d) => d.id === data.deposit!.id)) {
+    db.deposits.unshift(data.deposit);
+    saveDb(db);
+  }
+  return {
+    deposit: toDeposit(data.deposit),
+    orderId: data.orderId || data.deposit.orderId || data.deposit.id,
+    checkoutUrl: data.checkoutUrl || data.deposit.checkoutUrl || '',
+  };
+}
+
 export async function createYoupiDepositOrder(
   amount: number,
   idempotencyKey = ''
@@ -1818,7 +1856,7 @@ export async function submitYoupiManualUtr(input: {
 export async function syncYoupiDepositStatus(orderId: string): Promise<DepositRequest | null> {
   const idToken = await getFirebaseIdTokenSafe();
   if (!idToken) return null;
-  const res = await fetch(`/api/payments/youpi/status/${encodeURIComponent(orderId)}`, {
+  const res = await fetch(`/api/payments/upi-gateway/status/${encodeURIComponent(orderId)}`, {
     headers: { Authorization: `Bearer ${idToken}` },
   });
   if (!res.ok) return null;
