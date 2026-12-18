@@ -132,18 +132,45 @@ export interface YoupiPublicStatus {
   youpiLiveEnabled: boolean;
   verificationTestsPassed: boolean;
   lastTestRunAtMs?: number;
+  minDepositInr?: number;
+  maxDepositInr?: number;
   merchantUpiId?: string;
   merchantUpiName?: string;
   whatsappSupportPhone?: string;
   autoVerificationFeedConnected?: boolean;
 }
 
+export interface YoupiAdminConnectivityCheck {
+  checkedAtMs: number;
+  reachable: boolean;
+  statusCode?: number;
+  latencyMs?: number;
+  service?: string;
+  error?: string;
+}
+
+export interface YoupiAdminStats {
+  totalOrders: number;
+  approvedCount: number;
+  approvedVolumeInr: number;
+  pendingCount: number;
+  rejectedCount: number;
+  duplicateBlockedCount: number;
+  processedWebhookCount: number;
+  rejectedWebhookSigCount: number;
+}
+
 export interface YoupiAdminStatus {
   hasBaseUrl: boolean;
   baseUrlHost: string;
   hasMerchantId: boolean;
+  maskedMerchantId: string;
+  merchantName: string;
   hasApiKey: boolean;
   hasWebhookSecret: boolean;
+  amountUnit: 'paise' | 'inr';
+  minDepositInr: number;
+  maxDepositInr: number;
   isConfigured: boolean;
   configErrors: string[];
   youpiLiveEnabled: boolean;
@@ -151,8 +178,11 @@ export interface YoupiAdminStatus {
   verificationTestsPassed: boolean;
   lastTestReport: YoupiVerificationReport | null;
   webhookUrlPath: string;
+  webhookVerificationActive: boolean;
   merchantUpiId?: string;
   autoVerificationFeedConnected?: boolean;
+  apiHealth?: YoupiAdminConnectivityCheck;
+  stats: YoupiAdminStats;
   persistentStorage: {
     dataDir: string;
     isRenderDisk: boolean;

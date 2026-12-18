@@ -52,10 +52,15 @@ import {
   fetchYoupiGatewayStatus,
   getMerchantUpiServerConfig,
   getYoupiServerConfig,
+  maskMerchantId,
   normalizeUtrNumber,
   parseYoupiWebhookBody,
+  probeYoupiGatewayHealth,
   runYoupiVerificationTests,
+  validateYoupiDepositAmount,
   verifyYoupiWebhookSignatures,
+  YOUPI_MAX_DEPOSIT_INR,
+  YOUPI_MIN_DEPOSIT_INR,
   type YoupiSettlementState,
   type YoupiVerificationReport,
 } from './src/lib/youpiPgEngine.ts';
@@ -716,16 +721,18 @@ function writeJsonAtomic(filePath: string, data: unknown): void {
 function readFinanceState(): ServerFinanceState {
   const now = Date.now();
   const parsed = readJsonAtomic<Partial<ServerFinanceState>>(FINANCE_FILE, () => ({}));
+  const parsedMin = Number(parsed.minDepositInr);
+  const normalizedMin =
+    Number.isFinite(parsedMin) && parsedMin >= YOUPI_MIN_DEPOSIT_INR && parsedMin !== 50
+      ? Math.min(YOUPI_MAX_DEPOSIT_INR, Math.round(parsedMin))
+      : YOUPI_MIN_DEPOSIT_INR;
   return {
     version: 4,
     deposits: Array.isArray(parsed.deposits) ? parsed.deposits : [],
     withdrawals: Array.isArray(parsed.withdrawals) ? parsed.withdrawals : [],
     transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
     referrals: Array.isArray(parsed.referrals) ? parsed.referrals : [],
-    minDepositInr:
-      Number.isFinite(Number(parsed.minDepositInr)) && Number(parsed.minDepositInr) >= 1
-        ? Math.round(Number(parsed.minDepositInr))
-        : 50,
+    minDepositInr: normalizedMin,
     youpiLiveEnabled: Boolean(parsed.youpiLiveEnabled),
     youpiTestReport:
       parsed.youpiTestReport && typeof parsed.youpiTestReport === 'object'
@@ -1626,6 +1633,7 @@ async function startServer() {
       const timestampHeader = String(req.headers['x-gateway-timestamp'] || '');
       const eventHeader = String(req.headers['x-gateway-event'] || '');
       const deliveryIdHeader = String(req.headers['x-gateway-delivery-id'] || '');
+      const merchantIdHeader = String(req.headers['x-merchant-id'] || '');
 
       const sigCheck = verifyYoupiWebhookSignatures({
         rawBody,
@@ -1657,9 +1665,22 @@ async function startServer() {
       const parsed = parseYoupiWebhookBody(jsonBody, {
         eventHeader,
         deliveryIdHeader,
+        merchantIdHeader,
       });
       if (!parsed || (!parsed.orderId && !parsed.gatewayPaymentId)) {
         res.status(400).json({ error: 'Webhook missing orderId or paymentId.' });
+        return;
+      }
+
+      if (cfg.merchantId && parsed.merchantId && parsed.merchantId !== cfg.merchantId) {
+        await appendAuditLog({
+          actorUid: 'youpi_webhook',
+          actorRole: 'system',
+          action: 'YOUPI_WEBHOOK_MERCHANT_MISMATCH',
+          targetId: parsed.orderId || parsed.gatewayPaymentId,
+          details: `Rejected webhook for unexpected merchantId (${maskMerchantId(parsed.merchantId)})`,
+        });
+        res.status(401).json({ error: 'Webhook Merchant ID verification failed.' });
         return;
       }
 
@@ -1704,6 +1725,8 @@ async function startServer() {
               expectedAmountInr: dep.amount,
               expectedCurrency: 'INR',
               expectedPayeeVpa: dep.merchantUpiId || merchantCfg.upiId,
+              expectedMerchantId: cfg.merchantId,
+              expectedOrderId: dep.orderId,
             });
 
             if (decision.action === 'ignore_mismatch') {
@@ -2427,7 +2450,8 @@ async function startServer() {
     const fin = await withFinanceLock(() => readFinanceState());
     const youpiLiveEnabled = isYoupiLiveActive(fin);
     res.json({
-      minDepositInr: fin.minDepositInr,
+      minDepositInr: Math.max(YOUPI_MIN_DEPOSIT_INR, Math.min(YOUPI_MAX_DEPOSIT_INR, fin.minDepositInr)),
+      maxDepositInr: YOUPI_MAX_DEPOSIT_INR,
       merchantUpiId: merchantCfg.upiId,
       merchantUpiName: merchantCfg.merchantName,
       whatsappSupportPhone: merchantCfg.whatsappPhone,
@@ -2447,14 +2471,15 @@ async function startServer() {
       const fin = readFinanceState();
       if (Number.isFinite(Number(req.body?.minDepositInr))) {
         fin.minDepositInr = Math.max(
-          1,
-          Math.min(100000, Math.round(Number(req.body.minDepositInr)))
+          YOUPI_MIN_DEPOSIT_INR,
+          Math.min(YOUPI_MAX_DEPOSIT_INR, Math.round(Number(req.body.minDepositInr)))
         );
       }
       fin.updatedAtMs = Date.now();
       writeFinanceState(fin);
       return {
         minDepositInr: fin.minDepositInr,
+        maxDepositInr: YOUPI_MAX_DEPOSIT_INR,
         youpiLiveEnabled: isYoupiLiveActive(fin),
       };
     });
@@ -2526,15 +2551,16 @@ async function startServer() {
             },
           };
         }
-        if (
-          !Number.isFinite(amountInr) ||
-          amountInr < fin.minDepositInr ||
-          amountInr > 100000
-        ) {
+        const amtCheck = validateYoupiDepositAmount(
+          Number(req.body?.amount),
+          fin.minDepositInr,
+          YOUPI_MAX_DEPOSIT_INR
+        );
+        if (!amtCheck.valid) {
           return {
             status: 400,
             body: {
-              error: `Deposit amount must be between ₹${fin.minDepositInr} and ₹1,00,000.`,
+              error: amtCheck.error || `Deposit amount must be between ₹${YOUPI_MIN_DEPOSIT_INR} and ₹${YOUPI_MAX_DEPOSIT_INR.toLocaleString('en-IN')}.`,
             },
           };
         }
@@ -2739,10 +2765,17 @@ async function startServer() {
           };
         }
 
-        if (!Number.isFinite(amount) || amount < fin.minDepositInr || amount > 100000) {
+        const amtCheck = validateYoupiDepositAmount(
+          Number(req.body?.amount),
+          fin.minDepositInr,
+          YOUPI_MAX_DEPOSIT_INR
+        );
+        if (!amtCheck.valid) {
           return {
             status: 400,
-            body: { error: `Amount must be between ₹${fin.minDepositInr} and ₹1,00,000.` },
+            body: {
+              error: amtCheck.error || `Amount must be between ₹${YOUPI_MIN_DEPOSIT_INR} and ₹${YOUPI_MAX_DEPOSIT_INR.toLocaleString('en-IN')}.`,
+            },
           };
         }
 
@@ -2892,6 +2925,8 @@ async function startServer() {
             expectedAmountInr: dep.amount,
             expectedCurrency: 'INR',
             expectedPayeeVpa: dep.merchantUpiId || merchantCfg.upiId,
+            expectedMerchantId: cfg.merchantId,
+            expectedOrderId: dep.orderId,
           });
           dep.gatewayEvent = remoteParsed.event;
           dep.settlementState = decision.settlementState;
@@ -3071,16 +3106,33 @@ async function startServer() {
     if (!requireAdminAuth(req, res)) return;
     const cfg = getYoupiServerConfig();
     const merchantCfg = getMerchantUpiServerConfig();
-    const fin = await withFinanceLock(() => readFinanceState());
+    const [fin, sec, apiHealth] = await Promise.all([
+      withFinanceLock(() => readFinanceState()),
+      withSecurityLock(() => readSecurityState()),
+      probeYoupiGatewayHealth(cfg),
+    ]);
     const liveActive = isYoupiLiveActive(fin);
+    const approvedDeposits = fin.deposits.filter((d) => d.status === 'approved');
+    const pendingDeposits = fin.deposits.filter((d) => d.status === 'pending');
+    const rejectedDeposits = fin.deposits.filter((d) => d.status === 'rejected');
+    const duplicateBlockedCount = sec.alerts.filter((a) => a.type === 'duplicate_utr').length;
+    const rejectedWebhookSigCount = sec.auditLogs.filter(
+      (l) => l.action === 'YOUPI_WEBHOOK_SIG_REJECTED' || l.action === 'YOUPI_WEBHOOK_MERCHANT_MISMATCH'
+    ).length;
+
     res.json({
       merchantUpiId: merchantCfg.upiId,
+      merchantName: merchantCfg.merchantName,
       autoVerificationFeedConnected: liveActive,
       hasBaseUrl: cfg.hasBaseUrl,
       baseUrlHost: cfg.baseUrlHost,
       hasMerchantId: cfg.hasMerchantId,
+      maskedMerchantId: maskMerchantId(cfg.merchantId),
       hasApiKey: cfg.hasApiKey,
       hasWebhookSecret: cfg.hasWebhookSecret,
+      amountUnit: cfg.amountUnit,
+      minDepositInr: fin.minDepositInr,
+      maxDepositInr: YOUPI_MAX_DEPOSIT_INR,
       isConfigured: cfg.isConfigured,
       configErrors: cfg.configErrors,
       youpiLiveEnabled: liveActive,
@@ -3088,11 +3140,230 @@ async function startServer() {
       verificationTestsPassed: Boolean(fin.youpiTestReport?.allPassed),
       lastTestReport: fin.youpiTestReport,
       webhookUrlPath: '/api/webhooks/youpi',
+      webhookVerificationActive: cfg.hasWebhookSecret,
+      apiHealth,
+      stats: {
+        totalOrders: fin.deposits.length,
+        approvedCount: approvedDeposits.length,
+        approvedVolumeInr: approvedDeposits.reduce((s, d) => s + (d.amount || 0), 0),
+        pendingCount: pendingDeposits.length,
+        rejectedCount: rejectedDeposits.length,
+        duplicateBlockedCount,
+        processedWebhookCount: fin.processedWebhookDeliveryIds.length,
+        rejectedWebhookSigCount,
+      },
       persistentStorage: {
         dataDir: AUTH_DATA_DIR,
         isRenderDisk: IS_RENDER_PERSISTENT_DISK,
       },
     });
+  });
+
+  app.post('/api/admin/youpi/reconcile/:id', async (req, res) => {
+    const admin = requireAdminAuth(req, res);
+    if (!admin) return;
+    const depId = req.params.id;
+    const cfg = getYoupiServerConfig();
+
+    const targetDep = await withFinanceLock(() => {
+      const fin = readFinanceState();
+      return fin.deposits.find((d) => d.id === depId || d.orderId === depId) || null;
+    });
+    if (!targetDep) {
+      res.status(404).json({ error: 'Deposit record not found.' });
+      return;
+    }
+    if (!targetDep.gatewayPaymentId) {
+      res.status(400).json({ error: 'Deposit has no YouPI-PG gateway payment ID; verify manually via bank statement.' });
+      return;
+    }
+    if (!cfg.isConfigured) {
+      res.status(400).json({ error: cfg.configErrors[0] || 'YouPI-PG credentials not configured.' });
+      return;
+    }
+
+    const remoteParsed = await fetchYoupiGatewayStatus({
+      config: cfg,
+      gatewayPaymentId: targetDep.gatewayPaymentId,
+    }).catch(() => null);
+
+    if (!remoteParsed) {
+      res.status(502).json({ error: 'Could not retrieve status from YouPI-PG API.' });
+      return;
+    }
+
+    const outcome = await withUsersLock(async () =>
+      withFinanceLock(async () =>
+        withTournamentLock(() => {
+          const fin = readFinanceState();
+          const uState = readUsersState();
+          const tState = readTournamentState();
+          const dep = fin.deposits.find((d) => d.id === targetDep.id);
+          if (!dep) return { status: 404, body: { error: 'Deposit not found.' } };
+          if (dep.status !== 'pending' || dep.creditedAtMs) {
+            return { status: 200, body: { deposit: dep, message: `Deposit already ${dep.status}.` } };
+          }
+          const merchantCfg = getMerchantUpiServerConfig();
+          const decision = classifyYoupiPaymentSettlement({
+            parsed: remoteParsed,
+            expectedAmountInr: dep.amount,
+            expectedCurrency: 'INR',
+            expectedPayeeVpa: dep.merchantUpiId || merchantCfg.upiId,
+            expectedMerchantId: cfg.merchantId,
+            expectedOrderId: dep.orderId,
+          });
+          dep.gatewayEvent = remoteParsed.event;
+          dep.settlementState = decision.settlementState;
+          if (decision.action === 'mark_rejected') {
+            dep.status = 'rejected';
+            dep.rejectionReason = decision.reason;
+            dep.reviewedBy = admin.email;
+            dep.updatedAtMs = Date.now();
+            writeFinanceState(fin);
+            return { status: 200, body: { deposit: dep, message: decision.reason } };
+          }
+          if (decision.action === 'credit_eligible' && isYoupiLiveActive(fin)) {
+            const credited = creditDepositAtomically({
+              fin,
+              uState,
+              tState,
+              deposit: dep,
+              reviewerLabel: admin.email,
+              descriptionSuffix: `YouPI-PG Admin Reconciled (${dep.utrNumber || dep.orderId || dep.id})`,
+            });
+            if (!credited.ok) {
+              return { status: credited.status, body: { error: credited.error } };
+            }
+            return {
+              status: 200,
+              extraNotifs: credited.creditedNotifs,
+              body: { deposit: credited.deposit, message: 'Reconciled with YouPI-PG and credited wallet.' },
+            };
+          }
+          dep.updatedAtMs = Date.now();
+          writeFinanceState(fin);
+          return { status: 200, body: { deposit: dep, message: decision.reason } };
+        })
+      )
+    );
+
+    if ('extraNotifs' in outcome && Array.isArray(outcome.extraNotifs)) {
+      for (const n of outcome.extraNotifs) await pushServerNotification(n);
+    }
+    await appendAuditLog({
+      actorUid: admin.email,
+      actorRole: 'admin',
+      action: 'YOUPI_ADMIN_RECONCILE',
+      targetId: targetDep.id,
+      details: String((outcome.body as { message?: string; error?: string }).message || (outcome.body as { error?: string }).error || 'Reconciliation checked'),
+    });
+    res.status(outcome.status).json(outcome.body);
+  });
+
+  app.get('/api/admin/backup/export', async (req, res) => {
+    const admin = requireAdminAuth(req, res);
+    if (!admin) return;
+    const snapshot = await withUsersLock(async () =>
+      withFinanceLock(async () =>
+        withTournamentLock(async () =>
+          withSecurityLock(async () =>
+            withNotifLock(() => {
+              const files: Record<string, unknown> = {
+                usersState: readUsersState(),
+                financeState: readFinanceState(),
+                tournamentState: readTournamentState(),
+                championshipState: readChampionshipState(),
+                securityState: readSecurityState(),
+                notificationsState: readNotificationsState(),
+              };
+              const serialized = JSON.stringify(files);
+              return {
+                version: 1,
+                exportedAtIso: new Date().toISOString(),
+                dataDir: AUTH_DATA_DIR,
+                isRenderDisk: IS_RENDER_PERSISTENT_DISK,
+                sha256: crypto.createHash('sha256').update(serialized, 'utf8').digest('hex'),
+                files,
+              };
+            })
+          )
+        )
+      )
+    );
+    await appendAuditLog({
+      actorUid: admin.email,
+      actorRole: 'admin',
+      action: 'ADMIN_BACKUP_EXPORTED',
+      details: `Exported verified JSON snapshot (${snapshot.sha256.slice(0, 12)})`,
+    });
+    res.json(snapshot);
+  });
+
+  app.post('/api/admin/backup/restore', async (req, res) => {
+    const admin = requireAdminAuth(req, res);
+    if (!admin) return;
+    const payload = req.body as {
+      sha256?: string;
+      files?: Record<string, unknown>;
+    } | null;
+    if (!payload || !payload.files || typeof payload.files !== 'object') {
+      res.status(400).json({ error: 'Invalid backup archive payload.' });
+      return;
+    }
+    if (typeof payload.sha256 === 'string' && payload.sha256.trim()) {
+      const computed = crypto
+        .createHash('sha256')
+        .update(JSON.stringify(payload.files), 'utf8')
+        .digest('hex');
+      if (computed !== payload.sha256.trim().toLowerCase()) {
+        res.status(400).json({ error: 'Backup SHA-256 checksum mismatch.' });
+        return;
+      }
+    }
+
+    const restoredSections: string[] = [];
+    await withUsersLock(async () =>
+      withFinanceLock(async () =>
+        withTournamentLock(async () =>
+          withSecurityLock(async () =>
+            withNotifLock(() => {
+              const files = payload.files!;
+              if (files.usersState && typeof files.usersState === 'object') {
+                writeUsersState(files.usersState as ServerUsersState);
+                restoredSections.push('users');
+              }
+              if (files.financeState && typeof files.financeState === 'object') {
+                writeFinanceState(files.financeState as ServerFinanceState);
+                restoredSections.push('finance');
+              }
+              if (files.tournamentState && typeof files.tournamentState === 'object') {
+                writeTournamentState(files.tournamentState as ServerTournamentState);
+                restoredSections.push('tournaments');
+              }
+              if (files.championshipState && typeof files.championshipState === 'object') {
+                writeChampionshipState(files.championshipState as ServerChampionshipConfig);
+                restoredSections.push('championship');
+              }
+              if (files.securityState && typeof files.securityState === 'object') {
+                writeSecurityState(files.securityState as ServerSecurityState);
+                restoredSections.push('security');
+              }
+              if (files.notificationsState && typeof files.notificationsState === 'object') {
+                writeNotificationsState(files.notificationsState as ServerNotificationsState);
+                restoredSections.push('notifications');
+              }
+            })
+          )
+        )
+      )
+    );
+    await appendAuditLog({
+      actorUid: admin.email,
+      actorRole: 'admin',
+      action: 'ADMIN_BACKUP_RESTORED',
+      details: `Restored sections: ${restoredSections.join(', ') || 'none'}`,
+    });
+    res.json({ ok: true, restoredSections });
   });
 
   app.post('/api/admin/youpi/run-tests', async (req, res) => {

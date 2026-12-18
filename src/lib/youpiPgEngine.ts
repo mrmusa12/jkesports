@@ -58,6 +58,33 @@ export interface YoupiSignatureCheckResult {
 export const DEFAULT_MERCHANT_UPI_ID = '';
 export const DEFAULT_MERCHANT_UPI_NAME = 'JK ESPORTS';
 export const DEFAULT_WHATSAPP_SUPPORT_PHONE = '919149799368';
+export const YOUPI_MIN_DEPOSIT_INR = 30;
+export const YOUPI_MAX_DEPOSIT_INR = 1000;
+
+export function validateYoupiDepositAmount(
+  amountInr: number,
+  minDepositInr = YOUPI_MIN_DEPOSIT_INR,
+  maxDepositInr = YOUPI_MAX_DEPOSIT_INR
+): { valid: boolean; normalizedAmount: number; error?: string } {
+  const effectiveMin = Math.max(YOUPI_MIN_DEPOSIT_INR, Math.round(minDepositInr || YOUPI_MIN_DEPOSIT_INR));
+  const effectiveMax = Math.max(effectiveMin, Math.min(YOUPI_MAX_DEPOSIT_INR, Math.round(maxDepositInr || YOUPI_MAX_DEPOSIT_INR)));
+  const normalized = Math.round(Number(amountInr));
+  if (!Number.isFinite(Number(amountInr)) || normalized !== Number(amountInr) || normalized < effectiveMin || normalized > effectiveMax) {
+    return {
+      valid: false,
+      normalizedAmount: normalized,
+      error: `Deposit amount must be a whole INR amount between ₹${effectiveMin} and ₹${effectiveMax.toLocaleString('en-IN')} per transaction.`,
+    };
+  }
+  return { valid: true, normalizedAmount: normalized };
+}
+
+export function maskMerchantId(merchantId: string): string {
+  const clean = merchantId.trim();
+  if (!clean) return 'Not configured';
+  if (clean.length <= 12) return `${clean.slice(0, 4)}***`;
+  return `${clean.slice(0, 8)}...${clean.slice(-4)}`;
+}
 
 export interface MerchantUpiServerConfig {
   upiId: string;
@@ -79,6 +106,7 @@ export function getMerchantUpiServerConfig(): MerchantUpiServerConfig {
 
 export interface ParsedYoupiWebhook {
   event: YoupiWebhookEventName;
+  merchantId: string;
   orderId: string;
   gatewayPaymentId: string;
   deliveryId: string;
@@ -232,7 +260,27 @@ export function verifyYoupiWebhookSignatures(input: {
   let usedV1 = false;
   let usedV2 = false;
 
+  const normalizeTimestampMs = (tsNum: number): number =>
+    tsNum < 1_000_000_000_000 ? tsNum * 1000 : tsNum;
+
+  const validateTimestampWindow = (tsRaw: string): boolean => {
+    const tsNum = Number(tsRaw);
+    if (!Number.isFinite(tsNum) || tsNum <= 0) return false;
+    const maxSkew = input.maxSkewMs ?? 15 * 60 * 1000;
+    const now = input.nowMs ?? Date.now();
+    return Math.abs(now - normalizeTimestampMs(tsNum)) <= maxSkew;
+  };
+
   if (v1Raw) {
+    const tsRaw = (input.timestampHeader || '').trim();
+    if (tsRaw && !validateTimestampWindow(tsRaw)) {
+      return {
+        valid: false,
+        reason: 'Webhook timestamp outside acceptable replay window.',
+        usedV1: false,
+        usedV2: false,
+      };
+    }
     const providedHex = normalizeSignatureHex(v1Raw);
     if (!providedHex) {
       return {
@@ -276,9 +324,7 @@ export function verifyYoupiWebhookSignatures(input: {
         usedV2: false,
       };
     }
-    const maxSkew = input.maxSkewMs ?? 15 * 60 * 1000;
-    const now = input.nowMs ?? Date.now();
-    if (Math.abs(now - tsNum) > maxSkew) {
+    if (!validateTimestampWindow(tsRaw)) {
       return {
         valid: false,
         reason: 'Webhook timestamp outside acceptable replay window.',
@@ -323,6 +369,7 @@ export function parseYoupiWebhookBody(
   headers: {
     eventHeader?: string;
     deliveryIdHeader?: string;
+    merchantIdHeader?: string;
   } = {}
 ): ParsedYoupiWebhook | null {
   if (!rawJson || typeof rawJson !== 'object') return null;
@@ -351,6 +398,16 @@ export function parseYoupiWebhookBody(
       ? eventRaw
       : 'PENDING';
 
+  const merchantId = String(
+    headers.merchantIdHeader ||
+      nestedData.merchantId ||
+      nestedData.merchant_id ||
+      root.merchantId ||
+      root.merchant_id ||
+      ''
+  )
+    .trim()
+    .slice(0, 128);
   const orderId = String(nestedData.orderId || root.orderId || '').trim().slice(0, 128);
   const gatewayPaymentId = String(
     nestedData.paymentId || nestedData.id || root.paymentId || root.id || ''
@@ -458,6 +515,7 @@ export function parseYoupiWebhookBody(
 
   return {
     event,
+    merchantId,
     orderId,
     gatewayPaymentId,
     deliveryId,
@@ -478,10 +536,30 @@ export function classifyYoupiPaymentSettlement(input: {
   expectedAmountInr: number;
   expectedCurrency?: string;
   expectedPayeeVpa?: string;
+  expectedMerchantId?: string;
+  expectedOrderId?: string;
 }): YoupiDecisionResult {
   const { parsed, expectedAmountInr } = input;
   const expectedCurrency = (input.expectedCurrency || 'INR').toUpperCase();
   const expectedPayeeVpa = (input.expectedPayeeVpa || '').trim().toLowerCase();
+  const expectedMerchantId = (input.expectedMerchantId || '').trim();
+  const expectedOrderId = (input.expectedOrderId || '').trim();
+
+  if (expectedMerchantId && parsed.merchantId && parsed.merchantId !== expectedMerchantId) {
+    return {
+      action: 'ignore_mismatch',
+      settlementState: 'NOT_RECONCILED',
+      reason: `Merchant ID mismatch (expected ${maskMerchantId(expectedMerchantId)}, got ${maskMerchantId(parsed.merchantId)}).`,
+    };
+  }
+
+  if (expectedOrderId && parsed.orderId && parsed.orderId !== expectedOrderId) {
+    return {
+      action: 'ignore_mismatch',
+      settlementState: 'NOT_RECONCILED',
+      reason: `Order ID mismatch (expected ${expectedOrderId}, got ${parsed.orderId}).`,
+    };
+  }
 
   if (parsed.currency !== expectedCurrency) {
     return {
@@ -671,6 +749,56 @@ export async function fetchYoupiGatewayStatus(input: {
     if (!response.ok) return null;
     const json = await response.json().catch(() => null);
     return parseYoupiWebhookBody(json);
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export async function probeYoupiGatewayHealth(config: YoupiServerConfig): Promise<{
+  checkedAtMs: number;
+  reachable: boolean;
+  statusCode?: number;
+  latencyMs?: number;
+  service?: string;
+  error?: string;
+}> {
+  const checkedAtMs = Date.now();
+  if (!config.hasBaseUrl) {
+    return {
+      checkedAtMs,
+      reachable: false,
+      error: 'YOUPI_BASE_URL is not configured.',
+    };
+  }
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 6000);
+  const startedAt = Date.now();
+  try {
+    const headers: Record<string, string> = {};
+    if (config.merchantId) headers['X-Merchant-Id'] = config.merchantId;
+    const response = await fetch(`${config.baseUrl}/health`, {
+      method: 'GET',
+      headers,
+      signal: controller.signal,
+    });
+    const latencyMs = Date.now() - startedAt;
+    const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+    const statusText = String(data.status || '').toUpperCase();
+    return {
+      checkedAtMs,
+      reachable: response.ok && (!statusText || statusText === 'UP' || statusText === 'OK'),
+      statusCode: response.status,
+      latencyMs,
+      service: typeof data.service === 'string' ? data.service : undefined,
+      error: response.ok ? undefined : `Health endpoint returned HTTP ${response.status}`,
+    };
+  } catch (err) {
+    return {
+      checkedAtMs,
+      reachable: false,
+      latencyMs: Date.now() - startedAt,
+      error: err instanceof Error ? err.message : 'Unable to reach YouPI-PG health endpoint.',
+    };
   } finally {
     clearTimeout(timeout);
   }
@@ -1121,6 +1249,121 @@ export function runYoupiVerificationTests(): YoupiVerificationReport {
       'Manual UPI stays pending even with a RECONCILED webhook',
       passed,
       passed ? 'Manual UPI webhook cannot trigger wallet credit; admin bank verification remains required.' : 'Manual UPI was incorrectly eligible for automatic credit.'
+    );
+  }
+
+  // Case 14: Merchant ID & Order ID mismatch rejection
+  {
+    const wrongMerchant = parseYoupiWebhookBody(
+      {
+        event: 'RECONCILED',
+        data: {
+          merchantId: '00000000-0000-0000-0000-000000000000',
+          orderId: 'JKPG_ORDER_REAL',
+          paymentId: 'pay_merch_1',
+          method: 'UPI',
+          settlementState: 'RECONCILED',
+          amount: '100.00',
+          amountPaise: 10000,
+          currency: 'INR',
+          payeeVpa: 'merchant@upi',
+        },
+      },
+      { eventHeader: 'RECONCILED', merchantIdHeader: '00000000-0000-0000-0000-000000000000' }
+    );
+    const wrongOrder = parseYoupiWebhookBody(
+      {
+        event: 'RECONCILED',
+        data: {
+          merchantId: '388eec68-94d0-4853-9815-9994dd54db2e',
+          orderId: 'JKPG_ORDER_OTHER',
+          paymentId: 'pay_ord_1',
+          method: 'UPI',
+          settlementState: 'RECONCILED',
+          amount: '100.00',
+          amountPaise: 10000,
+          currency: 'INR',
+          payeeVpa: 'merchant@upi',
+        },
+      },
+      { eventHeader: 'RECONCILED' }
+    );
+    const merchDecision = wrongMerchant
+      ? classifyYoupiPaymentSettlement({
+          parsed: wrongMerchant,
+          expectedAmountInr: 100,
+          expectedCurrency: 'INR',
+          expectedPayeeVpa: 'merchant@upi',
+          expectedMerchantId: '388eec68-94d0-4853-9815-9994dd54db2e',
+          expectedOrderId: 'JKPG_ORDER_REAL',
+        })
+      : null;
+    const orderDecision = wrongOrder
+      ? classifyYoupiPaymentSettlement({
+          parsed: wrongOrder,
+          expectedAmountInr: 100,
+          expectedCurrency: 'INR',
+          expectedPayeeVpa: 'merchant@upi',
+          expectedMerchantId: '388eec68-94d0-4853-9815-9994dd54db2e',
+          expectedOrderId: 'JKPG_ORDER_REAL',
+        })
+      : null;
+    const passed =
+      merchDecision?.action === 'ignore_mismatch' &&
+      orderDecision?.action === 'ignore_mismatch';
+    addCase(
+      'merchant_and_order_id_verification',
+      'Merchant ID & Order ID mismatch rejection',
+      passed,
+      passed
+        ? 'Rejected webhook payloads carrying mismatched Merchant ID or Order ID.'
+        : 'Failed to reject mismatched Merchant ID or Order ID.'
+    );
+  }
+
+  // Case 15: Deposit limits (INR 30 - 1,000) and failed status handling
+  {
+    const belowMin = validateYoupiDepositAmount(29);
+    const atMin = validateYoupiDepositAmount(30);
+    const atMax = validateYoupiDepositAmount(1000);
+    const aboveMax = validateYoupiDepositAmount(1001);
+    const failedParsed = parseYoupiWebhookBody(
+      {
+        event: 'FAILED',
+        data: {
+          orderId: 'JKPG_FAIL_1',
+          paymentId: 'pay_fail_1',
+          method: 'UPI',
+          settlementState: 'FAILED',
+          amount: '50.00',
+          amountPaise: 5000,
+          currency: 'INR',
+          reason: 'UPI collect expired',
+        },
+      },
+      { eventHeader: 'FAILED' }
+    );
+    const failDecision = failedParsed
+      ? classifyYoupiPaymentSettlement({
+          parsed: failedParsed,
+          expectedAmountInr: 50,
+          expectedOrderId: 'JKPG_FAIL_1',
+        })
+      : null;
+    const passed =
+      !belowMin.valid &&
+      atMin.valid &&
+      atMax.valid &&
+      !aboveMax.valid &&
+      failDecision?.action === 'mark_rejected' &&
+      failDecision.settlementState === 'FAILED';
+    addCase(
+      'amount_limits_and_failed_payment_handling',
+      'INR 30-1,000 transaction bounds & FAILED webhook rejection',
+      passed,
+      passed
+        ? 'Enforced ₹30–₹1,000 transaction limits and marked FAILED webhook rejected without wallet credit.'
+        : 'Deposit bound or FAILED webhook check failed.'
     );
   }
 

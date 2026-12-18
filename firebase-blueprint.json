@@ -281,6 +281,38 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "reporterUid", "reporterName", "reportedFfUid", "reason", "status", "createdAt"]
+    },
+    "UtrLock": {
+      "title": "UtrLock",
+      "description": "Immutable uniqueness lock preventing duplicate UTR deposit approvals.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "normalizedUtr": { "type": "string", "minLength": 6, "maxLength": 40, "pattern": "^[A-Z0-9]{6,40}$" },
+        "depositId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "normalizedUtr", "depositId", "userId", "createdAt"]
+    },
+    "WalletLedgerEntry": {
+      "title": "WalletLedgerEntry",
+      "description": "Immutable wallet balance delta ledger for credits and debits.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "type": { "type": "string", "enum": ["deposit", "withdraw", "admin_adjust"] },
+        "direction": { "type": "string", "enum": ["credit", "debit"] },
+        "amount": { "type": "number" },
+        "balanceBefore": { "type": "number" },
+        "balanceAfter": { "type": "number" },
+        "referenceId": { "type": "string", "maxLength": 128 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "userName", "type", "direction", "amount", "balanceBefore", "balanceAfter", "actorUid", "createdAt"]
     }
   },
   "firestore": {
@@ -339,6 +371,14 @@
     "/reports/{reportId}": {
       "schema": { "$ref": "#/entities/PlayerReport" },
       "description": "Anti-cheat and support reports."
+    },
+    "/utr_locks/{lockId}": {
+      "schema": { "$ref": "#/entities/UtrLock" },
+      "description": "Unique UTR lock documents."
+    },
+    "/wallet_ledger/{entryId}": {
+      "schema": { "$ref": "#/entities/WalletLedgerEntry" },
+      "description": "Immutable wallet ledger audit entries."
     }
   }
 }

@@ -13,7 +13,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { formatIstDateTime, WHATSAPP_SUPPORT_NUMBER } from '../lib/constants';
+import { DEPOSIT_AMOUNTS, formatIstDateTime, WHATSAPP_SUPPORT_NUMBER } from '../lib/constants';
 import { InrAmount } from '../components/InrAmount';
 import { ReferAndEarnCard } from '../components/ReferAndEarnCard';
 import {
@@ -192,8 +192,8 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
     );
   }
 
-  const minDep = settings.minDeposit || 50;
-  const minWd = settings.minWithdrawal || 101;
+  const minDep = Math.max(30, youpiStatus.minDepositInr || settings.minDeposit || 30);
+  const maxDep = youpiStatus.maxDepositInr || 1000;
 
   const handleCreateYoupiOrder = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -210,8 +210,11 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
       return;
     }
     const amt = Math.round(Number(depositAmount));
-    if (!Number.isFinite(amt) || amt < minDep || amt > 100000) {
-      setFeedback({ type: 'err', text: `Deposit amount must be between ₹${minDep} and ₹1,00,000.` });
+    if (!Number.isFinite(amt) || amt < minDep || amt > maxDep) {
+      setFeedback({
+        type: 'err',
+        text: `Deposit amount must be between ₹${minDep} and ₹${maxDep.toLocaleString('en-IN')} per transaction.`,
+      });
       return;
     }
     if (!depIdempotencyRef.current) {
@@ -225,7 +228,7 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
       await loadWalletData();
       setFeedback({
         type: 'ok',
-        text: `Payment order ${created.orderId} created for ₹${amt}. Complete payment on checkout and wait for bank settlement verification.`,
+        text: `Payment order ${created.orderId} created for ₹${amt}. Complete payment on checkout — your wallet credits automatically once bank settlement is verified.`,
       });
     } catch (err: unknown) {
       depIdempotencyRef.current = '';
@@ -288,14 +291,22 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
     }
   };
 
-  const handleSyncOrderStatus = async (orderId: string) => {
+  const minWd = settings.minWithdrawal || 101;
+
+  const handleSyncOrderStatus = useCallback(async (orderId: string) => {
     setSyncingOrderId(orderId);
     setFeedback(null);
     try {
       const updated = await syncYoupiDepositStatus(orderId);
       await Promise.all([refreshProfile(), loadWalletData()]);
       if (updated) {
-        if (activeOrder?.orderId === orderId) {
+        if (updated.status === 'pending') {
+          setActiveOrder((prev) =>
+            prev?.orderId === orderId
+              ? { ...prev, deposit: updated }
+              : { deposit: updated, orderId, checkoutUrl: updated.checkoutUrl || '' }
+          );
+        } else if (activeOrder?.orderId === orderId) {
           setActiveOrder((prev) => (prev ? { ...prev, deposit: updated } : null));
         }
         setFeedback({
@@ -311,7 +322,16 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
     } finally {
       setSyncingOrderId(null);
     }
-  };
+  }, [activeOrder?.orderId, loadWalletData, refreshProfile]);
+
+  useEffect(() => {
+    if (!profile || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const returnedOrderId = (params.get('orderId') || '').trim();
+    if (!returnedOrderId) return;
+    window.history.replaceState({}, document.title, window.location.pathname);
+    void handleSyncOrderStatus(returnedOrderId);
+  }, [profile, handleSyncOrderStatus]);
 
   // Keep an active hosted checkout synchronized while the player is on the wallet page.
   // This only refreshes server-verified status; it never credits the wallet in the browser.
@@ -491,7 +511,7 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
               <div>
                 <h2 className="font-display text-xl font-bold text-white">Add Money via YouPI-PG</h2>
                 <p className="text-xs text-zinc-400 mt-1">
-                  Min ₹{minDep} · Max ₹1,00,000 · Server-verified order &amp; idempotency protection
+                  Min ₹{minDep} · Max ₹{maxDep.toLocaleString('en-IN')} · Server-verified order &amp; idempotency protection
                 </p>
               </div>
               {youpiStatus.youpiLiveEnabled ? (
@@ -520,7 +540,7 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
 
             <form onSubmit={handleCreateYoupiOrder} className="space-y-4">
               <div className="flex flex-wrap gap-2">
-                {[50, 100, 200, 500, 1000].map((preset) => (
+                {DEPOSIT_AMOUNTS.filter((p) => p >= minDep && p <= maxDep).map((preset) => (
                   <button
                     key={preset}
                     type="button"
@@ -538,24 +558,24 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
 
               <div>
                 <label className="block text-xs font-medium text-zinc-400 mb-1.5">
-                  Enter Custom Amount (₹ INR)
+                  Enter Custom Amount (₹{minDep} – ₹{maxDep.toLocaleString('en-IN')})
                 </label>
                 <input
                   type="number"
                   inputMode="numeric"
                   required
                   min={minDep}
-                  max={100000}
+                  max={maxDep}
                   step="1"
                   value={depositAmount}
                   onChange={(e) => setDepositAmount(e.target.value)}
-                  placeholder={`Minimum ₹${minDep}`}
+                  placeholder={`₹${minDep} – ₹${maxDep}`}
                   className="w-full min-h-[50px] px-3.5 bg-zinc-900 border border-zinc-800 rounded-xl text-base text-white font-mono-num"
                 />
               </div>
 
               <p className="text-[11px] text-zinc-500">
-                After a secure order is created, YouPI-PG opens its hosted checkout with the payment QR and UPI app options for that exact amount. Never pay using an unrelated UPI ID or QR.
+                After a secure order is created, YouPI-PG opens checkout with the payment QR and UPI app options for that exact amount. Never pay using an unrelated UPI ID or QR.
               </p>
 
               <button
@@ -579,8 +599,10 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {isSafeHttpUrl(activeOrder.checkoutUrl) && (
-                    <button
-                      type="button"
+                    <a
+                      href={activeOrder.checkoutUrl}
+                      target="_top"
+                      rel="noopener noreferrer"
                       data-youpi-pay
                       data-order-id={activeOrder.orderId}
                       data-amount={String(activeOrder.deposit.amount)}
@@ -588,11 +610,25 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
                       data-name="JK ESPORTS"
                       data-description="Wallet deposit"
                       data-checkout-url={activeOrder.checkoutUrl}
-                      className="min-h-[40px] px-4 bg-emerald-600 text-white font-semibold rounded-xl inline-flex items-center gap-1.5"
+                      onClick={(e) => {
+                        const sdk = (window as unknown as { YouPI?: { open?: (opts: Record<string, unknown>) => void } }).YouPI;
+                        if (sdk && typeof sdk.open === 'function') {
+                          e.preventDefault();
+                          sdk.open({
+                            orderId: activeOrder.orderId,
+                            amount: activeOrder.deposit.amount,
+                            currency: 'INR',
+                            name: 'JK ESPORTS',
+                            description: 'Wallet deposit',
+                            checkoutUrl: activeOrder.checkoutUrl,
+                          });
+                        }
+                      }}
+                      className="min-h-[40px] px-4 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded-xl inline-flex items-center gap-1.5"
                     >
                       Open YouPI Checkout
                       <ExternalLink className="w-3.5 h-3.5" />
-                    </button>
+                    </a>
                   )}
                   <button
                     type="button"

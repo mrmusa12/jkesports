@@ -1696,6 +1696,8 @@ export async function getYoupiPublicStatus(): Promise<YoupiPublicStatus> {
           autoVerificationFeedConnected: Boolean(
             data.autoVerificationFeedConnected ?? data.youpiLiveEnabled
           ),
+          minDepositInr: Number.isFinite(Number(data.minDepositInr)) ? Number(data.minDepositInr) : 30,
+          maxDepositInr: Number.isFinite(Number(data.maxDepositInr)) ? Number(data.maxDepositInr) : 1000,
           youpiConfigured: Boolean(data.youpiConfigured),
           youpiLiveEnabled: Boolean(data.youpiLiveEnabled),
           verificationTestsPassed: Boolean(data.verificationTestsPassed),
@@ -1711,6 +1713,8 @@ export async function getYoupiPublicStatus(): Promise<YoupiPublicStatus> {
     merchantUpiName: MERCHANT_UPI_NAME,
     whatsappSupportPhone: WHATSAPP_SUPPORT_DIGITS,
     autoVerificationFeedConnected: false,
+    minDepositInr: 30,
+    maxDepositInr: 1000,
     youpiConfigured: false,
     youpiLiveEnabled: false,
     verificationTestsPassed: false,
@@ -2024,6 +2028,47 @@ export async function adminToggleYoupiLive(enable: boolean): Promise<{
   return {
     youpiLiveEnabled: Boolean(data.youpiLiveEnabled),
     verificationTestsPassed: Boolean(data.verificationTestsPassed),
+  };
+}
+
+export async function adminReconcileYoupiDeposit(
+  depositId: string
+): Promise<{ deposit?: DepositRequest; message: string }> {
+  if (!inMemoryAdminToken) throw new Error('Admin login required.');
+  const res = await fetch(`/api/admin/youpi/reconcile/${encodeURIComponent(depositId)}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${inMemoryAdminToken}` },
+  });
+  const data = (await res.json()) as {
+    error?: string;
+    message?: string;
+    deposit?: StoredDeposit;
+  };
+  if (!res.ok) {
+    throw new Error(data.error || 'Could not reconcile payment with YouPI-PG.');
+  }
+  return {
+    deposit: data.deposit ? toDeposit(data.deposit) : undefined,
+    message: data.message || 'Checked gateway settlement status.',
+  };
+}
+
+export async function adminExportServerBackup(): Promise<{
+  exportedAtIso: string;
+  sha256: string;
+  files: Record<string, unknown>;
+}> {
+  if (!inMemoryAdminToken) throw new Error('Admin login required.');
+  const res = await fetch('/api/admin/backup/export', {
+    headers: { Authorization: `Bearer ${inMemoryAdminToken}` },
+  });
+  if (!res.ok) {
+    throw new Error('Could not export server backup.');
+  }
+  return (await res.json()) as {
+    exportedAtIso: string;
+    sha256: string;
+    files: Record<string, unknown>;
   };
 }
 

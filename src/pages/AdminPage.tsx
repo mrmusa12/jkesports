@@ -9,6 +9,7 @@ import {
   CalendarClock,
   CheckCircle2,
   Clock,
+  Download,
   Edit3,
   Eye,
   EyeOff,
@@ -72,6 +73,7 @@ import {
   adminApproveWithdrawal,
   adminCancelMatchWithRefund,
   adminDeleteMatch,
+  adminExportServerBackup,
   adminGetAllDeposits,
   adminGetAllReports,
   adminGetAllTransactions,
@@ -86,6 +88,7 @@ import {
   adminPublishPerKillResults,
   adminPublishRoomCredentials,
   adminPublishTopPrizeResults,
+  adminReconcileYoupiDeposit,
   adminRejectDeposit,
   adminRejectWithdrawal,
   adminResolveFraudAlert,
@@ -617,6 +620,40 @@ export function AdminPage({
     }
   };
 
+  const handleReconcileYoupiDeposit = async (d: DepositRequest) => {
+    setDepBusyId(d.id);
+    try {
+      const res = await adminReconcileYoupiDeposit(d.id);
+      await Promise.all([loadAdminData(), refreshProfile()]);
+      notifyToast(res.message);
+    } catch (err) {
+      notifyError(err, 'Could not reconcile payment with YouPI-PG.');
+    } finally {
+      setDepBusyId(null);
+    }
+  };
+
+  const handleExportServerBackup = async () => {
+    setYoupiBusy(true);
+    try {
+      const snapshot = await adminExportServerBackup();
+      const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `jkesports-backup-${snapshot.exportedAtIso.replace(/[:.]/g, '-')}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      notifyToast(`Exported verified backup (${snapshot.sha256.slice(0, 12)}).`);
+    } catch (err) {
+      notifyError(err, 'Failed to export database backup.');
+    } finally {
+      setYoupiBusy(false);
+    }
+  };
+
   const handleApproveWd = async (w: WithdrawalRequest) => {
     try {
       await adminApproveWithdrawal(w, profile.uid);
@@ -936,7 +973,7 @@ export function AdminPage({
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     await savePlatformSettings({
-      minDeposit: Math.max(1, Number(sMinDep) || 50),
+      minDeposit: Math.max(30, Math.min(1000, Number(sMinDep) || 30)),
       minWithdrawal: Math.max(1, Number(sMinWd) || 101),
       dailyScheduleNote: sSchedule.trim(),
       prizeTemplates: sTemplates.trim(),
@@ -1094,6 +1131,15 @@ export function AdminPage({
                 <button
                   type="button"
                   disabled={youpiBusy}
+                  onClick={() => void handleExportServerBackup()}
+                  className="min-h-[40px] px-3.5 bg-zinc-900 border border-zinc-700 text-zinc-200 text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 hover:bg-zinc-800 disabled:opacity-50"
+                >
+                  <Download className="w-3.5 h-3.5 text-emerald-400" />
+                  Export Backup
+                </button>
+                <button
+                  type="button"
+                  disabled={youpiBusy}
                   onClick={() => void handleRunYoupiTests()}
                   className="min-h-[40px] px-4 bg-zinc-800 border border-zinc-700 text-zinc-100 text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 hover:bg-zinc-700 disabled:opacity-50"
                 >
@@ -1130,55 +1176,104 @@ export function AdminPage({
               <>
                 <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
                   <div className="p-3 rounded-xl bg-zinc-900 border border-zinc-800">
-                    <p className="text-zinc-500">Merchant UPI ID</p>
-                    <p className="font-mono-num font-bold text-amber-300 mt-0.5 break-all">
-                      {youpiStatus.merchantUpiId || MERCHANT_UPI_ID}
+                    <p className="text-zinc-500">Payment API Health</p>
+                    <p
+                      className={`font-bold mt-0.5 ${
+                        youpiStatus.apiHealth?.reachable ? 'text-emerald-400' : 'text-red-300'
+                      }`}
+                    >
+                      {youpiStatus.apiHealth?.reachable
+                        ? `ONLINE (${youpiStatus.apiHealth.latencyMs ?? 0}ms)`
+                        : 'UNREACHABLE'}
+                    </p>
+                    <p className="text-[11px] text-zinc-400 mt-0.5 truncate">
+                      {youpiStatus.baseUrlHost || 'No Base URL'}
                     </p>
                   </div>
                   <div className="p-3 rounded-xl bg-zinc-900 border border-zinc-800">
-                    <p className="text-zinc-500">Auto-Verification Feed</p>
+                    <p className="text-zinc-500">Merchant Profile</p>
+                    <p
+                      className={`font-mono-num font-bold mt-0.5 truncate ${
+                        youpiStatus.hasMerchantId ? 'text-amber-300' : 'text-red-300'
+                      }`}
+                    >
+                      {youpiStatus.maskedMerchantId || 'Not Configured'}
+                    </p>
+                    <p className="text-[11px] text-zinc-400 mt-0.5">
+                      {youpiStatus.merchantName || 'JK ESPORTS'} · ₹{youpiStatus.minDepositInr ?? 30}–₹{youpiStatus.maxDepositInr ?? 1000}
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-zinc-900 border border-zinc-800">
+                    <p className="text-zinc-500">Webhook Security</p>
+                    <p
+                      className={`font-bold mt-0.5 ${
+                        youpiStatus.webhookVerificationActive ? 'text-emerald-400' : 'text-red-300'
+                      }`}
+                    >
+                      {youpiStatus.webhookVerificationActive ? 'HMAC-SHA256 ACTIVE' : 'SECRET MISSING'}
+                    </p>
+                    <p className="text-[11px] text-zinc-400 mt-0.5 font-mono-num">
+                      {youpiStatus.stats?.processedWebhookCount ?? 0} ok · {youpiStatus.stats?.rejectedWebhookSigCount ?? 0} blocked
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-zinc-900 border border-zinc-800">
+                    <p className="text-zinc-500">Live Mode &amp; Tests</p>
                     <p
                       className={`font-bold mt-0.5 ${
                         youpiStatus.youpiLiveEnabled ? 'text-emerald-400' : 'text-amber-300'
                       }`}
                     >
-                      {youpiStatus.youpiLiveEnabled ? 'CONNECTED & ACTIVE' : 'MANUAL VERIFY ONLY'}
+                      {youpiStatus.youpiLiveEnabled ? 'LIVE ACTIVE' : 'LOCKED / MANUAL'}
                     </p>
-                  </div>
-                  <div className="p-3 rounded-xl bg-zinc-900 border border-zinc-800">
-                    <p className="text-zinc-500">Provider Credentials</p>
-                    <p
-                      className={`font-bold mt-0.5 ${
-                        youpiStatus.isConfigured ? 'text-emerald-400' : 'text-red-300'
-                      }`}
-                    >
-                      {youpiStatus.isConfigured ? `Configured (${youpiStatus.baseUrlHost})` : 'Not Connected'}
-                    </p>
-                  </div>
-                  <div className="p-3 rounded-xl bg-zinc-900 border border-zinc-800">
-                    <p className="text-zinc-500">Verification Suite</p>
-                    <p
-                      className={`font-bold mt-0.5 ${
-                        youpiStatus.verificationTestsPassed ? 'text-emerald-400' : 'text-amber-300'
-                      }`}
-                    >
+                    <p className="text-[11px] text-zinc-400 mt-0.5">
                       {youpiStatus.lastTestReport
-                        ? `${youpiStatus.lastTestReport.passedCount}/${youpiStatus.lastTestReport.totalCount} Passed`
-                        : 'Not Run Yet'}
+                        ? `${youpiStatus.lastTestReport.passedCount}/${youpiStatus.lastTestReport.totalCount} Checks Passed`
+                        : 'Tests Not Run'}
                     </p>
                   </div>
                   <div className="p-3 rounded-xl bg-zinc-900 border border-zinc-800">
                     <p className="text-zinc-500">Persistent Storage</p>
                     <p className="font-mono-num text-zinc-200 mt-0.5 truncate" title={youpiStatus.persistentStorage.dataDir}>
-                      {youpiStatus.persistentStorage.isRenderDisk ? 'Render Disk' : 'Local Data Dir'}
+                      {youpiStatus.persistentStorage.isRenderDisk ? 'Render Disk' : 'Server Data Dir'}
+                    </p>
+                    <p className="text-[11px] text-zinc-400 mt-0.5">
+                      Keys: {youpiStatus.hasApiKey && youpiStatus.hasWebhookSecret ? 'Server Env Ready' : 'Incomplete Env'}
                     </p>
                   </div>
                 </div>
 
+                {youpiStatus.stats && (
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                    <div className="p-3 rounded-xl bg-emerald-950/20 border border-emerald-700/35">
+                      <p className="text-zinc-400">Success Deposits</p>
+                      <p className="font-mono-num text-base font-bold text-emerald-300 mt-0.5">
+                        {youpiStatus.stats.approvedCount} (₹{youpiStatus.stats.approvedVolumeInr.toLocaleString('en-IN')})
+                      </p>
+                    </div>
+                    <div className="p-3 rounded-xl bg-amber-950/20 border border-amber-700/35">
+                      <p className="text-zinc-400">Pending Review</p>
+                      <p className="font-mono-num text-base font-bold text-amber-300 mt-0.5">
+                        {youpiStatus.stats.pendingCount}
+                      </p>
+                    </div>
+                    <div className="p-3 rounded-xl bg-red-950/20 border border-red-700/35">
+                      <p className="text-zinc-400">Failed / Rejected</p>
+                      <p className="font-mono-num text-base font-bold text-red-300 mt-0.5">
+                        {youpiStatus.stats.rejectedCount}
+                      </p>
+                    </div>
+                    <div className="p-3 rounded-xl bg-zinc-900 border border-zinc-800">
+                      <p className="text-zinc-400">Duplicate Protections</p>
+                      <p className="font-mono-num text-base font-bold text-orange-300 mt-0.5">
+                        {youpiStatus.stats.duplicateBlockedCount} blocked
+                      </p>
+                    </div>
+                  </div>
+                )}
+
                 {youpiStatus.configErrors.length > 0 && (
                   <div className="p-3 rounded-xl bg-amber-950/35 border border-amber-700/40 text-xs text-amber-200">
-                    Auto-verification bank/provider feed not connected ({youpiStatus.configErrors.join(' · ')}). Direct UPI QR payments to{' '}
-                    <span className="font-mono-num text-white">{youpiStatus.merchantUpiId || MERCHANT_UPI_ID}</span> are recorded as <strong className="text-white">Pending</strong> for manual bank verification. Webhook endpoint:{' '}
+                    Gateway environment setup incomplete ({youpiStatus.configErrors.join(' · ')}). Pending UPI payments remain in manual verification queue. Webhook endpoint:{' '}
                     <span className="font-mono-num text-white">{youpiStatus.webhookUrlPath}</span>
                   </div>
                 )}
@@ -1322,6 +1417,17 @@ export function AdminPage({
                           <DepositStatusBadge status={d.status} />
                           {d.status === 'pending' && (
                             <>
+                              {d.gatewayPaymentId && (
+                                <button
+                                  type="button"
+                                  disabled={depBusyId === d.id}
+                                  onClick={() => void handleReconcileYoupiDeposit(d)}
+                                  className="min-h-[34px] px-3 bg-zinc-800 border border-zinc-700 text-zinc-200 text-[11px] font-semibold rounded-lg inline-flex items-center gap-1 disabled:opacity-50"
+                                >
+                                  <RefreshCw className="w-3.5 h-3.5 text-orange-400" />
+                                  Reconcile
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 disabled={depBusyId === d.id}
@@ -2806,11 +2912,12 @@ export function AdminPage({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs text-zinc-400 mb-1">Minimum Deposit (₹)</label>
+              <label className="block text-xs text-zinc-400 mb-1">Minimum Deposit (₹30–₹1,000)</label>
               <input
                 type="number"
                 required
-                min={1}
+                min={30}
+                max={1000}
                 value={sMinDep}
                 onChange={(e) => setSMinDep(e.target.value)}
                 className="w-full min-h-[42px] px-3 bg-zinc-900 border border-zinc-800 rounded-xl text-sm text-white font-mono-num"
