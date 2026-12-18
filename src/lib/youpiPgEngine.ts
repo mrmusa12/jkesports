@@ -936,6 +936,7 @@ export function runYoupiVerificationTests(): YoupiVerificationReport {
         data: {
           orderId: 'JKPG_VPA_1',
           paymentId: 'pay_vpa_1',
+          method: 'UPI',
           settlementState: 'RECONCILED',
           amount: 100,
           currency: 'INR',
@@ -1008,11 +1009,11 @@ export function runYoupiVerificationTests(): YoupiVerificationReport {
   {
     const eventOnly = parseYoupiWebhookBody({
       event: 'RECONCILED',
-      data: { orderId: 'JKPG_EVENT_ONLY', paymentId: 'pay_event_only', amount: '250.00', currency: 'INR', payeeVpa: 'merchant@upi' },
+      data: { orderId: 'JKPG_EVENT_ONLY', paymentId: 'pay_event_only', method: 'UPI', amount: '250.00', currency: 'INR', payeeVpa: 'merchant@upi' },
     }, { eventHeader: 'RECONCILED' });
     const explicit = parseYoupiWebhookBody({
       event: 'RECONCILED',
-      data: { orderId: 'JKPG_EXPLICIT', paymentId: 'pay_explicit', settlementState: 'RECONCILED', amount: '250.00', currency: 'INR', payeeVpa: 'merchant@upi' },
+      data: { orderId: 'JKPG_EXPLICIT', paymentId: 'pay_explicit', method: 'UPI', settlementState: 'RECONCILED', amount: '250.00', currency: 'INR', payeeVpa: 'merchant@upi' },
     }, { eventHeader: 'RECONCILED' });
     const eventOnlyDecision = eventOnly
       ? classifyYoupiPaymentSettlement({ parsed: eventOnly, expectedAmountInr: 250, expectedPayeeVpa: 'merchant@upi' })
