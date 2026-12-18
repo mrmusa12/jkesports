@@ -513,7 +513,7 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
                   YouPI-PG checkout is temporarily unavailable
                 </p>
                 <p className="leading-relaxed text-amber-100/80">
-                  You can enter your deposit amount below. Payment creation will become available after the gateway is configured and its verification checks are enabled. No payment or wallet credit will be accepted while it is locked.
+                  Hosted YouPI-PG checkout is locked. You can still use the manual UPI option in the UTR section below; manual deposits remain pending until an admin independently verifies the bank credit.
                 </p>
               </div>
             )}
@@ -608,9 +608,24 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
             <div>
               <h2 className="font-display text-xl font-bold text-white">Submit Manual UPI UTR Reference</h2>
               <p className="text-xs text-zinc-400 mt-1">
-                Paid via manual UPI? Submit your 12-digit UTR number to link it for bank statement reconciliation. Deposits stay <strong className="text-zinc-200">Pending</strong> until actual bank credit is verified.
+                Pay using the JK ESPORTS UPI ID below, then submit your UTR. Manual UPI deposits work even while YouPI-PG checkout is locked. Deposits stay <strong className="text-zinc-200">Pending</strong> until an admin verifies the bank credit.
               </p>
             </div>
+
+            {youpiStatus.merchantUpiId && (
+              <div className="p-4 rounded-xl bg-zinc-900 border border-emerald-500/30 space-y-2 text-xs">
+                <p className="font-semibold text-white">Pay directly to JK ESPORTS</p>
+                <p className="text-zinc-400">UPI ID: <strong className="text-emerald-300 font-mono">{youpiStatus.merchantUpiId}</strong></p>
+                <p className="text-zinc-400">Payee: <strong className="text-white">{youpiStatus.merchantUpiName || 'JK ESPORTS'}</strong></p>
+                <p className="text-zinc-500">Enter the same amount in your UPI app. After successful payment, return here and submit the UTR / bank reference number.</p>
+                <a
+                  href={`upi://pay?pa=${encodeURIComponent(youpiStatus.merchantUpiId)}&pn=${encodeURIComponent(youpiStatus.merchantUpiName || 'JK ESPORTS')}&am=${encodeURIComponent(String(Math.round(Number(depositAmount)) || minDep))}&cu=INR&tn=${encodeURIComponent('JK ESPORTS wallet deposit')}`}
+                  className="inline-flex min-h-[40px] items-center justify-center px-4 rounded-lg bg-emerald-600 text-white font-semibold"
+                >
+                  Pay ₹{Math.round(Number(depositAmount)) || minDep} using UPI app
+                </a>
+              </div>
+            )}
 
             {activeOrder && (
               <div className="p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-zinc-300 flex items-center justify-between gap-2">
@@ -653,7 +668,7 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
               disabled={
                 submittingUtr ||
                 profile.isBanned ||
-                (!activeOrder && !youpiStatus.youpiLiveEnabled)
+                false
               }
               className="w-full min-h-[48px] bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-white font-semibold text-sm rounded-xl disabled:opacity-50"
             >
