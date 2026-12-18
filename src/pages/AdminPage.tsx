@@ -127,6 +127,7 @@ type AdminTab =
   | 'dashboard'
   | 'withdrawals'
   | 'deposits'
+  | 'paymentBridge'
   | 'matches'
   | 'timetable'
   | 'users'
@@ -201,6 +202,7 @@ export function AdminPage({
   const {
     profile,
     isAdmin,
+    adminToken,
     adminPasswordConfigured,
     adminFixedEmail,
     settings,
@@ -218,6 +220,10 @@ export function AdminPage({
 
   const [tab, setTab] = useState<AdminTab>('dashboard');
   const [deposits, setDeposits] = useState<DepositRequest[]>([]);
+  const [bridgeCode, setBridgeCode] = useState('');
+  const [bridgeDevices, setBridgeDevices] = useState<Array<{id:string;label:string;createdAtMs:number;lastSeenAtMs:number;revoked:boolean}>>([]);
+  const [bridgeEvents, setBridgeEvents] = useState<Array<{eventId:string;deviceId:string;sourcePackage:string;observedAtMs:number;amountInr:number|null;utr:string|null;direction:string;receivedAtMs:number;verificationState:string}>>([]);
+  const [bridgeLoading, setBridgeLoading] = useState(false);
   const [withdrawals, setWithdrawals] = useState<WithdrawalRequest[]>([]);
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [transactions, setTransactions] = useState<WalletTransaction[]>([]);
@@ -990,6 +996,7 @@ export function AdminPage({
     { id: 'dashboard', label: 'Overview', icon: <BarChart3 className="w-4 h-4" /> },
     { id: 'withdrawals', label: 'Withdrawals', icon: <Wallet className="w-4 h-4" />, badge: pendingWithdrawals.length },
     { id: 'deposits', label: 'UPI Deposits', icon: <Wallet className="w-4 h-4" />, badge: pendingDeposits.length },
+    { id: 'paymentBridge', label: 'Payment Bridge', icon: <Smartphone className="w-4 h-4" /> },
     { id: 'matches', label: 'Matches', icon: <Gamepad2 className="w-4 h-4" /> },
     { id: 'timetable', label: 'Timetable (IST)', icon: <CalendarClock className="w-4 h-4" /> },
     { id: 'users', label: 'Users & Ranks', icon: <Users className="w-4 h-4" /> },
@@ -2645,6 +2652,49 @@ export function AdminPage({
                 </div>
               ))}
             </div>
+          </div>
+        </div>
+      )}
+
+      {tab === 'paymentBridge' && (
+        <div className="space-y-5">
+          <div className="rounded-2xl border border-zinc-800 bg-[#141418] p-5 space-y-3">
+            <h2 className="text-xl font-bold text-white">JK ESPORTS Payment Bridge</h2>
+            <p className="text-sm text-zinc-400">Generate a one-time 6-digit code, enter it in the Android Payment Bridge APK, then refresh to see paired devices and notification events.</p>
+            <div className="flex flex-wrap gap-3">
+              <button type="button" disabled={!adminToken || bridgeLoading} onClick={async () => {
+                setBridgeLoading(true);
+                try {
+                  const response = await fetch('/api/admin/payment-bridge/pairing-code', { method: 'POST', headers: { Authorization: `Bearer ${adminToken}` } });
+                  const data = await response.json();
+                  if (!response.ok) throw new Error(data.error || 'Could not generate pairing code');
+                  setBridgeCode(data.code);
+                  setToast('Pairing code generated. It expires in 10 minutes.');
+                } catch (error) { setErrorToast(error instanceof Error ? error.message : 'Pairing code failed'); }
+                finally { setBridgeLoading(false); }
+              }} className="rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">Generate pairing code</button>
+              <button type="button" disabled={!adminToken || bridgeLoading} onClick={async () => {
+                setBridgeLoading(true);
+                try {
+                  const response = await fetch('/api/admin/payment-bridge', { headers: { Authorization: `Bearer ${adminToken}` } });
+                  const data = await response.json();
+                  if (!response.ok) throw new Error(data.error || 'Could not load bridge data');
+                  setBridgeDevices(data.devices || []);
+                  setBridgeEvents(data.events || []);
+                } catch (error) { setErrorToast(error instanceof Error ? error.message : 'Could not load bridge data'); }
+                finally { setBridgeLoading(false); }
+              }} className="rounded-xl border border-zinc-700 px-4 py-2.5 text-sm font-semibold text-zinc-200">Refresh devices & alerts</button>
+            </div>
+            {bridgeCode && <div className="rounded-xl border border-emerald-700/50 bg-emerald-950/30 p-4"><p className="text-xs text-emerald-200">Enter this code in your APK. One use only; expires after 10 minutes.</p><p className="mt-1 font-mono text-3xl font-bold tracking-[0.3em] text-white">{bridgeCode}</p></div>}
+          </div>
+          <div className="rounded-2xl border border-zinc-800 bg-[#141418] p-5 space-y-3">
+            <h3 className="font-semibold text-white">Paired devices ({bridgeDevices.length})</h3>
+            {bridgeDevices.length === 0 ? <p className="text-sm text-zinc-500">No devices loaded. Tap refresh.</p> : bridgeDevices.map(device => <div key={device.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 py-2"><div><p className="text-sm text-white">{device.label}</p><p className="text-xs text-zinc-500">{device.id} · Last seen {new Date(device.lastSeenAtMs).toLocaleString()}</p></div><div className="flex items-center gap-2"><span className={device.revoked ? 'text-xs text-red-400' : 'text-xs text-emerald-400'}>{device.revoked ? 'Revoked' : 'Active'}</span>{!device.revoked && <button type="button" onClick={async () => { const response = await fetch(`/api/admin/payment-bridge/devices/${device.id}/revoke`, { method: 'POST', headers: { Authorization: `Bearer ${adminToken}` } }); if (response.ok) setBridgeDevices(items => items.map(item => item.id === device.id ? {...item, revoked:true} : item)); }} className="rounded-lg border border-red-900 px-2 py-1 text-xs text-red-300">Revoke</button>}</div></div>)}
+          </div>
+          <div className="rounded-2xl border border-zinc-800 bg-[#141418] p-5 space-y-3">
+            <h3 className="font-semibold text-white">Received notification alerts ({bridgeEvents.length})</h3>
+            <p className="text-xs text-amber-300">All alerts are unverified evidence. Do not approve or credit a deposit from an APK notification alone.</p>
+            {bridgeEvents.length === 0 ? <p className="text-sm text-zinc-500">No alerts loaded.</p> : bridgeEvents.map(event => <div key={event.eventId} className="border-b border-zinc-800 py-3 text-sm"><div className="flex flex-wrap justify-between gap-2"><span className="font-medium text-white">{event.sourcePackage}</span><span className="text-xs text-amber-300">PENDING VERIFICATION</span></div><p className="text-zinc-300">{event.amountInr == null ? 'Amount not detected' : `₹${event.amountInr}`} · {event.utr || 'UTR not detected'}</p><p className="text-xs text-zinc-500">{new Date(event.observedAtMs).toLocaleString()} · {event.direction}</p></div>)}
           </div>
         </div>
       )}
