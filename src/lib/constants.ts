@@ -2,7 +2,7 @@ import type { MatchType, PlatformSettings } from '../types';
 
 export const ADMIN_BOOTSTRAP_EMAIL = 'mohsinmeer5030@gmail.com';
 
-export const MERCHANT_UPI_ID = 'mir-mohsin@ptyes';
+export const MERCHANT_UPI_ID = ''; // Set only after the merchant VPA is verified.
 export const MERCHANT_UPI_NAME = 'JK ESPORTS';
 
 export const REFERRAL_REWARD_INR = 50;
