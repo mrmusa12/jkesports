@@ -2044,18 +2044,55 @@ async function startServer() {
               return { status: 200, body: { ok: true, alreadyFinalized: true, status: dep.status } };
             }
             const actualAmount = Number(event.data.amount);
+            const holdForReview = (reason: string) => {
+              dep.settlementState = 'MANUAL_REVIEW';
+              dep.rejectionReason = reason;
+              dep.gatewayEvent = event.event;
+              dep.webhookDeliveryId = event.eventId;
+              dep.updatedAtMs = Date.now();
+              recordWebhookDeliveryId(fin, event.eventId);
+              fin.updatedAtMs = Date.now();
+              writeFinanceState(fin);
+              return {
+                status: 202,
+                body: {
+                  ok: true,
+                  status: 'pending',
+                  settlementState: 'MANUAL_REVIEW',
+                  reason,
+                },
+              };
+            };
             if (!Number.isFinite(actualAmount) || Math.abs(actualAmount - dep.amount) > 0.001) {
-              return { status: 400, body: { error: 'Payment amount does not match the deposit order.' } };
+              return holdForReview(`AMOUNT_MISMATCH: expected ₹${dep.amount.toFixed(2)}, received ₹${Number.isFinite(actualAmount) ? actualAmount.toFixed(2) : 'invalid'}.`);
             }
             if (event.data.client_order_id && event.data.client_order_id !== dep.idempotencyKey && event.data.client_order_id !== dep.orderId) {
-              return { status: 400, body: { error: 'Client order reference mismatch.' } };
+              return holdForReview('ORDER_REFERENCE_MISMATCH: gateway client order reference does not match this deposit.');
+            }
+            const incomingUtr = typeof event.data.utr === 'string' ? normalizeUtrNumber(event.data.utr) : '';
+            const submittedUtr = dep.utrNumber ? normalizeUtrNumber(dep.utrNumber) : '';
+            if (!incomingUtr) {
+              return holdForReview('UTR_MISSING: gateway did not provide a bank UTR; manual verification is required.');
+            }
+            if (submittedUtr && submittedUtr !== incomingUtr) {
+              return holdForReview('UTR_MISMATCH: submitted UTR does not match the bank-confirmed UTR.');
+            }
+            const duplicateUtr = fin.deposits.find((other) =>
+              other.id !== dep.id &&
+              other.status !== 'rejected' &&
+              other.utrNumber &&
+              normalizeUtrNumber(other.utrNumber) === incomingUtr
+            );
+            if (duplicateUtr) {
+              return holdForReview('UTR_DUPLICATE: this bank UTR is already associated with another deposit.');
             }
             // Gateway marks an order paid only after its configured verifier succeeds.
             // Keep the wallet credit behind the environment live switch.
             if (!cfg.liveEnabled) {
               return { status: 423, body: { error: 'Live gateway crediting is disabled.' } };
             }
-            dep.utrNumber = typeof event.data.utr === 'string' ? event.data.utr : dep.utrNumber;
+            dep.utrNumber = incomingUtr;
+            dep.rejectionReason = undefined;
             dep.gatewayPaymentId = dep.orderId;
             dep.method = 'UPI_GATEWAY';
             recordWebhookDeliveryId(fin, event.eventId);
