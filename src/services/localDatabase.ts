@@ -1696,8 +1696,8 @@ export async function getYoupiPublicStatus(): Promise<YoupiPublicStatus> {
           autoVerificationFeedConnected: Boolean(
             data.autoVerificationFeedConnected ?? data.youpiLiveEnabled
           ),
-          minDepositInr: Number.isFinite(Number(data.minDepositInr)) ? Number(data.minDepositInr) : 30,
-          maxDepositInr: Number.isFinite(Number(data.maxDepositInr)) ? Number(data.maxDepositInr) : 1000,
+          minDepositInr: Number.isFinite(Number(data.minDepositInr)) ? Math.max(50, Number(data.minDepositInr)) : 50,
+          maxDepositInr: Number.isFinite(Number(data.maxDepositInr)) ? Math.min(1999, Math.max(50, Number(data.maxDepositInr))) : 1999,
           youpiConfigured: Boolean(data.youpiConfigured),
           youpiLiveEnabled: Boolean(data.youpiLiveEnabled),
           verificationTestsPassed: Boolean(data.verificationTestsPassed),
@@ -1713,8 +1713,8 @@ export async function getYoupiPublicStatus(): Promise<YoupiPublicStatus> {
     merchantUpiName: MERCHANT_UPI_NAME,
     whatsappSupportPhone: WHATSAPP_SUPPORT_DIGITS,
     autoVerificationFeedConnected: false,
-    minDepositInr: 30,
-    maxDepositInr: 1000,
+    minDepositInr: 50,
+    maxDepositInr: 1999,
     youpiConfigured: false,
     youpiLiveEnabled: false,
     verificationTestsPassed: false,
