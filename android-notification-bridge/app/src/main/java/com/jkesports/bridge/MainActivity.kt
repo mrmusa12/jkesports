@@ -35,13 +35,15 @@ class MainActivity : ComponentActivity() {
  var pairingCode by remember { mutableStateOf("") }
  var bridgeStatus by remember { mutableStateOf("Not connected. Generate a fresh code in the website admin panel.") }
  var pairingBusy by remember { mutableStateOf(false) }
+ var connected by remember { mutableStateOf(BridgeApi.hasSavedToken(context)) }
+ if (connected) bridgeStatus = "CONNECTED — device token is saved on this phone."
  fun refresh() { enabled=accessEnabled(context); events.clear(); events.addAll(readEvents(context)) }
  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
   Text("JK ESPORTS Payment Bridge",style=MaterialTheme.typography.headlineSmall)
   Text("Choose which app notifications this phone may monitor. Google Messages monitoring observes notifications only; it does not request SMS inbox permission.")
-  Text("Website connection: "+bridgeStatus,style=MaterialTheme.typography.bodyMedium)
+  Card(Modifier.fillMaxWidth(), colors=CardDefaults.cardColors(containerColor=if(connected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)) { Text(if(connected) "✓ WEBSITE CONNECTED\\n"+bridgeStatus else "WEBSITE STATUS\\n"+bridgeStatus, modifier=Modifier.padding(14.dp), style=MaterialTheme.typography.bodyMedium) }
   OutlinedTextField(value=pairingCode,onValueChange={ pairingCode=it.filter(Char::isDigit).take(6) },label={ Text("6-digit admin pairing code") },singleLine=true)
-  Button(enabled=!pairingBusy,onClick={
+  Button(enabled=!pairingBusy && !connected,onClick={
    if(pairingCode.length!=6) {
     bridgeStatus="Enter the 6-digit code generated in the website admin panel."
    } else {
@@ -53,7 +55,7 @@ class MainActivity : ComponentActivity() {
      if(ok) pairingCode=""
     }
    }
-  }) { Text(if(pairingBusy) "Connecting..." else "Connect to jkesports.live") }
+  }) { Text(if(pairingBusy) "Connecting..." else if(connected) "Connected ✓" else "Connect to jkesports.live") }
   Text("Pairing codes expire after 10 minutes. If rejected, generate a new code on the website.")
   Text("Notification Access: "+if(enabled) "Enabled" else "Not enabled")
   Button(onClick={context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}) { Text("Open Notification Access settings") }
