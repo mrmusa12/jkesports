@@ -64,6 +64,7 @@ class PaymentNotificationListener : NotificationListenerService() {
       for (i in 0 until minOf(old.length(), 49)) next.put(old.getJSONObject(i))
       store.edit().putString("events", next.toString()).putInt("count", next.length()).apply()
     }
+    BridgeApi.upload(this, event)
   }
 
   private fun sha256(value: String): String =
