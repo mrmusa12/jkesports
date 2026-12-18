@@ -303,6 +303,8 @@ interface ServerDepositRecord {
   method?: string;
   orderId?: string;
   gatewayPaymentId?: string;
+  gatewayAmountInr?: number;
+  bankUtrNumber?: string;
   checkoutUrl?: string;
   settlementState?: YoupiSettlementState;
   gatewayEvent?: string;
@@ -2044,6 +2046,7 @@ async function startServer() {
               return { status: 200, body: { ok: true, alreadyFinalized: true, status: dep.status } };
             }
             const actualAmount = Number(event.data.amount);
+            dep.gatewayAmountInr = Number.isFinite(actualAmount) ? actualAmount : undefined;
             const holdForReview = (reason: string) => {
               dep.settlementState = 'MANUAL_REVIEW';
               dep.rejectionReason = reason;
@@ -2071,6 +2074,7 @@ async function startServer() {
             }
             const incomingUtr = typeof event.data.utr === 'string' ? normalizeUtrNumber(event.data.utr) : '';
             const submittedUtr = dep.utrNumber ? normalizeUtrNumber(dep.utrNumber) : '';
+            dep.bankUtrNumber = incomingUtr || undefined;
             if (!incomingUtr) {
               return holdForReview('UTR_MISSING: gateway did not provide a bank UTR; manual verification is required.');
             }
