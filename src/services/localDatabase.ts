@@ -1736,14 +1736,28 @@ export async function createYoupiDepositOrder(
     },
     body: JSON.stringify({ amount: cleanAmt, idempotencyKey: idem }),
   });
-  const data = (await res.json()) as {
+  const responseText = await res.text();
+  let data: {
     error?: string;
     deposit?: StoredDeposit;
     orderId?: string;
     checkoutUrl?: string;
   };
+  try {
+    data = JSON.parse(responseText) as typeof data;
+  } catch {
+    const contentType = res.headers.get('content-type') || 'unknown content type';
+    const isHtml =
+      contentType.includes('text/html') ||
+      /^\\s*<!doctype html|^\\s*<html/i.test(responseText);
+    throw new Error(
+      isHtml
+        ? `Payment API returned an HTML page instead of JSON (HTTP ${res.status}). Check the JK ESPORTS API route/deployment and Render request logs.`
+        : `Payment API returned an invalid response (HTTP ${res.status}, ${contentType}). Please retry later or contact support.`
+    );
+  }
   if (!res.ok || !data.deposit) {
-    throw new Error(data.error || 'Could not create YouPI-PG payment order.');
+    throw new Error(data.error || `Could not create YouPI-PG payment order (HTTP ${res.status}).`);
   }
   const db = loadDb();
   if (!db.deposits.some((d) => d.id === data.deposit!.id)) {
