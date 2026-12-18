@@ -1,5 +1,6 @@
 name: Android Payment Bridge Debug APK
 
+# Rebuild trigger: keep this workflow runnable from pushes and manual dispatch.
 on:
   push:
     branches: [main]
