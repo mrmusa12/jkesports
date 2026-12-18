@@ -2003,7 +2003,7 @@ async function startServer() {
   app.post('/api/payment-bridge/pair', (req, res) => {
     const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
     const label = typeof req.body?.deviceLabel === 'string' ? req.body.deviceLabel.trim().slice(0, 80) : 'Android device';
-    if (!/^\\d{6}$/.test(code)) { res.status(400).json({ error: 'Enter the 6-digit pairing code.' }); return; }
+    if (!/^\d{6}$/.test(code)) { res.status(400).json({ error: 'Enter the 6-digit pairing code.' }); return; }
     const state = readPaymentBridgeState();
     if (!state.pairingCodeHash || Date.now() > state.pairingCodeExpiresAtMs || hashBridgeSecret(code) !== state.pairingCodeHash) {
       res.status(401).json({ error: 'Pairing code is invalid or expired. Generate a new code in the admin panel.' }); return;
