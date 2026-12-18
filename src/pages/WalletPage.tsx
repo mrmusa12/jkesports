@@ -17,7 +17,7 @@ import { DEPOSIT_AMOUNTS, formatIstDateTime, WHATSAPP_SUPPORT_NUMBER } from '../
 import { InrAmount } from '../components/InrAmount';
 import { ReferAndEarnCard } from '../components/ReferAndEarnCard';
 import {
-  createYoupiDepositOrder,
+  createUpiGatewayDepositOrder,
   getUserDeposits,
   getUserTransactions,
   getWithdrawalSummary,
@@ -178,7 +178,7 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
         <div>
           <h2 className="font-display text-3xl font-bold text-white">Wallet &amp; Payouts</h2>
           <p className="text-sm text-zinc-400 mt-1">
-            All wallet balances, YouPI-PG UPI deposits, match winnings, referral rewards, and payouts are in Indian Rupees (₹ INR). Sign in with Google to manage your wallet.
+            All wallet balances, UPI Gateway UPI deposits, match winnings, referral rewards, and payouts are in Indian Rupees (₹ INR). Sign in with Google to manage your wallet.
           </p>
         </div>
 
@@ -205,7 +205,7 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
     if (!youpiStatus.youpiLiveEnabled) {
       setFeedback({
         type: 'err',
-        text: 'Live YouPI-PG deposits are currently locked until all security and payment verification tests pass.',
+        text: 'Live UPI Gateway deposits are currently locked until all security and payment verification tests pass.',
       });
       return;
     }
@@ -222,7 +222,7 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
     }
     setCreatingOrder(true);
     try {
-      const created = await createYoupiDepositOrder(amt, depIdempotencyRef.current);
+      const created = await createUpiGatewayDepositOrder(amt, depIdempotencyRef.current);
       depIdempotencyRef.current = '';
       setActiveOrder(created);
       await loadWalletData();
@@ -234,7 +234,7 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
       depIdempotencyRef.current = '';
       setFeedback({
         type: 'err',
-        text: err instanceof Error ? err.message : 'Could not initiate YouPI-PG order.',
+        text: err instanceof Error ? err.message : 'Could not initiate UPI Gateway order.',
       });
     } finally {
       setCreatingOrder(false);
@@ -420,7 +420,7 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
         <div>
           <h1 className="font-display text-3xl font-bold text-white">Wallet</h1>
           <p className="text-sm text-zinc-400 mt-0.5">
-            100% Indian Rupees (₹ INR) · YouPI-PG UPI Deposits, Match Rewards &amp; Withdrawals
+            100% Indian Rupees (₹ INR) · UPI Gateway UPI Deposits, Match Rewards &amp; Withdrawals
           </p>
         </div>
       </div>
@@ -461,7 +461,7 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
       <div className="p-4 rounded-2xl bg-zinc-900/80 border border-zinc-800 flex items-start gap-3 text-xs text-zinc-300">
         <Info className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
         <p className="leading-relaxed">
-          All deposits are processed via server-verified YouPI-PG orders with HMAC webhook verification. For manual UPI transfers, deposits remain <strong className="text-white">Pending</strong> until actual bank credit is independently verified.
+          All deposits are processed via server-verified UPI Gateway orders with HMAC webhook verification. For manual UPI transfers, deposits remain <strong className="text-white">Pending</strong> until actual bank credit is independently verified.
         </p>
       </div>
 
@@ -503,13 +503,13 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
         </div>
       )}
 
-      {/* ADD MONEY (YouPI-PG) TAB */}
+      {/* ADD MONEY (UPI Gateway) TAB */}
       {subTab === 'deposit' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="p-5 rounded-2xl jk-card-surface space-y-5">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 className="font-display text-xl font-bold text-white">Add Money via YouPI-PG</h2>
+                <h2 className="font-display text-xl font-bold text-white">Add Money via UPI Gateway</h2>
                 <p className="text-xs text-zinc-400 mt-1">
                   Min ₹{minDep} · Max ₹{maxDep.toLocaleString('en-IN')} · Server-verified order &amp; idempotency protection
                 </p>
@@ -530,10 +530,10 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
             {!youpiStatus.youpiLiveEnabled && (
               <div className="p-4 rounded-xl bg-amber-950/30 border border-amber-600/40 space-y-2 text-xs text-amber-200">
                 <p className="font-semibold text-amber-300">
-                  YouPI-PG checkout is temporarily unavailable
+                  UPI Gateway checkout is temporarily unavailable
                 </p>
                 <p className="leading-relaxed text-amber-100/80">
-                  Hosted YouPI-PG checkout is locked. You can still use the manual UPI option in the UTR section below; manual deposits remain pending until an admin independently verifies the bank credit.
+                  Hosted UPI Gateway checkout is locked. You can still use the manual UPI option in the UTR section below; manual deposits remain pending until an admin independently verifies the bank credit.
                 </p>
               </div>
             )}
@@ -575,7 +575,7 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
               </div>
 
               <p className="text-[11px] text-zinc-500">
-                After a secure order is created, YouPI-PG opens checkout with the payment QR and UPI app options for that exact amount. Never pay using an unrelated UPI ID or QR.
+                After a secure order is created, UPI Gateway opens checkout with the payment QR and UPI app options for that exact amount. Never pay using an unrelated UPI ID or QR.
               </p>
 
               <button
@@ -583,7 +583,7 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
                 disabled={creatingOrder || profile.isBanned || !youpiStatus.youpiLiveEnabled}
                 className="w-full min-h-[48px] bg-gradient-to-r from-red-600 to-orange-500 text-white font-semibold text-sm rounded-xl disabled:opacity-50"
               >
-                {creatingOrder ? 'Creating Secure Order...' : 'Continue to YouPI-PG QR Checkout'}
+                {creatingOrder ? 'Creating Secure Order...' : 'Continue to UPI Gateway QR Checkout'}
               </button>
             </form>
 
@@ -597,6 +597,9 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
                   Amount: <strong className="text-white">₹{activeOrder.deposit.amount}</strong> ·{' '}
                   <SettlementBadge state={activeOrder.deposit.settlementState} />
                 </p>
+                {activeOrder.deposit.rejectionReason && (
+                  <p className="text-xs text-amber-300">Pending review: {activeOrder.deposit.rejectionReason}</p>
+                )}
                 <div className="flex flex-wrap gap-2">
                   {isSafeHttpUrl(activeOrder.checkoutUrl) && (
                     <a
@@ -669,7 +672,7 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
             <div>
               <h2 className="font-display text-xl font-bold text-white">Submit Manual UPI UTR Reference</h2>
               <p className="text-xs text-zinc-400 mt-1">
-                Pay using the JK ESPORTS UPI ID below, then submit your UTR. Manual UPI deposits work even while YouPI-PG checkout is locked. Deposits stay <strong className="text-zinc-200">Pending</strong> until an admin verifies the bank credit.
+                Pay using the JK ESPORTS UPI ID below, then submit your UTR. Manual UPI deposits work even while UPI Gateway checkout is locked. Deposits stay <strong className="text-zinc-200">Pending</strong> until an admin verifies the bank credit.
               </p>
             </div>
 
@@ -947,7 +950,7 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
         <div className="p-5 rounded-2xl jk-card-surface space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="font-display text-xl font-bold text-white">Deposit History</h2>
-            <span className="text-xs text-zinc-400">YouPI-PG &amp; Manual UPI</span>
+            <span className="text-xs text-zinc-400">UPI Gateway &amp; Manual UPI</span>
           </div>
 
           {loading ? (
@@ -971,7 +974,17 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
                       )}
                       {d.utrNumber && (
                         <span className="font-mono-num text-xs text-zinc-300">
-                          UTR: {d.utrNumber}
+                          Submitted UTR: {d.utrNumber}
+                        </span>
+                      )}
+                      {d.bankUtrNumber && d.bankUtrNumber !== d.utrNumber && (
+                        <span className="font-mono-num text-xs text-amber-300">
+                          Bank UTR: {d.bankUtrNumber}
+                        </span>
+                      )}
+                      {typeof d.gatewayAmountInr === 'number' && d.gatewayAmountInr !== d.amount && (
+                        <span className="text-xs text-amber-300">
+                          Bank-confirmed amount: ₹{d.gatewayAmountInr.toFixed(2)}
                         </span>
                       )}
                       <SettlementBadge state={d.settlementState} />
@@ -980,7 +993,9 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
                       {d.createdAt?.toDate ? formatIstDateTime(d.createdAt.toDate()) : ''} · {d.referenceNote}
                     </p>
                     {d.rejectionReason && (
-                      <p className="text-xs text-red-400 mt-1">Rejected: {d.rejectionReason}</p>
+                      <p className={`text-xs mt-1 ${d.status === 'pending' ? 'text-amber-300' : 'text-red-400'}`}>
+                        {d.status === 'pending' ? 'Pending review: ' : 'Rejected: '}{d.rejectionReason}
+                      </p>
                     )}
                   </div>
                   <div className="flex items-center gap-2">

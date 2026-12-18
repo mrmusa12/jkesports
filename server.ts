@@ -64,6 +64,13 @@ import {
   type YoupiSettlementState,
   type YoupiVerificationReport,
 } from './src/lib/youpiPgEngine.ts';
+import {
+  createUpiGatewayOrder,
+  getUpiGatewayConfig,
+  getUpiGatewayOrder,
+  parseUpiGatewayWebhook,
+  verifyUpiGatewayWebhook,
+} from './src/lib/upiGatewayEngine.ts';
 import type { MatchType, RewardType, TimetableSlot } from './src/types/index.ts';
 
 const SERVER_ROOT_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -296,6 +303,8 @@ interface ServerDepositRecord {
   method?: string;
   orderId?: string;
   gatewayPaymentId?: string;
+  gatewayAmountInr?: number;
+  bankUtrNumber?: string;
   checkoutUrl?: string;
   settlementState?: YoupiSettlementState;
   gatewayEvent?: string;
@@ -1977,6 +1986,151 @@ async function startServer() {
     }
   );
 
+  // UPI Gateway webhook: verify timestamped HMAC against the exact raw bytes.
+  app.post(
+    '/api/webhooks/upi-gateway',
+    express.raw({ type: 'application/json', limit: '256kb' }),
+    async (req, res) => {
+      const cfg = getUpiGatewayConfig();
+      const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      const signature = String(req.headers['x-signature'] || '');
+      const timestamp = String(req.headers['x-signature-timestamp'] || req.headers['x-webhook-timestamp'] || '');
+      const checked = verifyUpiGatewayWebhook({
+        rawBody,
+        signatureHeader: signature,
+        timestampHeader: timestamp,
+        secret: cfg.webhookSecret,
+      });
+      if (!checked.valid) {
+        await appendAuditLog({
+          actorUid: 'upi_gateway_webhook',
+          actorRole: 'system',
+          action: 'UPI_GATEWAY_WEBHOOK_REJECTED',
+          details: checked.reason || 'Invalid signature',
+        });
+        res.status(401).json({ error: checked.reason || 'Invalid signature.' });
+        return;
+      }
+
+      let body: unknown;
+      try { body = JSON.parse(rawBody.toString('utf8')); }
+      catch { res.status(400).json({ error: 'Invalid webhook JSON.' }); return; }
+
+      const event = parseUpiGatewayWebhook(body);
+      if (!event) { res.status(400).json({ error: 'Invalid UPI Gateway event payload.' }); return; }
+      if (event.data.environment !== 'live' || event.data.currency !== 'INR') {
+        res.status(400).json({ error: 'Only Live INR payment events are accepted.' });
+        return;
+      }
+      if (event.event !== 'order.paid' || event.data.status !== 'paid') {
+        // Non-paid events are acknowledged but never credited.
+        res.status(200).json({ ok: true, ignored: true, event: event.event });
+        return;
+      }
+
+      const outcome = await withUsersLock(async () =>
+        withFinanceLock(async () =>
+          withTournamentLock(() => {
+            const fin = readFinanceState();
+            const uState = readUsersState();
+            const tState = readTournamentState();
+            if (fin.processedWebhookDeliveryIds.includes(event.eventId)) {
+              return { status: 200, body: { ok: true, deduplicated: true } };
+            }
+            const dep = fin.deposits.find((d) => d.orderId === event.data.order_id);
+            if (!dep) return { status: 404, body: { error: 'Deposit order not found.' } };
+            if (dep.status !== 'pending' || dep.creditedAtMs || dep.ledgerTransactionId) {
+              recordWebhookDeliveryId(fin, event.eventId);
+              fin.updatedAtMs = Date.now();
+              writeFinanceState(fin);
+              return { status: 200, body: { ok: true, alreadyFinalized: true, status: dep.status } };
+            }
+            const actualAmount = Number(event.data.amount);
+            dep.gatewayAmountInr = Number.isFinite(actualAmount) ? actualAmount : undefined;
+            const holdForReview = (reason: string) => {
+              dep.settlementState = 'MANUAL_REVIEW';
+              dep.rejectionReason = reason;
+              dep.gatewayEvent = event.event;
+              dep.webhookDeliveryId = event.eventId;
+              dep.updatedAtMs = Date.now();
+              recordWebhookDeliveryId(fin, event.eventId);
+              fin.updatedAtMs = Date.now();
+              writeFinanceState(fin);
+              return {
+                status: 202,
+                body: {
+                  ok: true,
+                  status: 'pending',
+                  settlementState: 'MANUAL_REVIEW',
+                  reason,
+                },
+              };
+            };
+            if (!Number.isFinite(actualAmount) || Math.abs(actualAmount - dep.amount) > 0.001) {
+              return holdForReview(`AMOUNT_MISMATCH: expected ₹${dep.amount.toFixed(2)}, received ₹${Number.isFinite(actualAmount) ? actualAmount.toFixed(2) : 'invalid'}.`);
+            }
+            if (event.data.client_order_id && event.data.client_order_id !== dep.idempotencyKey && event.data.client_order_id !== dep.orderId) {
+              return holdForReview('ORDER_REFERENCE_MISMATCH: gateway client order reference does not match this deposit.');
+            }
+            const incomingUtr = typeof event.data.utr === 'string' ? normalizeUtrNumber(event.data.utr) : '';
+            const submittedUtr = dep.utrNumber ? normalizeUtrNumber(dep.utrNumber) : '';
+            dep.bankUtrNumber = incomingUtr || undefined;
+            if (!incomingUtr) {
+              return holdForReview('UTR_MISSING: gateway did not provide a bank UTR; manual verification is required.');
+            }
+            if (submittedUtr && submittedUtr !== incomingUtr) {
+              return holdForReview('UTR_MISMATCH: submitted UTR does not match the bank-confirmed UTR.');
+            }
+            const duplicateUtr = fin.deposits.find((other) =>
+              other.id !== dep.id &&
+              other.status !== 'rejected' &&
+              other.utrNumber &&
+              normalizeUtrNumber(other.utrNumber) === incomingUtr
+            );
+            if (duplicateUtr) {
+              return holdForReview('UTR_DUPLICATE: this bank UTR is already associated with another deposit.');
+            }
+            // Gateway marks an order paid only after its configured verifier succeeds.
+            // Keep the wallet credit behind the environment live switch.
+            if (!cfg.liveEnabled) {
+              return { status: 423, body: { error: 'Live gateway crediting is disabled.' } };
+            }
+            dep.utrNumber = incomingUtr;
+            dep.rejectionReason = undefined;
+            dep.gatewayPaymentId = dep.orderId;
+            dep.method = 'UPI_GATEWAY';
+            recordWebhookDeliveryId(fin, event.eventId);
+            const credited = creditDepositAtomically({
+              fin, uState, tState, deposit: dep,
+              reviewerLabel: 'upi_gateway_verified',
+              descriptionSuffix: `UPI Gateway verified deposit (${dep.orderId})`,
+            });
+            if (!credited.ok) return { status: credited.status, body: { error: credited.error } };
+            return {
+              status: 200,
+              userId: dep.userId,
+              amount: dep.amount,
+              extraNotifs: credited.creditedNotifs,
+              body: { ok: true, status: 'approved', settlementState: 'RECONCILED' },
+            };
+          })
+        )
+      );
+      if (outcome.userId) {
+        await pushServerNotification({
+          userId: outcome.userId,
+          title: `Deposit Credited (+₹${outcome.amount})`,
+          message: `₹${outcome.amount} payment verified and credited to your JK ESPORTS wallet.`,
+          category: 'wallet',
+        });
+      }
+      if (Array.isArray(outcome.extraNotifs)) {
+        for (const notification of outcome.extraNotifs) await pushServerNotification(notification);
+      }
+      res.status(outcome.status).json(outcome.body);
+    }
+  );
+
   app.use(express.json({ limit: '512kb' }));
 
   // Allowlisted CORS + Security Headers
@@ -2502,22 +2656,23 @@ async function startServer() {
   // --- Public Platform Settings, YouPI-PG Deposits & Admin Deposit Verification API ---
 
   app.get('/api/settings/public', async (_req, res) => {
-    const cfg = getYoupiServerConfig();
+    const cfg = getUpiGatewayConfig();
     const merchantCfg = getMerchantUpiServerConfig();
     const fin = await withFinanceLock(() => readFinanceState());
-    const youpiLiveEnabled = isYoupiLiveActive(fin);
+    const gatewayLiveEnabled = cfg.isConfigured && cfg.liveEnabled;
     res.json({
       minDepositInr: Math.max(YOUPI_MIN_DEPOSIT_INR, Math.min(YOUPI_MAX_DEPOSIT_INR, fin.minDepositInr)),
       maxDepositInr: YOUPI_MAX_DEPOSIT_INR,
       merchantUpiId: merchantCfg.upiId,
       merchantUpiName: merchantCfg.merchantName,
       whatsappSupportPhone: merchantCfg.whatsappPhone,
-      autoVerificationFeedConnected: youpiLiveEnabled,
-      paymentGatewaysEnabled: youpiLiveEnabled,
+      autoVerificationFeedConnected: gatewayLiveEnabled,
+      paymentGatewaysEnabled: gatewayLiveEnabled,
       youpiConfigured: cfg.isConfigured,
-      youpiLiveEnabled,
-      verificationTestsPassed: Boolean(fin.youpiTestReport?.allPassed),
-      lastTestRunAtMs: fin.youpiTestReport?.ranAtMs,
+      youpiLiveEnabled: gatewayLiveEnabled,
+      verificationTestsPassed: false,
+      gatewayProvider: 'self_hosted_upi_gateway',
+      gatewayConfigErrors: cfg.configErrors,
     });
   });
 
@@ -2736,6 +2891,132 @@ async function startServer() {
       orderId: saved.orderId,
       checkoutUrl: saved.checkoutUrl || '',
     });
+  });
+
+  // Create a wallet deposit order through the self-hosted Laravel UPI Gateway.
+  app.post('/api/payments/upi-gateway/create-order', async (req, res) => {
+    const authHeader = req.headers.authorization || '';
+    const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const verified = await verifyFirebaseIdToken(idToken);
+    if (!verified) { res.status(401).json({ error: 'Valid sign-in required.' }); return; }
+
+    const cfg = getUpiGatewayConfig();
+    if (!cfg.isConfigured || !cfg.liveEnabled) {
+      res.status(423).json({ error: 'UPI Gateway is not configured for Live payments.' });
+      return;
+    }
+    const amountInr = Number(req.body?.amount);
+    if (!Number.isSafeInteger(amountInr) || amountInr < YOUPI_MIN_DEPOSIT_INR || amountInr > YOUPI_MAX_DEPOSIT_INR) {
+      res.status(400).json({ error: `Deposit amount must be a whole INR amount between ₹${YOUPI_MIN_DEPOSIT_INR} and ₹${YOUPI_MAX_DEPOSIT_INR}.` });
+      return;
+    }
+    const rawIdem = String(req.headers['idempotency-key'] || req.body?.idempotencyKey || '').trim();
+    if (!/^[A-Za-z0-9_-]{8,80}$/.test(rawIdem)) {
+      res.status(400).json({ error: 'A valid Idempotency-Key is required.' });
+      return;
+    }
+
+    const pre = await withUsersLock(async () => withFinanceLock(() => {
+      const users = readUsersState();
+      const fin = readFinanceState();
+      const user = users.users.find((u) => u.uid === verified.uid);
+      if (!user) return { status: 404 as const, error: 'Account not found.' };
+      if (user.isBanned) return { status: 403 as const, error: 'Suspended accounts cannot deposit.' };
+      const existing = fin.deposits.find((d) => d.userId === verified.uid && d.idempotencyKey === rawIdem);
+      if (existing) return { status: 200 as const, existing };
+      return {
+        status: 100 as const,
+        user,
+        orderId: `JKUPI_${Date.now().toString(36).toUpperCase()}_${crypto.randomBytes(5).toString('hex').toUpperCase()}`,
+        depositId: makeServerId('dep'),
+        now: Date.now(),
+      };
+    }));
+    if (pre.status !== 100) {
+      if (pre.status === 200 && pre.existing) {
+        res.json({ orderId: pre.existing.orderId, checkoutUrl: pre.existing.checkoutUrl, deposit: pre.existing, deduplicated: true });
+      } else res.status(pre.status).json({ error: pre.error });
+      return;
+    }
+
+    const origin = resolvePublicOrigin(req);
+    let order;
+    try {
+      order = await createUpiGatewayOrder({
+        config: cfg,
+        amountInr,
+        clientOrderId: rawIdem,
+        customerName: pre.user.displayName,
+        customerEmail: pre.user.email,
+        customerMobile: pre.user.mobileNumber,
+        note: 'JK ESPORTS wallet deposit',
+        redirectUrl: `${origin}/wallet?orderId=${encodeURIComponent(pre.orderId)}`,
+      });
+    } catch (error) {
+      await appendAuditLog({
+        actorUid: verified.uid, actorRole: 'user', action: 'UPI_GATEWAY_ORDER_CREATE_FAILED',
+        targetId: pre.orderId, details: error instanceof Error ? error.message : 'Gateway request failed',
+        amountInr,
+      });
+      res.status(502).json({ error: error instanceof Error ? error.message : 'UPI Gateway unavailable.' });
+      return;
+    }
+    if (order.amount !== amountInr || order.currency !== 'INR' || order.status !== 'pending') {
+      res.status(502).json({ error: 'UPI Gateway returned an unexpected order amount, currency, or status.' });
+      return;
+    }
+
+    const merchantCfg = getMerchantUpiServerConfig();
+    const saved = await withFinanceLock(() => {
+      const fin = readFinanceState();
+      const duplicate = fin.deposits.find((d) => d.userId === verified.uid && d.idempotencyKey === rawIdem);
+      if (duplicate) return duplicate;
+      const record: ServerDepositRecord = {
+        id: pre.depositId, userId: verified.uid, userName: pre.user.displayName,
+        amount: amountInr, utrNumber: '', referenceNote: `JKES-${order.orderId}`,
+        merchantUpiId: merchantCfg.upiId, method: 'UPI_GATEWAY',
+        orderId: order.orderId, gatewayPaymentId: order.orderId, checkoutUrl: order.paymentUrl,
+        settlementState: 'NOT_RECONCILED', gatewayEvent: 'PENDING',
+        idempotencyKey: rawIdem, status: 'pending',
+        createdAtMs: pre.now, updatedAtMs: pre.now,
+      };
+      fin.deposits.unshift(record);
+      fin.updatedAtMs = pre.now;
+      writeFinanceState(fin);
+      return record;
+    });
+    await appendAuditLog({
+      actorUid: verified.uid, actorRole: 'user', action: 'UPI_GATEWAY_ORDER_CREATED',
+      targetId: order.orderId, details: 'Created Laravel UPI Gateway checkout order', amountInr,
+    });
+    res.status(201).json({ orderId: order.orderId, checkoutUrl: order.paymentUrl, deposit: saved });
+  });
+
+  app.get('/api/payments/upi-gateway/status/:orderId', async (req, res) => {
+    const authHeader = req.headers.authorization || '';
+    const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const verified = await verifyFirebaseIdToken(idToken);
+    if (!verified) { res.status(401).json({ error: 'Sign in required.' }); return; }
+    const orderId = String(req.params.orderId || '').trim();
+    const initial = await withFinanceLock(() => readFinanceState().deposits.find(
+      (d) => d.orderId === orderId && d.userId === verified.uid
+    ) || null);
+    if (!initial) { res.status(404).json({ error: 'Deposit order not found.' }); return; }
+    if (initial.status !== 'pending') { res.json({ deposit: initial }); return; }
+
+    const cfg = getUpiGatewayConfig();
+    if (!cfg.isConfigured) { res.json({ deposit: initial }); return; }
+    try {
+      const remote = await getUpiGatewayOrder(cfg, orderId);
+      if (remote.amount !== initial.amount || remote.currency !== 'INR' || remote.orderId !== initial.orderId) {
+        res.status(409).json({ error: 'Gateway order details do not match this deposit.', deposit: initial });
+        return;
+      }
+      // Status polling is informational only; wallet credit is exclusively webhook-driven.
+      res.json({ deposit: initial, gatewayStatus: remote.status });
+    } catch {
+      res.json({ deposit: initial, gatewayStatus: 'unavailable' });
+    }
   });
 
   const handleSubmitUpiUtr = async (req: Request, res: Response) => {

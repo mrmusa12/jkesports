@@ -200,6 +200,8 @@ export interface DepositRequest {
   merchantUpiId?: string;
   orderId?: string;
   gatewayPaymentId?: string;
+  gatewayAmountInr?: number;
+  bankUtrNumber?: string;
   checkoutUrl?: string;
   settlementState?: YoupiSettlementState;
   gatewayEvent?: string;
