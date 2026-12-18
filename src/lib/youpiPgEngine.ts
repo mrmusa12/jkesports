@@ -1359,10 +1359,10 @@ export function runYoupiVerificationTests(): YoupiVerificationReport {
       failDecision.settlementState === 'FAILED';
     addCase(
       'amount_limits_and_failed_payment_handling',
-      'INR 30-1,000 transaction bounds & FAILED webhook rejection',
+      'INR 50-1,999 transaction bounds & FAILED webhook rejection',
       passed,
       passed
-        ? 'Enforced ₹30–₹1,000 transaction limits and marked FAILED webhook rejected without wallet credit.'
+        ? 'Enforced ₹50–₹1,999 transaction limits and marked FAILED webhook rejected without wallet credit.'
         : 'Deposit bound or FAILED webhook check failed.'
     );
   }
