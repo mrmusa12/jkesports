@@ -33,15 +33,28 @@ class MainActivity : ComponentActivity() {
  val events=remember { mutableStateListOf<JSONObject>().apply { addAll(readEvents(context)) } }
  var enabled by remember { mutableStateOf(accessEnabled(context)) }
  var pairingCode by remember { mutableStateOf("") }
- var bridgeStatus by remember { mutableStateOf("Not connected to website") }
+ var bridgeStatus by remember { mutableStateOf("Not connected. Generate a fresh code in the website admin panel.") }
  var pairingBusy by remember { mutableStateOf(false) }
  fun refresh() { enabled=accessEnabled(context); events.clear(); events.addAll(readEvents(context)) }
  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
   Text("JK ESPORTS Payment Bridge",style=MaterialTheme.typography.headlineSmall)
   Text("Choose which app notifications this phone may monitor. Google Messages monitoring observes notifications only; it does not request SMS inbox permission.")
-  Text("Website connection: "+bridgeStatus)
+  Text("Website connection: "+bridgeStatus,style=MaterialTheme.typography.bodyMedium)
   OutlinedTextField(value=pairingCode,onValueChange={ pairingCode=it.filter(Char::isDigit).take(6) },label={ Text("6-digit admin pairing code") },singleLine=true)
-  Button(enabled=pairingCode.length==6 && !pairingBusy,onClick={ pairingBusy=true; BridgeApi.pair(context,pairingCode) { ok,message -> pairingBusy=false; bridgeStatus=message; if(ok) pairingCode="" } }) { Text(if(pairingBusy) "Connecting..." else "Connect to jkesports.live") }
+  Button(enabled=!pairingBusy,onClick={
+   if(pairingCode.length!=6) {
+    bridgeStatus="Enter the 6-digit code generated in the website admin panel."
+   } else {
+    pairingBusy=true
+    bridgeStatus="Connecting to jkesports.live..."
+    BridgeApi.pair(context,pairingCode) { ok,message ->
+     pairingBusy=false
+     bridgeStatus=message
+     if(ok) pairingCode=""
+    }
+   }
+  }) { Text(if(pairingBusy) "Connecting..." else "Connect to jkesports.live") }
+  Text("Pairing codes expire after 10 minutes. If rejected, generate a new code on the website.")
   Text("Notification Access: "+if(enabled) "Enabled" else "Not enabled")
   Button(onClick={context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}) { Text("Open Notification Access settings") }
   Text("Apps",style=MaterialTheme.typography.titleMedium)
