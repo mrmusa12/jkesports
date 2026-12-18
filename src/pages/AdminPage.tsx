@@ -1044,7 +1044,7 @@ export function AdminPage({
   const navItems: Array<{ id: AdminTab; label: string; icon: React.ReactNode; badge?: number }> = [
     { id: 'dashboard', label: 'Overview', icon: <BarChart3 className="w-4 h-4" /> },
     { id: 'withdrawals', label: 'Withdrawals', icon: <Wallet className="w-4 h-4" />, badge: pendingWithdrawals.length },
-    { id: 'deposits', label: 'Deposits & YouPI-PG', icon: <Wallet className="w-4 h-4" />, badge: pendingDeposits.length },
+    { id: 'deposits', label: 'UPI Deposits', icon: <Wallet className="w-4 h-4" />, badge: pendingDeposits.length },
     { id: 'matches', label: 'Matches', icon: <Gamepad2 className="w-4 h-4" /> },
     { id: 'timetable', label: 'Timetable (IST)', icon: <CalendarClock className="w-4 h-4" /> },
     { id: 'users', label: 'Users & Ranks', icon: <Users className="w-4 h-4" /> },
@@ -1113,203 +1113,22 @@ export function AdminPage({
 
       {loading && <p className="text-xs text-zinc-400">Syncing records...</p>}
 
-      {/* DEPOSITS & YOUPI-PG VERIFICATION CONSOLE */}
+      {/* JK ESPORTS UPI MANUAL VERIFICATION */}
       {tab === 'deposits' && (
         <div className="space-y-6">
-          {/* YouPI-PG Security Gate & Verification Tests */}
-          <div className="p-5 rounded-2xl bg-[#141418] border border-zinc-800 space-y-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 className="font-display text-xl font-bold text-white">
-                  YouPI-PG Gateway Security &amp; Live Activation Gate
-                </h2>
-                <p className="text-xs text-zinc-400 mt-0.5">
-                  Live payments stay locked until all security &amp; payment verification tests pass and server credentials are configured.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  disabled={youpiBusy}
-                  onClick={() => void handleExportServerBackup()}
-                  className="min-h-[40px] px-3.5 bg-zinc-900 border border-zinc-700 text-zinc-200 text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 hover:bg-zinc-800 disabled:opacity-50"
-                >
-                  <Download className="w-3.5 h-3.5 text-emerald-400" />
-                  Export Backup
-                </button>
-                <button
-                  type="button"
-                  disabled={youpiBusy}
-                  onClick={() => void handleRunYoupiTests()}
-                  className="min-h-[40px] px-4 bg-zinc-800 border border-zinc-700 text-zinc-100 text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 hover:bg-zinc-700 disabled:opacity-50"
-                >
-                  <RefreshCw className="w-3.5 h-3.5 text-orange-400" />
-                  {youpiBusy ? 'Running Tests...' : 'Run Verification Tests'}
-                </button>
-                {youpiStatus?.youpiLiveEnabled ? (
-                  <button
-                    type="button"
-                    disabled={youpiBusy}
-                    onClick={() => void handleToggleYoupiLive(false)}
-                    className="min-h-[40px] px-4 bg-red-600/20 border border-red-600/50 text-red-300 text-xs font-semibold rounded-xl disabled:opacity-50"
-                  >
-                    Pause Live Payments
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={
-                      youpiBusy ||
-                      !youpiStatus?.verificationTestsPassed ||
-                      !youpiStatus?.isConfigured
-                    }
-                    onClick={() => void handleToggleYoupiLive(true)}
-                    className="min-h-[40px] px-4 bg-emerald-600 text-white text-xs font-semibold rounded-xl disabled:opacity-40"
-                  >
-                    Enable Live Payments
-                  </button>
-                )}
-              </div>
+          <div className="p-5 rounded-2xl bg-[#141418] border border-zinc-800 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-display text-xl font-bold text-white">JK ESPORTS UPI Deposit Verification</h2>
+              <p className="text-xs text-zinc-400 mt-1">Review pending QR/UPI deposits. Match the amount and UTR against your bank statement before approving.</p>
             </div>
-
-            {youpiStatus && (
-              <>
-                <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
-                  <div className="p-3 rounded-xl bg-zinc-900 border border-zinc-800">
-                    <p className="text-zinc-500">Payment API Health</p>
-                    <p
-                      className={`font-bold mt-0.5 ${
-                        youpiStatus.apiHealth?.reachable ? 'text-emerald-400' : 'text-red-300'
-                      }`}
-                    >
-                      {youpiStatus.apiHealth?.reachable
-                        ? `ONLINE (${youpiStatus.apiHealth.latencyMs ?? 0}ms)`
-                        : 'UNREACHABLE'}
-                    </p>
-                    <p className="text-[11px] text-zinc-400 mt-0.5 truncate">
-                      {youpiStatus.baseUrlHost || 'No Base URL'}
-                    </p>
-                  </div>
-                  <div className="p-3 rounded-xl bg-zinc-900 border border-zinc-800">
-                    <p className="text-zinc-500">Merchant Profile</p>
-                    <p
-                      className={`font-mono-num font-bold mt-0.5 truncate ${
-                        youpiStatus.hasMerchantId ? 'text-amber-300' : 'text-red-300'
-                      }`}
-                    >
-                      {youpiStatus.maskedMerchantId || 'Not Configured'}
-                    </p>
-                    <p className="text-[11px] text-zinc-400 mt-0.5">
-                      {youpiStatus.merchantName || 'JK ESPORTS'} · ₹{youpiStatus.minDepositInr ?? 30}–₹{youpiStatus.maxDepositInr ?? 1000}
-                    </p>
-                  </div>
-                  <div className="p-3 rounded-xl bg-zinc-900 border border-zinc-800">
-                    <p className="text-zinc-500">Webhook Security</p>
-                    <p
-                      className={`font-bold mt-0.5 ${
-                        youpiStatus.webhookVerificationActive ? 'text-emerald-400' : 'text-red-300'
-                      }`}
-                    >
-                      {youpiStatus.webhookVerificationActive ? 'HMAC-SHA256 ACTIVE' : 'SECRET MISSING'}
-                    </p>
-                    <p className="text-[11px] text-zinc-400 mt-0.5 font-mono-num">
-                      {youpiStatus.stats?.processedWebhookCount ?? 0} ok · {youpiStatus.stats?.rejectedWebhookSigCount ?? 0} blocked
-                    </p>
-                  </div>
-                  <div className="p-3 rounded-xl bg-zinc-900 border border-zinc-800">
-                    <p className="text-zinc-500">Live Mode &amp; Tests</p>
-                    <p
-                      className={`font-bold mt-0.5 ${
-                        youpiStatus.youpiLiveEnabled ? 'text-emerald-400' : 'text-amber-300'
-                      }`}
-                    >
-                      {youpiStatus.youpiLiveEnabled ? 'LIVE ACTIVE' : 'LOCKED / MANUAL'}
-                    </p>
-                    <p className="text-[11px] text-zinc-400 mt-0.5">
-                      {youpiStatus.lastTestReport
-                        ? `${youpiStatus.lastTestReport.passedCount}/${youpiStatus.lastTestReport.totalCount} Checks Passed`
-                        : 'Tests Not Run'}
-                    </p>
-                  </div>
-                  <div className="p-3 rounded-xl bg-zinc-900 border border-zinc-800">
-                    <p className="text-zinc-500">Persistent Storage</p>
-                    <p className="font-mono-num text-zinc-200 mt-0.5 truncate" title={youpiStatus.persistentStorage.dataDir}>
-                      {youpiStatus.persistentStorage.isRenderDisk ? 'Render Disk' : 'Server Data Dir'}
-                    </p>
-                    <p className="text-[11px] text-zinc-400 mt-0.5">
-                      Keys: {youpiStatus.hasApiKey && youpiStatus.hasWebhookSecret ? 'Server Env Ready' : 'Incomplete Env'}
-                    </p>
-                  </div>
-                </div>
-
-                {youpiStatus.stats && (
-                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-                    <div className="p-3 rounded-xl bg-emerald-950/20 border border-emerald-700/35">
-                      <p className="text-zinc-400">Success Deposits</p>
-                      <p className="font-mono-num text-base font-bold text-emerald-300 mt-0.5">
-                        {youpiStatus.stats.approvedCount} (₹{youpiStatus.stats.approvedVolumeInr.toLocaleString('en-IN')})
-                      </p>
-                    </div>
-                    <div className="p-3 rounded-xl bg-amber-950/20 border border-amber-700/35">
-                      <p className="text-zinc-400">Pending Review</p>
-                      <p className="font-mono-num text-base font-bold text-amber-300 mt-0.5">
-                        {youpiStatus.stats.pendingCount}
-                      </p>
-                    </div>
-                    <div className="p-3 rounded-xl bg-red-950/20 border border-red-700/35">
-                      <p className="text-zinc-400">Failed / Rejected</p>
-                      <p className="font-mono-num text-base font-bold text-red-300 mt-0.5">
-                        {youpiStatus.stats.rejectedCount}
-                      </p>
-                    </div>
-                    <div className="p-3 rounded-xl bg-zinc-900 border border-zinc-800">
-                      <p className="text-zinc-400">Duplicate Protections</p>
-                      <p className="font-mono-num text-base font-bold text-orange-300 mt-0.5">
-                        {youpiStatus.stats.duplicateBlockedCount} blocked
-                      </p>
-                    </div>
-                  </div>
-                )}
-
-                {youpiStatus.configErrors.length > 0 && (
-                  <div className="p-3 rounded-xl bg-amber-950/35 border border-amber-700/40 text-xs text-amber-200">
-                    Gateway environment setup incomplete ({youpiStatus.configErrors.join(' · ')}). Pending UPI payments remain in manual verification queue. Webhook endpoint:{' '}
-                    <span className="font-mono-num text-white">{youpiStatus.webhookUrlPath}</span>
-                  </div>
-                )}
-
-                {youpiStatus.lastTestReport && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                    {youpiStatus.lastTestReport.results.map((tc) => (
-                      <div
-                        key={tc.id}
-                        className={`p-2.5 rounded-xl border text-xs flex items-start gap-2 ${
-                          tc.passed
-                            ? 'bg-emerald-950/20 border-emerald-700/35 text-emerald-200'
-                            : 'bg-red-950/30 border-red-700/40 text-red-200'
-                        }`}
-                      >
-                        {tc.passed ? (
-                          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                        ) : (
-                          <XCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-                        )}
-                        <div className="min-w-0">
-                          <p className="font-semibold text-white">{tc.name}</p>
-                          <p className="text-[11px] text-zinc-400">{tc.details}</p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </>
-            )}
+            <button type="button" onClick={() => void handleExportServerBackup()}
+              className="min-h-[40px] px-3.5 bg-zinc-900 border border-zinc-700 text-zinc-200 text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 hover:bg-zinc-800">
+              <Download className="w-3.5 h-3.5 text-emerald-400" /> Export Backup
+            </button>
           </div>
-
           <div className="p-4 rounded-2xl bg-amber-950/25 border border-amber-700/40 text-xs text-amber-200">
-            For <strong className="text-white">UPI QR ({youpiStatus?.merchantUpiId || MERCHANT_UPI_ID})</strong> or <strong className="text-white">OBSERVED_SUCCESS (NOT_RECONCILED)</strong> deposits, verify actual received payment in your receiving bank statement against Deposit ID, UTR &amp; amount (₹) before clicking Approve &amp; Credit.
+            Notification alerts, screenshots and submitted UTRs are only evidence—not payment confirmation. Verify the actual credit in your bank account. Amount/UTR mismatches must stay pending or be rejected; never approve on a notification alone.
           </div>
-
           {/* Filters & Search */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-1 p-1 bg-[#141418] border border-zinc-800 rounded-xl">
@@ -2907,7 +2726,7 @@ export function AdminPage({
           </h2>
 
           <div className="p-4 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-zinc-300">
-            UPI QR deposits use merchant UPI <strong className="text-amber-300 font-mono-num">{MERCHANT_UPI_ID}</strong> with manual bank confirmation and optional server-side <strong className="text-white">YouPI-PG</strong> HMAC webhook reconciliation. Manage approvals and test verification in the <strong className="text-white">Deposits &amp; YouPI-PG</strong> tab.
+            JK ESPORTS UPI QR deposits require independent bank confirmation before wallet credit. Manage approvals and test verification in the <strong className="text-white">Deposits &amp; YouPI-PG</strong> tab.
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
