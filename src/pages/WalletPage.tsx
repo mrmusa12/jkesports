@@ -192,8 +192,8 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
     );
   }
 
-  const minDep = Math.max(30, youpiStatus.minDepositInr || settings.minDeposit || 30);
-  const maxDep = youpiStatus.maxDepositInr || 1000;
+  const minDep = Math.max(50, youpiStatus.minDepositInr || settings.minDeposit || 50);
+  const maxDep = youpiStatus.maxDepositInr || 1999;
 
   const handleCreateYoupiOrder = async (e: React.FormEvent) => {
     e.preventDefault();
