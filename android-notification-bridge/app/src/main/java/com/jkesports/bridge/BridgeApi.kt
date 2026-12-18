@@ -21,6 +21,10 @@ object BridgeApi {
 
   fun hasSavedToken(context: Context): Boolean = readToken(context) != null
 
+  fun clearSavedToken(context: Context) {
+    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove("device_token_enc").commit()
+  }
+
   fun pair(context: Context, code: String, callback: (Boolean, String) -> Unit) {
     Thread {
       val result = runCatching {
