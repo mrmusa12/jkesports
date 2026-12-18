@@ -19,6 +19,7 @@ import {
   getWithdrawalSummary,
   getYoupiPublicStatus,
   submitWithdrawalRequest,
+  submitManualUpiDeposit,
 } from '../services/localDatabase';
 import type {
   DepositRequest,
@@ -58,29 +59,6 @@ function StatusBadge({ status }: { status: 'pending' | 'approved' | 'rejected' }
   return (
     <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
       Pending
-    </span>
-  );
-}
-
-function SettlementBadge({ state }: { state?: YoupiSettlementState }) {
-  if (!state) return null;
-  if (state === 'RECONCILED') {
-    return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-        Bank Reconciled
-      </span>
-    );
-  }
-  if (state === 'FAILED') {
-    return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-red-500/15 text-red-300 border border-red-500/30">
-        Failed
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-200 border border-amber-500/30">
-      Pending Bank Verification
     </span>
   );
 }
@@ -167,7 +145,7 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
         <div>
           <h2 className="font-display text-3xl font-bold text-white">Wallet &amp; Payouts</h2>
           <p className="text-sm text-zinc-400 mt-1">
-            All wallet balances, YouPI-PG UPI deposits, match winnings, referral rewards, and payouts are in Indian Rupees (₹ INR). Sign in with Google to manage your wallet.
+            Manage UPI deposits, match winnings, referral rewards, and payouts in Indian Rupees (₹ INR). Sign in with Google to manage your wallet.
           </p>
         </div>
 
@@ -192,6 +170,11 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
       return;
     }
     const cleanUtr = utrInput.trim().replace(/\s+/g, '').toUpperCase();
+    const requestedAmount = Math.round(Number(depositAmount));
+    if (!Number.isFinite(requestedAmount) || requestedAmount < 50 || requestedAmount > 1999) {
+      setFeedback({ type: 'err', text: 'Deposit amount must be between ₹50 and ₹1,999.' });
+      return;
+    }
     if (cleanUtr.length < 10 || cleanUtr.length > 32) {
       setFeedback({
         type: 'err',
@@ -204,7 +187,7 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
     }
     setSubmittingUtr(true);
     try {
-      const amt = Math.round(Number(depositAmount)) || minDep;
+      const amt = requestedAmount;
       const saved = await submitManualUpiDeposit({
         amount: amt,
         utrNumber: cleanUtr,
