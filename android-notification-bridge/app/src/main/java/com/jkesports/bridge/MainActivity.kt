@@ -35,6 +35,8 @@ class MainActivity : ComponentActivity() {
  fun refresh() { enabled=accessEnabled(context); events.clear(); events.addAll(readEvents(context)) }
  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
   Text("JK ESPORTS Payment Bridge",style=MaterialTheme.typography.headlineSmall)
+  Text("Merchant UPI ID: mir-mohsin@ptyes",style=MaterialTheme.typography.titleMedium)
+  Text("SMS filter: Google Messages notifications from AX-AIRBNK-S only. Matching credit alerts need an Rs amount and Txn ID.")
   Text("Choose which app notifications this phone may monitor. Google Messages monitoring observes notifications only; it does not request SMS inbox permission.")
   Text("Notification Access: "+if(enabled) "Enabled" else "Not enabled")
   Button(onClick={context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}) { Text("Open Notification Access settings") }
@@ -55,6 +57,7 @@ class MainActivity : ComponentActivity() {
    val time=SimpleDateFormat("dd MMM, hh:mm a",Locale.getDefault()).format(Date(event.optLong("observedAtMs")))
    Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
     Text(label,style=MaterialTheme.typography.titleSmall)
+    if(event.has("senderId")) Text("Sender: "+event.optString("senderId"),style=MaterialTheme.typography.bodySmall)
     Text(if(amount.isNaN()) "Amount not detected" else "Amount: ₹"+String.format(Locale.US,"%.2f",amount))
     Text(time,style=MaterialTheme.typography.bodySmall)
     Text(if(event.isNull("utr")) "UTR not extracted" else "UTR: "+event.optString("utr"),style=MaterialTheme.typography.bodySmall)
