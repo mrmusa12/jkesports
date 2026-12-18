@@ -2615,22 +2615,23 @@ async function startServer() {
   // --- Public Platform Settings, YouPI-PG Deposits & Admin Deposit Verification API ---
 
   app.get('/api/settings/public', async (_req, res) => {
-    const cfg = getYoupiServerConfig();
+    const cfg = getUpiGatewayConfig();
     const merchantCfg = getMerchantUpiServerConfig();
     const fin = await withFinanceLock(() => readFinanceState());
-    const youpiLiveEnabled = isYoupiLiveActive(fin);
+    const gatewayLiveEnabled = cfg.isConfigured && cfg.liveEnabled;
     res.json({
       minDepositInr: Math.max(YOUPI_MIN_DEPOSIT_INR, Math.min(YOUPI_MAX_DEPOSIT_INR, fin.minDepositInr)),
       maxDepositInr: YOUPI_MAX_DEPOSIT_INR,
       merchantUpiId: merchantCfg.upiId,
       merchantUpiName: merchantCfg.merchantName,
       whatsappSupportPhone: merchantCfg.whatsappPhone,
-      autoVerificationFeedConnected: youpiLiveEnabled,
-      paymentGatewaysEnabled: youpiLiveEnabled,
+      autoVerificationFeedConnected: gatewayLiveEnabled,
+      paymentGatewaysEnabled: gatewayLiveEnabled,
       youpiConfigured: cfg.isConfigured,
-      youpiLiveEnabled,
-      verificationTestsPassed: Boolean(fin.youpiTestReport?.allPassed),
-      lastTestRunAtMs: fin.youpiTestReport?.ranAtMs,
+      youpiLiveEnabled: gatewayLiveEnabled,
+      verificationTestsPassed: false,
+      gatewayProvider: 'self_hosted_upi_gateway',
+      gatewayConfigErrors: cfg.configErrors,
     });
   });
 
