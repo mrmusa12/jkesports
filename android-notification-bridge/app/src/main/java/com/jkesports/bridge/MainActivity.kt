@@ -33,10 +33,10 @@ class MainActivity : ComponentActivity() {
  val events=remember { mutableStateListOf<JSONObject>().apply { addAll(readEvents(context)) } }
  var enabled by remember { mutableStateOf(accessEnabled(context)) }
  var pairingCode by remember { mutableStateOf("") }
- var bridgeStatus by remember { mutableStateOf("Not connected. Generate a fresh code in the website admin panel.") }
- var pairingBusy by remember { mutableStateOf(false) }
  var connected by remember { mutableStateOf(BridgeApi.hasSavedToken(context)) }
- if (connected) bridgeStatus = "CONNECTED — device token is saved on this phone."
+ var bridgeStatus by remember { mutableStateOf(if (BridgeApi.hasSavedToken(context)) "CONNECTED — device token is saved on this phone." else "Not connected. Generate a fresh code in the website admin panel.") }
+ var pairingBusy by remember { mutableStateOf(false) }
+
  fun refresh() { enabled=accessEnabled(context); events.clear(); events.addAll(readEvents(context)) }
  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
   Text("JK ESPORTS Payment Bridge",style=MaterialTheme.typography.headlineSmall)
@@ -51,6 +51,7 @@ class MainActivity : ComponentActivity() {
     bridgeStatus="Connecting to jkesports.live..."
     BridgeApi.pair(context,pairingCode) { ok,message ->
      pairingBusy=false
+     connected=ok
      bridgeStatus=message
      if(ok) pairingCode=""
     }
