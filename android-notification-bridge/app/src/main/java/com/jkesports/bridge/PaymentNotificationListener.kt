@@ -19,18 +19,25 @@ class PaymentNotificationListener : NotificationListenerService() {
     if (sbn.packageName !in allowed) return
 
     val extras = sbn.notification.extras
-    val title = extras.getCharSequence("android.title")?.toString().orEmpty()
+    val title = extras.getCharSequence("android.title")?.toString().orEmpty().trim()
     val body = extras.getCharSequence("android.text")?.toString().orEmpty() + " " +
       extras.getCharSequence("android.bigText")?.toString().orEmpty()
     val raw = "$title $body".trim()
     val normalized = raw.lowercase(Locale.ROOT)
+    val isMessages = sbn.packageName == "com.google.android.apps.messaging"
+
+    // Airtel Payments Bank SMS notifications are accepted only from the exact sender ID
+    // configured by the merchant. Notification text remains untrusted evidence.
+    if (isMessages && !title.equals(AIRTEL_SENDER_ID, ignoreCase = true)) return
 
     // Never retain OTPs or unrelated personal messages.
     if (Regex("\\b(otp|one[- ]time password|verification code|login code)\\b", RegexOption.IGNORE_CASE).containsMatchIn(raw)) return
 
-    val isMessages = sbn.packageName == "com.google.android.apps.messaging"
     val paymentLike = if (isMessages) {
-      Regex("(upi|payment|credited|debited|transaction|paid to|received from|amount of|₹|\\binr\\b)", RegexOption.IGNORE_CASE).containsMatchIn(raw)
+      Regex("\\b(credited|received)\\b", RegexOption.IGNORE_CASE).containsMatchIn(body) &&
+        Regex("\\b(rs\\.?|inr)\\s*[0-9]", RegexOption.IGNORE_CASE).containsMatchIn(body) &&
+        Regex("\\btxn\\s*id\\s*[:#-]\\s*[A-Za-z0-9-]{8,32}", RegexOption.IGNORE_CASE).containsMatchIn(body) &&
+        !Regex("\\b(debited|sent|withdrawn|failed|reversed)\\b", RegexOption.IGNORE_CASE).containsMatchIn(body)
     } else {
       listOf("upi", "credited", "received", "payment", "paid", "transaction", "debited", "successful").any { normalized.contains(it) }
     }
@@ -40,7 +47,7 @@ class PaymentNotificationListener : NotificationListenerService() {
       .find(raw)?.groupValues?.getOrNull(1)?.replace(",", "")?.toDoubleOrNull()
 
     // Only accept a reference when it is explicitly labelled; do not guess a random number as UTR.
-    val utr = Regex("(?:utr|upi\\s*(?:ref(?:erence)?|txn|transaction)\\s*(?:id|no|number)?|rrn|bank\\s*ref(?:erence)?)\\s*[:#-]?\\s*([A-Za-z0-9-]{10,32})", RegexOption.IGNORE_CASE)
+    val utr = Regex("(?:txn\\s*id|utr|upi\\s*(?:ref(?:erence)?|txn|transaction)\\s*(?:id|no|number)?|rrn|bank\\s*ref(?:erence)?)\\s*[:#-]?\\s*([A-Za-z0-9-]{8,32})", RegexOption.IGNORE_CASE)
       .find(raw)?.groupValues?.getOrNull(1)?.uppercase(Locale.ROOT)
     val incoming = Regex("\\b(credited|received|deposited|money received)\\b", RegexOption.IGNORE_CASE).containsMatchIn(raw) &&
       !Regex("\\b(debited|sent|paid to|payment to)\\b", RegexOption.IGNORE_CASE).containsMatchIn(raw)
@@ -49,6 +56,7 @@ class PaymentNotificationListener : NotificationListenerService() {
     val event = JSONObject().apply {
       put("eventId", eventId)
       put("sourcePackage", sbn.packageName)
+      if (isMessages) put("senderId", title)
       put("observedAtMs", sbn.postTime)
       put("amountInr", amount ?: JSONObject.NULL)
       put("utr", utr ?: JSONObject.NULL)
@@ -70,5 +78,8 @@ class PaymentNotificationListener : NotificationListenerService() {
     MessageDigest.getInstance("SHA-256").digest(value.toByteArray())
       .joinToString("") { "%02x".format(it) }
 
-  companion object { private val LOCK = Any() }
+  companion object {
+    private const val AIRTEL_SENDER_ID = "AX-AIRBNK-S"
+    private val LOCK = Any()
+  }
 }
