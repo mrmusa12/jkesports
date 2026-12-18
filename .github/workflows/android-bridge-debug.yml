@@ -2,8 +2,12 @@ name: Android Payment Bridge Debug APK
 
 on:
   push:
-    branches:
-      - build/android-bridge-debug-apk
+    branches: [main]
+    paths:
+      - "android-notification-bridge/**"
+      - ".github/workflows/android-bridge-debug.yml"
+  pull_request:
+    branches: [main]
     paths:
       - "android-notification-bridge/**"
       - ".github/workflows/android-bridge-debug.yml"
@@ -15,9 +19,6 @@ permissions:
 jobs:
   build-debug-apk:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: android-notification-bridge
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -37,10 +38,11 @@ jobs:
           gradle-version: "8.9"
 
       - name: Build debug APK
+        working-directory: android-notification-bridge
         run: gradle --no-daemon assembleDebug
 
       - name: Generate SHA-256
-        run: sha256sum app/build/outputs/apk/debug/app-debug.apk > app/build/outputs/apk/debug/app-debug.apk.sha256
+        run: sha256sum android-notification-bridge/app/build/outputs/apk/debug/app-debug.apk > android-notification-bridge/app/build/outputs/apk/debug/app-debug.apk.sha256
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
