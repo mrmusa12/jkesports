@@ -757,6 +757,62 @@ function isYoupiLiveActive(fin: ServerFinanceState): boolean {
   return Boolean(fin.youpiLiveEnabled || cfg.envLiveFlag === true);
 }
 
+async function bootstrapYoupiProductionMode(): Promise<void> {
+  const cfg = getYoupiServerConfig();
+  const merchantCfg = getMerchantUpiServerConfig();
+  if (!cfg.isConfigured) {
+    console.log(
+      `[JK ESPORTS] YouPI-PG standby: gateway env incomplete (${cfg.configErrors.join('; ') || 'unconfigured'})`
+    );
+    return;
+  }
+
+  const summary = await withFinanceLock(() => {
+    const fin = readFinanceState();
+    const needsVerification =
+      !fin.youpiTestReport ||
+      !fin.youpiTestReport.allPassed ||
+      fin.youpiTestReport.totalCount < 15;
+    const report = needsVerification ? runYoupiVerificationTests() : fin.youpiTestReport!;
+    let changed = needsVerification;
+    if (needsVerification) {
+      fin.youpiTestReport = report;
+    }
+
+    if (!report.allPassed || cfg.envLiveFlag === false) {
+      if (fin.youpiLiveEnabled) {
+        fin.youpiLiveEnabled = false;
+        changed = true;
+      }
+    } else if (cfg.envLiveFlag === true && !fin.youpiLiveEnabled) {
+      fin.youpiLiveEnabled = true;
+      changed = true;
+    }
+
+    if (changed) {
+      fin.updatedAtMs = Date.now();
+      writeFinanceState(fin);
+    }
+
+    return {
+      passedCount: report.passedCount,
+      totalCount: report.totalCount,
+      allPassed: report.allPassed,
+      liveActive: isYoupiLiveActive(fin),
+    };
+  });
+
+  console.log(
+    `[JK ESPORTS] YouPI-PG boot check: merchant=${maskMerchantId(cfg.merchantId)}, vpa=${merchantCfg.upiId || 'UNSET'}, tests=${summary.passedCount}/${summary.totalCount}, envLiveFlag=${String(cfg.envLiveFlag)}, liveActive=${summary.liveActive}`
+  );
+
+  void probeYoupiGatewayHealth(cfg).then((probe) => {
+    console.log(
+      `[JK ESPORTS] YouPI-PG API health (${cfg.baseUrl}/health): reachable=${probe.reachable}, status=${probe.statusCode ?? 'err'}, latency=${probe.latencyMs ?? 0}ms${probe.error ? `, note=${probe.error}` : ''}`
+    );
+  });
+}
+
 function recordWebhookDeliveryId(fin: ServerFinanceState, deliveryId: string): void {
   if (!deliveryId) return;
   if (!fin.processedWebhookDeliveryIds.includes(deliveryId)) {
@@ -1594,6 +1650,7 @@ async function startServer() {
     return;
   }
   serverStarted = true;
+  await bootstrapYoupiProductionMode();
   const app = express();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');

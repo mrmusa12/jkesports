@@ -33,6 +33,8 @@ services:
         sync: false
       - key: YOUPI_WEBHOOK_SECRET
         sync: false
+      - key: YOUPI_LIVE_ENABLED
+        sync: false
     disk:
       name: jkesports-data
       mountPath: /var/data
