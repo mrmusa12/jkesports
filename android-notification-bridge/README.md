@@ -3,8 +3,11 @@ This opt-in Android companion app is separate from the website/PWA. A website ca
 
 ## Prototype behavior
 - User manually enables Android Notification Access.
-- User selects Google Pay, PhonePe, Paytm and/or Google Messages.
-- Google Messages support observes selected app notifications only; it does not request SMS inbox permissions or read message history.
+- User can select Google Pay, PhonePe, Paytm, BHIM, Amazon Pay, CRED, MobiKwik, Freecharge, Airtel Thanks, WhatsApp and/or Google Messages.
+- A Paytm-generated merchant QR may be paid from any UPI app; enable the payer apps whose notifications should be monitored. App availability and notification formats vary by device/version.
+- Google Messages support observes notifications only; it does not request SMS inbox permissions or read message history.
+- Airtel Payments Bank SMS notifications are filtered to sender ID `AX-AIRBNK-S` and require an incoming/credited message with an Rs amount and a labelled `Txn ID`.
+- The merchant UPI ID shown in the app is `mir-mohsin@ptyes`; this is display configuration only and does not by itself generate or verify a QR payment.
 - Selected app alerts are filtered for payment-like keywords.
 - Only app package, time, optional parsed INR amount, a reference-present boolean and PENDING_VERIFICATION are stored locally. Raw notification text is not persisted.
 - No upload, SMS permission, Gmail access, or wallet credit is implemented.
