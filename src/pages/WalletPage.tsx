@@ -131,6 +131,8 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [showDepositSupport, setShowDepositSupport] = useState(false);
+  const [supportDelayStartedAt, setSupportDelayStartedAt] = useState<number | null>(null);
   const wdIdempotencyRef = useRef<string>('');
   const depIdempotencyRef = useRef<string>('');
   const utrIdempotencyRef = useRef<string>('');
@@ -159,6 +161,13 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
   useEffect(() => {
     void loadWalletData();
   }, [loadWalletData]);
+
+  useEffect(() => {
+    if (supportDelayStartedAt === null) return;
+    const remaining = Math.max(0, 60_000 - (Date.now() - supportDelayStartedAt));
+    const timer = window.setTimeout(() => setShowDepositSupport(true), remaining);
+    return () => window.clearTimeout(timer);
+  }, [supportDelayStartedAt]);
 
   if (!profile) {
     return (
@@ -258,6 +267,8 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
       });
       utrIdempotencyRef.current = '';
       setUtrInput('');
+      setShowDepositSupport(false);
+      setSupportDelayStartedAt(Date.now());
       if (activeOrder && activeOrder.orderId === saved.orderId) {
         setActiveOrder({ ...activeOrder, deposit: saved });
       }
@@ -648,19 +659,26 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
             >
               {submittingUtr ? 'Submitting UTR...' : 'Submit UTR for Bank Verification'}
             </button>
-            <a
-              href={buildDepositSupportUrl({
-                orderId: activeOrder?.orderId,
-                amount: activeOrder?.deposit.amount ?? (Math.round(Number(depositAmount)) || minDep),
-                utr: utrInput.trim(),
-              })}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full min-h-[46px] px-4 bg-[#075e54] hover:bg-[#064e46] text-white font-semibold text-sm rounded-xl inline-flex items-center justify-center gap-2"
-            >
-              <MessageCircle className="w-4 h-4" />
-              Payment pending? WhatsApp Support
-            </a>
+            {showDepositSupport && (
+              <a
+                href={buildDepositSupportUrl({
+                  orderId: activeOrder?.orderId,
+                  amount: activeOrder?.deposit.amount ?? (Math.round(Number(depositAmount)) || minDep),
+                  utr: deposits.find((item) => item.utrNumber)?.utrNumber || utrInput.trim(),
+                })}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full min-h-[46px] px-4 bg-[#075e54] hover:bg-[#064e46] text-white font-semibold text-sm rounded-xl inline-flex items-center justify-center gap-2"
+              >
+                <MessageCircle className="w-4 h-4" />
+                Payment pending? WhatsApp Support
+              </a>
+            )}
+            {supportDelayStartedAt !== null && !showDepositSupport && (
+              <p className="text-center text-[11px] text-zinc-500">
+                WhatsApp Support button will appear automatically 1 minute after UTR submission.
+              </p>
+            )}
           </form>
         </div>
       )}
