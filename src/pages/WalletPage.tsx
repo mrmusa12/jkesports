@@ -605,23 +605,43 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
                       rel="noopener noreferrer"
                       data-youpi-pay
                       data-order-id={activeOrder.orderId}
+                      data-payment-id={activeOrder.deposit.gatewayPaymentId || ''}
                       data-amount={String(activeOrder.deposit.amount)}
                       data-currency="INR"
                       data-name="JK ESPORTS"
                       data-description="Wallet deposit"
                       data-checkout-url={activeOrder.checkoutUrl}
                       onClick={(e) => {
-                        const sdk = (window as unknown as { YouPI?: { open?: (opts: Record<string, unknown>) => void } }).YouPI;
-                        if (sdk && typeof sdk.open === 'function') {
+                        const sdk = (
+                          window as unknown as {
+                            Youpi?: { pay?: (opts: Record<string, unknown>) => Promise<unknown> };
+                            YoupiCheckout?: { pay?: (opts: Record<string, unknown>) => Promise<unknown> };
+                          }
+                        ).Youpi ||
+                          (
+                            window as unknown as {
+                              YoupiCheckout?: { pay?: (opts: Record<string, unknown>) => Promise<unknown> };
+                            }
+                          ).YoupiCheckout;
+                        if (sdk && typeof sdk.pay === 'function') {
                           e.preventDefault();
-                          sdk.open({
-                            orderId: activeOrder.orderId,
-                            amount: activeOrder.deposit.amount,
-                            currency: 'INR',
-                            name: 'JK ESPORTS',
-                            description: 'Wallet deposit',
-                            checkoutUrl: activeOrder.checkoutUrl,
-                          });
+                          e.stopPropagation();
+                          void sdk
+                            .pay({
+                              orderId: activeOrder.orderId,
+                              paymentId: activeOrder.deposit.gatewayPaymentId || undefined,
+                              amount: activeOrder.deposit.amount,
+                              currency: 'INR',
+                              name: 'JK ESPORTS',
+                              description: 'Wallet deposit',
+                              checkoutUrl: activeOrder.checkoutUrl,
+                              onClose: () => {
+                                void handleSyncOrderStatus(activeOrder.orderId);
+                              },
+                            })
+                            .catch(() => {
+                              window.location.assign(activeOrder.checkoutUrl);
+                            });
                         }
                       }}
                       className="min-h-[40px] px-4 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded-xl inline-flex items-center gap-1.5"
