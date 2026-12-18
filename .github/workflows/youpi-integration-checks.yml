@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [fix/youpi-pg-integration-safety]
+    branches: [main, fix/youpi-pg-integration-safety]
 
 jobs:
   verify:
