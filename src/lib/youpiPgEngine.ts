@@ -58,8 +58,8 @@ export interface YoupiSignatureCheckResult {
 export const DEFAULT_MERCHANT_UPI_ID = '';
 export const DEFAULT_MERCHANT_UPI_NAME = 'JK ESPORTS';
 export const DEFAULT_WHATSAPP_SUPPORT_PHONE = '919149799368';
-export const YOUPI_MIN_DEPOSIT_INR = 30;
-export const YOUPI_MAX_DEPOSIT_INR = 1000;
+export const YOUPI_MIN_DEPOSIT_INR = 50;
+export const YOUPI_MAX_DEPOSIT_INR = 1999;
 
 export function validateYoupiDepositAmount(
   amountInr: number,
@@ -1321,12 +1321,12 @@ export function runYoupiVerificationTests(): YoupiVerificationReport {
     );
   }
 
-  // Case 15: Deposit limits (INR 30 - 1,000) and failed status handling
+  // Case 15: Deposit limits (INR 50 - 1,999) and failed status handling
   {
-    const belowMin = validateYoupiDepositAmount(29);
-    const atMin = validateYoupiDepositAmount(30);
-    const atMax = validateYoupiDepositAmount(1000);
-    const aboveMax = validateYoupiDepositAmount(1001);
+    const belowMin = validateYoupiDepositAmount(49);
+    const atMin = validateYoupiDepositAmount(50);
+    const atMax = validateYoupiDepositAmount(1999);
+    const aboveMax = validateYoupiDepositAmount(2000);
     const failedParsed = parseYoupiWebhookBody(
       {
         event: 'FAILED',
