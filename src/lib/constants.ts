@@ -31,7 +31,7 @@ export const SLOT_DEFAULTS: Record<MatchType, number> = {
   Squad: 48,
 };
 
-export const DEPOSIT_AMOUNTS = [30, 50, 100, 200, 500, 1000] as const;
+export const DEPOSIT_AMOUNTS = [50, 100, 200, 500, 1000, 1999] as const;
 
 export const DEFAULT_RULES_TEXT = [
   '1. Free Fire account level 30+ is REQUIRED. Level is verified manually by our room admin inside the custom room before match start.',
@@ -43,7 +43,7 @@ export const DEFAULT_RULES_TEXT = [
 ].join('\n\n');
 
 export const DEFAULT_SETTINGS = {
-  minDeposit: 30,
+  minDeposit: 50,
   minWithdrawal: 101,
   rulesText: DEFAULT_RULES_TEXT,
   whatsappUrl: WHATSAPP_SUPPORT_URL,
@@ -62,8 +62,8 @@ export const VALIDATION_LIMITS = {
   mobileMin: 10,
   mobileMax: 20,
   upiMax: 80,
-  minDeposit: 30,
-  maxDeposit: 1000,
+  minDeposit: 50,
+  maxDeposit: 1999,
   minWithdrawal: 101,
   maxWithdrawal: 100000,
 } as const;
