@@ -579,15 +579,20 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {isSafeHttpUrl(activeOrder.checkoutUrl) && (
-                    <a
-                      href={activeOrder.checkoutUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                    <button
+                      type="button"
+                      data-youpi-pay
+                      data-order-id={activeOrder.orderId}
+                      data-amount={String(activeOrder.deposit.amount)}
+                      data-currency="INR"
+                      data-name="JK ESPORTS"
+                      data-description="Wallet deposit"
+                      data-checkout-url={activeOrder.checkoutUrl}
                       className="min-h-[40px] px-4 bg-emerald-600 text-white font-semibold rounded-xl inline-flex items-center gap-1.5"
                     >
-                      Open UPI Checkout
+                      Open YouPI Checkout
                       <ExternalLink className="w-3.5 h-3.5" />
-                    </a>
+                    </button>
                   )}
                   <button
                     type="button"
