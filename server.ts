@@ -190,6 +190,16 @@ const FINANCE_FILE = path.join(AUTH_DATA_DIR, 'finance-state.json');
 const CHAMPIONSHIP_FILE = path.join(AUTH_DATA_DIR, 'championship-state.json');
 const SECURITY_FILE = path.join(AUTH_DATA_DIR, 'security-state.json');
 const NOTIFICATIONS_FILE = path.join(AUTH_DATA_DIR, 'notifications-state.json');
+const PAYMENT_BRIDGE_FILE = path.join(AUTH_DATA_DIR, 'payment-bridge-state.json');
+
+interface PaymentBridgeDevice { id: string; label: string; tokenHash: string; createdAtMs: number; lastSeenAtMs: number; revoked: boolean; }
+interface PaymentBridgeEvent { eventId: string; deviceId: string; sourcePackage: string; observedAtMs: number; amountInr: number | null; utr: string | null; direction: string; receivedAtMs: number; verificationState: 'PENDING_VERIFICATION'; }
+interface PaymentBridgeState { pairingCodeHash: string | null; pairingCodeExpiresAtMs: number; devices: PaymentBridgeDevice[]; events: PaymentBridgeEvent[]; }
+function readPaymentBridgeState(): PaymentBridgeState {
+  return readJsonAtomic<PaymentBridgeState>(PAYMENT_BRIDGE_FILE, () => ({ pairingCodeHash: null, pairingCodeExpiresAtMs: 0, devices: [], events: [] }));
+}
+function writePaymentBridgeState(state: PaymentBridgeState): void { writeJsonAtomic(PAYMENT_BRIDGE_FILE, state); }
+function hashBridgeSecret(value: string): string { return crypto.createHash('sha256').update(value).digest('hex'); }
 
 interface StoredAdminAuth {
   email: string;
@@ -1978,6 +1988,75 @@ async function startServer() {
   );
 
   app.use(express.json({ limit: '512kb' }));
+
+  // JK ESPORTS Android Payment Bridge: notifications are evidence only, never wallet-credit authority.
+  app.post('/api/admin/payment-bridge/pairing-code', (req, res) => {
+    if (!requireAdminAuth(req, res)) return;
+    const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+    const state = readPaymentBridgeState();
+    state.pairingCodeHash = hashBridgeSecret(code);
+    state.pairingCodeExpiresAtMs = Date.now() + 10 * 60 * 1000;
+    writePaymentBridgeState(state);
+    res.json({ code, expiresAtMs: state.pairingCodeExpiresAtMs, expiresInSeconds: 600 });
+  });
+
+  app.post('/api/payment-bridge/pair', (req, res) => {
+    const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+    const label = typeof req.body?.deviceLabel === 'string' ? req.body.deviceLabel.trim().slice(0, 80) : 'Android device';
+    if (!/^\\d{6}$/.test(code)) { res.status(400).json({ error: 'Enter the 6-digit pairing code.' }); return; }
+    const state = readPaymentBridgeState();
+    if (!state.pairingCodeHash || Date.now() > state.pairingCodeExpiresAtMs || hashBridgeSecret(code) !== state.pairingCodeHash) {
+      res.status(401).json({ error: 'Pairing code is invalid or expired. Generate a new code in the admin panel.' }); return;
+    }
+    const token = crypto.randomBytes(32).toString('base64url');
+    const deviceId = makeServerId('bridge');
+    state.pairingCodeHash = null;
+    state.pairingCodeExpiresAtMs = 0;
+    state.devices.unshift({ id: deviceId, label, tokenHash: hashBridgeSecret(token), createdAtMs: Date.now(), lastSeenAtMs: Date.now(), revoked: false });
+    writePaymentBridgeState(state);
+    res.json({ deviceId, token, paired: true });
+  });
+
+  app.post('/api/payment-bridge/events', (req, res) => {
+    const auth = String(req.headers.authorization || '');
+    const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+    if (!token) { res.status(401).json({ error: 'Device token required.' }); return; }
+    const state = readPaymentBridgeState();
+    const device = state.devices.find((item) => !item.revoked && item.tokenHash === hashBridgeSecret(token));
+    if (!device) { res.status(401).json({ error: 'Device token is invalid or revoked.' }); return; }
+    const body = req.body || {};
+    const eventId = typeof body.eventId === 'string' ? body.eventId.slice(0, 128) : '';
+    const sourcePackage = typeof body.sourcePackage === 'string' ? body.sourcePackage.slice(0, 160) : '';
+    const observedAtMs = Number(body.observedAtMs);
+    const amount = body.amountInr == null ? null : Number(body.amountInr);
+    const utr = typeof body.utr === 'string' ? body.utr.replace(/[^a-zA-Z0-9-]/g, '').slice(0, 32) : null;
+    const direction = body.direction === 'INCOMING_CANDIDATE' ? 'INCOMING_CANDIDATE' : 'UNKNOWN_OR_OUTGOING';
+    if (!eventId || !sourcePackage || !Number.isFinite(observedAtMs) || (amount !== null && (!Number.isFinite(amount) || amount < 0 || amount > 1000000))) {
+      res.status(400).json({ error: 'Invalid notification event.' }); return;
+    }
+    if (state.events.some((item) => item.eventId === eventId)) { res.json({ accepted: true, duplicate: true }); return; }
+    state.events.unshift({ eventId, deviceId: device.id, sourcePackage, observedAtMs, amountInr: amount, utr, direction, receivedAtMs: Date.now(), verificationState: 'PENDING_VERIFICATION' });
+    state.events = state.events.slice(0, 1000);
+    device.lastSeenAtMs = Date.now();
+    writePaymentBridgeState(state);
+    res.json({ accepted: true, verificationState: 'PENDING_VERIFICATION' });
+  });
+
+  app.get('/api/admin/payment-bridge', (req, res) => {
+    if (!requireAdminAuth(req, res)) return;
+    const state = readPaymentBridgeState();
+    res.json({ devices: state.devices.map(({ tokenHash, ...safe }) => safe), events: state.events.slice(0, 300) });
+  });
+
+  app.post('/api/admin/payment-bridge/devices/:id/revoke', (req, res) => {
+    if (!requireAdminAuth(req, res)) return;
+    const state = readPaymentBridgeState();
+    const device = state.devices.find((item) => item.id === req.params.id);
+    if (!device) { res.status(404).json({ error: 'Device not found.' }); return; }
+    device.revoked = true;
+    writePaymentBridgeState(state);
+    res.json({ revoked: true, deviceId: device.id });
+  });
 
   // Allowlisted CORS + Security Headers
   app.use((req, res, next) => {
