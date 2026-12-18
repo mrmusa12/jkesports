@@ -40,7 +40,7 @@ export interface UpiGatewayWebhook {
 }
 
 export function getUpiGatewayConfig(): UpiGatewayConfig {
-  const rawBaseUrl = (process.env.UPI_GATEWAY_BASE_URL || '').trim().replace(/\\/+$/, '');
+  const rawBaseUrl = (process.env.UPI_GATEWAY_BASE_URL || '').trim().replace(/\/+$/, '');
   const merchantApiKey = (process.env.UPI_GATEWAY_MERCHANT_API_KEY || '').trim();
   const merchantApiSecret = (process.env.UPI_GATEWAY_MERCHANT_API_SECRET || '').trim();
   const webhookSecret = (process.env.UPI_GATEWAY_WEBHOOK_SECRET || '').trim();
@@ -54,7 +54,7 @@ export function getUpiGatewayConfig(): UpiGatewayConfig {
       if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(parsed.hostname))) {
         configErrors.push('UPI_GATEWAY_BASE_URL must use HTTPS.');
       } else {
-        baseUrl = parsed.origin + parsed.pathname.replace(/\\/+$/, '');
+        baseUrl = parsed.origin + parsed.pathname.replace(/\/+$/, '');
       }
     } catch {
       configErrors.push('UPI_GATEWAY_BASE_URL is not a valid URL.');
@@ -205,7 +205,7 @@ export function verifyUpiGatewayWebhook(input: {
     }
     parts[pair[0]] = pair[1];
   }
-  if (!/^\\d+$/.test(parts.t || '') || !/^[a-f0-9]{64}$/i.test(parts.v1 || '')) {
+  if (!/^\d+$/.test(parts.t || '') || !/^[a-f0-9]{64}$/i.test(parts.v1 || '')) {
     return { valid: false, reason: 'Malformed UPI Gateway signature values.' };
   }
   const timestamp = Number(parts.t);
