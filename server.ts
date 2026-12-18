@@ -723,7 +723,7 @@ function readFinanceState(): ServerFinanceState {
   const parsed = readJsonAtomic<Partial<ServerFinanceState>>(FINANCE_FILE, () => ({}));
   const parsedMin = Number(parsed.minDepositInr);
   const normalizedMin =
-    Number.isFinite(parsedMin) && parsedMin >= YOUPI_MIN_DEPOSIT_INR && parsedMin !== 50
+    Number.isFinite(parsedMin) && parsedMin >= YOUPI_MIN_DEPOSIT_INR
       ? Math.min(YOUPI_MAX_DEPOSIT_INR, Math.round(parsedMin))
       : YOUPI_MIN_DEPOSIT_INR;
   return {
