@@ -1,6 +1,8 @@
 package com.jkesports.bridge
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -19,43 +21,56 @@ object BridgeApi {
 
   fun pair(context: Context, code: String, callback: (Boolean, String) -> Unit) {
     Thread {
-      try {
-        val body = JSONObject().put("code", code).put("deviceLabel", android.os.Build.MODEL).toString()
+      val result = runCatching {
+        val body = JSONObject().put("code", code.trim()).put("deviceLabel", android.os.Build.MODEL).toString()
         val response = request("/api/payment-bridge/pair", body, null)
         val token = response.optString("token")
-        if (token.isBlank()) throw IllegalStateException(response.optString("error", "Pairing failed"))
+        if (token.isBlank() || response.optBoolean("paired", false).not()) {
+          throw IllegalStateException(response.optString("error").ifBlank { "Server did not confirm pairing." })
+        }
         saveToken(context, token)
-        android.os.Handler(context.mainLooper).post { callback(true, "Connected to JK ESPORTS website.") }
-      } catch (e: Exception) {
-        android.os.Handler(context.mainLooper).post { callback(false, e.message ?: "Connection failed") }
+        "Connected to JK ESPORTS website."
+      }
+      Handler(Looper.getMainLooper()).post {
+        result.fold(
+          onSuccess = { callback(true, it) },
+          onFailure = { callback(false, it.message?.take(180) ?: "Connection failed. Check internet and try again.") }
+        )
       }
     }.start()
   }
 
   fun upload(context: Context, event: JSONObject) {
     val token = readToken(context) ?: return
-    Thread {
-      runCatching { request("/api/payment-bridge/events", event.toString(), token) }
-    }.start()
+    Thread { runCatching { request("/api/payment-bridge/events", event.toString(), token) } }.start()
   }
 
   private fun request(path: String, body: String, token: String?): JSONObject {
     val conn = (URL(BASE_URL + path).openConnection() as HttpURLConnection).apply {
       requestMethod = "POST"
-      connectTimeout = 12000
-      readTimeout = 12000
+      connectTimeout = 15000
+      readTimeout = 15000
       doOutput = true
-      setRequestProperty("Content-Type", "application/json")
+      setRequestProperty("Accept", "application/json")
+      setRequestProperty("Content-Type", "application/json; charset=utf-8")
       if (token != null) setRequestProperty("Authorization", "Bearer $token")
     }
     try {
       conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-      val stream = if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream
-      val text = stream.bufferedReader().use { it.readText() }
-      val json = JSONObject(text)
-      if (conn.responseCode !in 200..299) throw IllegalStateException(json.optString("error", "HTTP ${conn.responseCode}"))
+      val status = conn.responseCode
+      val stream = if (status in 200..299) conn.inputStream else conn.errorStream
+      val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+      val json = try { JSONObject(responseText) } catch (_: Exception) {
+        JSONObject().put("error", if (responseText.isBlank()) "Server returned an empty response (HTTP $status)." else "Unexpected server response (HTTP $status).")
+      }
+      if (status !in 200..299) {
+        val message = json.optString("error").ifBlank { "Website returned HTTP $status." }
+        throw IllegalStateException(message)
+      }
       return json
-    } finally { conn.disconnect() }
+    } finally {
+      conn.disconnect()
+    }
   }
 
   private fun secretKey(): SecretKey {
@@ -73,7 +88,7 @@ object BridgeApi {
     val encrypted = cipher.doFinal(token.toByteArray(Charsets.UTF_8))
     val packed = cipher.iv + encrypted
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-      .putString("device_token_enc", Base64.encodeToString(packed, Base64.NO_WRAP)).apply()
+      .putString("device_token_enc", Base64.encodeToString(packed, Base64.NO_WRAP)).commit()
   }
 
   private fun readToken(context: Context): String? = runCatching {
