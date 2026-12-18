@@ -32,10 +32,16 @@ class MainActivity : ComponentActivity() {
  val selected=remember { mutableStateListOf<String>().apply { runCatching { JSONArray(prefs.getString("allowed_packages","[]")).let { a -> for(i in 0 until a.length()) add(a.getString(i)) } } } }
  val events=remember { mutableStateListOf<JSONObject>().apply { addAll(readEvents(context)) } }
  var enabled by remember { mutableStateOf(accessEnabled(context)) }
+ var pairingCode by remember { mutableStateOf("") }
+ var bridgeStatus by remember { mutableStateOf("Not connected to website") }
+ var pairingBusy by remember { mutableStateOf(false) }
  fun refresh() { enabled=accessEnabled(context); events.clear(); events.addAll(readEvents(context)) }
  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
   Text("JK ESPORTS Payment Bridge",style=MaterialTheme.typography.headlineSmall)
   Text("Choose which app notifications this phone may monitor. Google Messages monitoring observes notifications only; it does not request SMS inbox permission.")
+  Text("Website connection: "+bridgeStatus)
+  OutlinedTextField(value=pairingCode,onValueChange={ pairingCode=it.filter(Char::isDigit).take(6) },label={ Text("6-digit admin pairing code") },singleLine=true)
+  Button(enabled=pairingCode.length==6 && !pairingBusy,onClick={ pairingBusy=true; BridgeApi.pair(context,pairingCode) { ok,message -> pairingBusy=false; bridgeStatus=message; if(ok) pairingCode="" } }) { Text(if(pairingBusy) "Connecting..." else "Connect to jkesports.live") }
   Text("Notification Access: "+if(enabled) "Enabled" else "Not enabled")
   Button(onClick={context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}) { Text("Open Notification Access settings") }
   Text("Apps",style=MaterialTheme.typography.titleMedium)
@@ -62,7 +68,7 @@ class MainActivity : ComponentActivity() {
     Text("PENDING VERIFICATION",style=MaterialTheme.typography.labelSmall)
    } }
   }
-  Text("Privacy: only app package, time, optional amount, explicitly labelled UTR and direction candidate are stored locally. Raw notification text is not saved or uploaded. This app does not read the SMS inbox, access Gmail, upload evidence, or credit wallets.")
+  Text("Privacy: only app package, time, optional amount, explicitly labelled UTR and direction candidate are stored locally. Raw notification text is not saved or uploaded. This app does not read the SMS inbox or access Gmail. When paired, payment-like notification metadata is uploaded to the website as pending evidence; it never credits wallets.")
   Text("Google Messages can show OTPs and personal messages. Enable it only if you explicitly consent. OTP-like notifications are ignored by this prototype.")
   Text("Every alert is unverified. Wallet credit requires independent bank/payment-provider settlement confirmation.")
  }
