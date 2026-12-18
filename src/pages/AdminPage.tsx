@@ -84,21 +84,17 @@ import {
   adminGetMatchParticipants,
   adminGetReferrals,
   adminGetUserProfileChanges,
-  adminGetYoupiStatus,
   adminPublishPerKillResults,
   adminPublishRoomCredentials,
   adminPublishTopPrizeResults,
-  adminReconcileYoupiDeposit,
   adminRejectDeposit,
   adminRejectWithdrawal,
   adminResolveFraudAlert,
   adminResolveReport,
-  adminRunYoupiTests,
   adminSaveMatch,
   adminSaveTimetable,
   adminSendNotification,
   adminToggleBanUser,
-  adminToggleYoupiLive,
   adminTournamentAction,
   adminUpdateChampionshipConfig,
   adminVerifyChampionshipWinner,
@@ -125,7 +121,6 @@ import type {
   UserProfile,
   WalletTransaction,
   WithdrawalRequest,
-  YoupiAdminStatus,
 } from '../types';
 
 type AdminTab =
@@ -261,7 +256,6 @@ export function AdminPage({
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState('');
   const [errorToast, setErrorToast] = useState('');
-  const [youpiStatus, setYoupiStatus] = useState<YoupiAdminStatus | null>(null);
   const [youpiBusy, setYoupiBusy] = useState(false);
   const [depBusyId, setDepBusyId] = useState<string | null>(null);
 
@@ -362,7 +356,7 @@ export function AdminPage({
     if (!isAdmin) return;
     setLoading(true);
     try {
-      const [dep, wd, usr, txs, reps, tt, refs, alerts, logs, champ, yp] = await Promise.all([
+      const [dep, wd, usr, txs, reps, tt, refs, alerts, logs, champ] = await Promise.all([
         adminGetAllDeposits(),
         adminGetAllWithdrawals(),
         adminGetAllUsers(),
@@ -373,7 +367,6 @@ export function AdminPage({
         adminGetFraudAlerts().catch(() => []),
         adminGetAuditLogs().catch(() => []),
         getChampionshipData().catch(() => null),
-        adminGetYoupiStatus().catch(() => null),
       ]);
       setDeposits(dep);
       setWithdrawals(wd);
@@ -384,7 +377,6 @@ export function AdminPage({
       setReferralsList(refs);
       setFraudAlerts(alerts);
       setAuditLogs(logs);
-      setYoupiStatus(yp);
       if (champ) {
         setChampState({
           config: champ.config,
@@ -581,53 +573,6 @@ export function AdminPage({
       notifyToast(`Verified & credited ₹${d.amount} to ${d.userName}.`);
     } catch (err) {
       notifyError(err, 'Failed to approve deposit.');
-    } finally {
-      setDepBusyId(null);
-    }
-  };
-
-  const handleRunYoupiTests = async () => {
-    setYoupiBusy(true);
-    try {
-      const res = await adminRunYoupiTests();
-      await loadAdminData();
-      notifyToast(
-        res.report.allPassed
-          ? `All ${res.report.passedCount}/${res.report.totalCount} YouPI-PG security & verification tests passed.`
-          : `${res.report.passedCount}/${res.report.totalCount} tests passed. Live payments remain locked.`
-      );
-    } catch (err) {
-      notifyError(err, 'Failed to run verification tests.');
-    } finally {
-      setYoupiBusy(false);
-    }
-  };
-
-  const handleToggleYoupiLive = async (enable: boolean) => {
-    setYoupiBusy(true);
-    try {
-      const res = await adminToggleYoupiLive(enable);
-      await Promise.all([loadAdminData(), refreshSettings()]);
-      notifyToast(
-        res.youpiLiveEnabled
-          ? 'Live YouPI-PG payments enabled.'
-          : 'Live YouPI-PG payments paused.'
-      );
-    } catch (err) {
-      notifyError(err, 'Could not change live payment gate.');
-    } finally {
-      setYoupiBusy(false);
-    }
-  };
-
-  const handleReconcileYoupiDeposit = async (d: DepositRequest) => {
-    setDepBusyId(d.id);
-    try {
-      const res = await adminReconcileYoupiDeposit(d.id);
-      await Promise.all([loadAdminData(), refreshProfile()]);
-      notifyToast(res.message);
-    } catch (err) {
-      notifyError(err, 'Could not reconcile payment with YouPI-PG.');
     } finally {
       setDepBusyId(null);
     }
@@ -1236,18 +1181,7 @@ export function AdminPage({
                           <DepositStatusBadge status={d.status} />
                           {d.status === 'pending' && (
                             <>
-                              {d.gatewayPaymentId && (
-                                <button
-                                  type="button"
-                                  disabled={depBusyId === d.id}
-                                  onClick={() => void handleReconcileYoupiDeposit(d)}
-                                  className="min-h-[34px] px-3 bg-zinc-800 border border-zinc-700 text-zinc-200 text-[11px] font-semibold rounded-lg inline-flex items-center gap-1 disabled:opacity-50"
-                                >
-                                  <RefreshCw className="w-3.5 h-3.5 text-orange-400" />
-                                  Reconcile
-                                </button>
-                              )}
-                              <button
+                                                  <button
                                 type="button"
                                 disabled={depBusyId === d.id}
                                 onClick={() => void handleApproveDeposit(d)}
@@ -2726,12 +2660,12 @@ export function AdminPage({
           </h2>
 
           <div className="p-4 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-zinc-300">
-            JK ESPORTS UPI QR deposits require independent bank confirmation before wallet credit. Manage approvals and test verification in the <strong className="text-white">Deposits &amp; YouPI-PG</strong> tab.
+            JK ESPORTS UPI QR deposits require independent bank confirmation before wallet credit. Manage pending UPI deposit approvals in the <strong className="text-white">UPI Deposits</strong> tab.
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs text-zinc-400 mb-1">Minimum Deposit (₹30–₹1,000)</label>
+              <label className="block text-xs text-zinc-400 mb-1">Minimum Deposit (₹50–₹1,999)</label>
               <input
                 type="number"
                 required
