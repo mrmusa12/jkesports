@@ -974,7 +974,17 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
                       )}
                       {d.utrNumber && (
                         <span className="font-mono-num text-xs text-zinc-300">
-                          UTR: {d.utrNumber}
+                          Submitted UTR: {d.utrNumber}
+                        </span>
+                      )}
+                      {d.bankUtrNumber && d.bankUtrNumber !== d.utrNumber && (
+                        <span className="font-mono-num text-xs text-amber-300">
+                          Bank UTR: {d.bankUtrNumber}
+                        </span>
+                      )}
+                      {typeof d.gatewayAmountInr === 'number' && d.gatewayAmountInr !== d.amount && (
+                        <span className="text-xs text-amber-300">
+                          Bank-confirmed amount: ₹{d.gatewayAmountInr.toFixed(2)}
                         </span>
                       )}
                       <SettlementBadge state={d.settlementState} />
