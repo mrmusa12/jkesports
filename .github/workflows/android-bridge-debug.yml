@@ -1,0 +1,50 @@
+name: Android Payment Bridge Debug APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "android-notification-bridge/**"
+      - ".github/workflows/android-bridge-debug.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-debug-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build debug APK
+        working-directory: android-notification-bridge
+        run: gradle --no-daemon assembleDebug
+
+      - name: Generate SHA-256
+        run: sha256sum android-notification-bridge/app/build/outputs/apk/debug/app-debug.apk > android-notification-bridge/app/build/outputs/apk/debug/app-debug.apk.sha256
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: jkesports-payment-bridge-debug
+          path: |
+            android-notification-bridge/app/build/outputs/apk/debug/app-debug.apk
+            android-notification-bridge/app/build/outputs/apk/debug/app-debug.apk.sha256
+          if-no-files-found: error
+          retention-days: 14
