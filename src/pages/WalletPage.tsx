@@ -4,28 +4,21 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   CheckCircle2,
-  ExternalLink,
   Info,
-  Lock,
   MessageCircle,
-  RefreshCw,
   ShieldAlert,
-  ShieldCheck,
   Wallet,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { DEPOSIT_AMOUNTS, formatIstDateTime, WHATSAPP_SUPPORT_NUMBER } from '../lib/constants';
+import { formatIstDateTime, WHATSAPP_SUPPORT_NUMBER } from '../lib/constants';
 import { InrAmount } from '../components/InrAmount';
 import { ReferAndEarnCard } from '../components/ReferAndEarnCard';
 import {
-  createYoupiDepositOrder,
   getUserDeposits,
   getUserTransactions,
   getWithdrawalSummary,
   getYoupiPublicStatus,
   submitWithdrawalRequest,
-  submitYoupiManualUtr,
-  syncYoupiDepositStatus,
 } from '../services/localDatabase';
 import type {
   DepositRequest,
@@ -34,17 +27,6 @@ import type {
   YoupiPublicStatus,
   YoupiSettlementState,
 } from '../types';
-
-function isSafeHttpUrl(raw?: string): boolean {
-  if (!raw) return false;
-  try {
-    const parsed = new URL(raw);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
-  } catch {
-    return false;
-  }
-}
-
 
 function buildDepositSupportUrl(input: { orderId?: string; amount: number; utr?: string }): string {
   const phone = WHATSAPP_SUPPORT_NUMBER.replace(/\D/g, '');
