@@ -6,6 +6,11 @@ on:
     paths:
       - "android-notification-bridge/**"
       - ".github/workflows/android-bridge-debug.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "android-notification-bridge/**"
+      - ".github/workflows/android-bridge-debug.yml"
   workflow_dispatch:
 
 permissions:
