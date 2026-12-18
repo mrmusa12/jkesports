@@ -421,12 +421,28 @@ export function parseYoupiWebhookBody(
       ''
   );
   const utrNumber = normalizeUtrNumber(utrRaw);
+  const metadataRaw = nestedData.metadata ?? root.metadata;
+  const metadata =
+    metadataRaw && typeof metadataRaw === 'object'
+      ? (metadataRaw as Record<string, unknown>)
+      : {};
+  const receivingSnapshotRaw =
+    metadata.receivingAccountSnapshot ?? metadata.receiving_account_snapshot;
+  const receivingSnapshot =
+    receivingSnapshotRaw && typeof receivingSnapshotRaw === 'object'
+      ? (receivingSnapshotRaw as Record<string, unknown>)
+      : {};
+
+  // YouPI-PG carries the immutable receiving-account snapshot inside signed metadata.
+  // Read its UPI ID as the payee identity when no top-level VPA field is provided.
   const payeeVpa = String(
     nestedData.payeeVpa ||
       nestedData.merchantVpa ||
       nestedData.vpa ||
       nestedData.upiId ||
       root.payeeVpa ||
+      receivingSnapshot.upiId ||
+      receivingSnapshot.vpa ||
       ''
   )
     .trim()
@@ -475,22 +491,6 @@ export function classifyYoupiPaymentSettlement(input: {
     };
   }
 
-  if (!expectedPayeeVpa) {
-    return {
-      action: 'keep_pending',
-      settlementState: 'NOT_RECONCILED',
-      reason: 'Expected merchant payee VPA is not configured; payment remains pending for manual bank verification.',
-    };
-  }
-
-  if (!parsed.payeeVpa || parsed.payeeVpa !== expectedPayeeVpa) {
-    return {
-      action: 'ignore_mismatch',
-      settlementState: 'NOT_RECONCILED',
-      reason: `Payee UPI VPA mismatch (expected ${expectedPayeeVpa}, got ${parsed.payeeVpa}).`,
-    };
-  }
-
   const expectedPaise = Math.round(expectedAmountInr * 100);
   if (parsed.amountPaise <= 0 || parsed.amountPaise !== expectedPaise) {
     return {
@@ -513,30 +513,47 @@ export function classifyYoupiPaymentSettlement(input: {
     };
   }
 
-  // CRITICAL SECURITY RULE:
-  // Manual UPI / OBSERVED_SUCCESS / NOT_RECONCILED / MANUAL_REVIEW must NEVER auto-credit.
-  // Deposits remain pending until actual bank payment is independently verified (RECONCILED + settlementState=RECONCILED or Admin verification).
-  if (
-    parsed.event !== 'RECONCILED' ||
-    parsed.settlementState !== 'RECONCILED'
-  ) {
+  // Manual UPI is a customer-submitted payment claim, not a bank-observer
+  // reconciliation. Even a signed gateway event must leave it pending for admin
+  // verification; never auto-credit this method.
+  if (parsed.method === 'MANUAL_UPI') {
     return {
       action: 'keep_pending',
-      settlementState:
-        parsed.event === 'MANUAL_REVIEW' ? 'MANUAL_REVIEW' : 'NOT_RECONCILED',
-      reason:
-        'Payment observed / awaiting independent bank settlement confirmation (remains pending).',
+      settlementState: parsed.event === 'MANUAL_REVIEW' ? 'MANUAL_REVIEW' : 'NOT_RECONCILED',
+      reason: 'Manual UPI requires independent bank verification and admin approval.',
     };
   }
 
-  if (
-    parsed.method === 'MANUAL_UPI' &&
-    parsed.event !== 'RECONCILED'
-  ) {
+  if (!expectedPayeeVpa) {
     return {
       action: 'keep_pending',
       settlementState: 'NOT_RECONCILED',
-      reason: 'MANUAL_UPI requires explicit RECONCILED bank confirmation or Admin approval.',
+      reason: 'Expected merchant payee VPA is not configured; payment remains pending for manual bank verification.',
+    };
+  }
+
+  if (!parsed.payeeVpa) {
+    return {
+      action: 'keep_pending',
+      settlementState: 'NOT_RECONCILED',
+      reason: 'Signed webhook did not include a receiving-account VPA; payment remains pending for manual verification.',
+    };
+  }
+
+  if (parsed.payeeVpa !== expectedPayeeVpa) {
+    return {
+      action: 'ignore_mismatch',
+      settlementState: 'NOT_RECONCILED',
+      reason: `Payee UPI VPA mismatch (expected ${expectedPayeeVpa}, got ${parsed.payeeVpa}).`,
+    };
+  }
+
+  // Only a bank-observer RECONCILED state is eligible for automatic credit.
+  if (parsed.event !== 'RECONCILED' || parsed.settlementState !== 'RECONCILED') {
+    return {
+      action: 'keep_pending',
+      settlementState: parsed.event === 'MANUAL_REVIEW' ? 'MANUAL_REVIEW' : 'NOT_RECONCILED',
+      reason: 'Payment observed / awaiting independent bank settlement confirmation (remains pending).',
     };
   }
 
@@ -585,6 +602,7 @@ export async function createYoupiGatewayOrder(input: {
         orderId: input.orderId,
         amount: input.amountInr.toFixed(2),
         currency: 'INR',
+        method: 'UPI',
         description: 'JK ESPORTS Wallet Deposit',
         returnUrl: input.returnUrl,
         customer: {
@@ -1036,6 +1054,72 @@ export function runYoupiVerificationTests(): YoupiVerificationReport {
       'Exact paise amount and explicit amount field required',
       passed,
       passed ? 'Rejected ₹250.50 against ₹250 and rejected a missing amount.' : 'Amount validation accepted an absent or mismatched amount.'
+    );
+  }
+
+  // Case 12: Resolve the payee VPA from YouPI-PG's signed receiving-account metadata.
+  {
+    const parsed = parseYoupiWebhookBody({
+      event: 'RECONCILED',
+      data: {
+        orderId: 'JKPG_META_VPA',
+        paymentId: 'pay_meta_vpa',
+        method: 'UPI',
+        settlementState: 'RECONCILED',
+        amount: '250.00',
+        amountPaise: 25000,
+        currency: 'INR',
+        metadata: {
+          receivingAccountSnapshot: { upiId: 'Merchant@UPI', payeeName: 'JK ESPORTS' },
+        },
+      },
+    }, { eventHeader: 'RECONCILED', deliveryIdHeader: 'deliv_meta_vpa' });
+    const decision = parsed
+      ? classifyYoupiPaymentSettlement({
+          parsed,
+          expectedAmountInr: 250,
+          expectedCurrency: 'INR',
+          expectedPayeeVpa: 'merchant@upi',
+        })
+      : null;
+    const passed = parsed?.payeeVpa === 'merchant@upi' && decision?.action === 'credit_eligible';
+    addCase(
+      'receiving_vpa_from_signed_metadata',
+      'Resolve merchant VPA from signed receiving-account snapshot metadata',
+      passed,
+      passed ? 'Extracted the immutable receiving VPA from signed gateway metadata and validated the reconciled payment.' : 'Could not validate the VPA from signed gateway metadata.'
+    );
+  }
+
+  // Case 13: MANUAL_UPI must never auto-credit, even if the gateway reports RECONCILED.
+  {
+    const parsed = parseYoupiWebhookBody({
+      event: 'RECONCILED',
+      data: {
+        orderId: 'JKPG_MANUAL_RECONCILED',
+        paymentId: 'pay_manual_reconciled',
+        method: 'MANUAL_UPI',
+        settlementState: 'RECONCILED',
+        amount: '250.00',
+        amountPaise: 25000,
+        currency: 'INR',
+        payeeVpa: 'merchant@upi',
+      },
+    }, { eventHeader: 'RECONCILED', deliveryIdHeader: 'deliv_manual_reconciled' });
+    const decision = parsed
+      ? classifyYoupiPaymentSettlement({
+          parsed,
+          expectedAmountInr: 250,
+          expectedCurrency: 'INR',
+          expectedPayeeVpa: 'merchant@upi',
+        })
+      : null;
+    const passed = decision?.action === 'keep_pending';
+    addCase(
+      'manual_upi_never_auto_credits',
+      'Manual UPI stays pending even with a RECONCILED webhook',
+      passed,
+      passed ? 'Manual UPI webhook cannot trigger wallet credit; admin bank verification remains required.' : 'Manual UPI was incorrectly eligible for automatic credit.'
     );
   }
 
