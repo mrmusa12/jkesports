@@ -57,10 +57,12 @@ class MainActivity : ComponentActivity() {
     Text(label,style=MaterialTheme.typography.titleSmall)
     Text(if(amount.isNaN()) "Amount not detected" else "Amount: ₹"+String.format(Locale.US,"%.2f",amount))
     Text(time,style=MaterialTheme.typography.bodySmall)
+    Text(if(event.isNull("utr")) "UTR not extracted" else "UTR: "+event.optString("utr"),style=MaterialTheme.typography.bodySmall)
+    Text("Direction: "+event.optString("direction","UNKNOWN"),style=MaterialTheme.typography.bodySmall)
     Text("PENDING VERIFICATION",style=MaterialTheme.typography.labelSmall)
    } }
   }
-  Text("Privacy: only app package, time, optional amount and a reference-present flag are stored locally. Raw notification text is not saved or uploaded. This app does not read the SMS inbox, access Gmail, or credit wallets.")
+  Text("Privacy: only app package, time, optional amount, explicitly labelled UTR and direction candidate are stored locally. Raw notification text is not saved or uploaded. This app does not read the SMS inbox, access Gmail, upload evidence, or credit wallets.")
   Text("Google Messages can show OTPs and personal messages. Enable it only if you explicitly consent. OTP-like notifications are ignored by this prototype.")
   Text("Every alert is unverified. Wallet credit requires independent bank/payment-provider settlement confirmation.")
  }
