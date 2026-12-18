@@ -14,13 +14,15 @@ This branch integrates the Laravel UPI Gateway API into the existing JK ESPORTS 
 ## Required gateway-side setup
 
 1. Deploy the Laravel project from https://github.com/mynkdev-21/upi-gateway as a separate PHP service. It requires PHP 8.2+, MySQL 8+ or MariaDB 10.x+, HTTPS, writable Laravel storage/cache, a queue worker, and the Laravel scheduler.
-2. Do not use Render PostgreSQL as the gateway database: this project requires MySQL/MariaDB at runtime.
-3. Complete the gateway browser installer and create the merchant account.
-4. In the gateway merchant settings, set the Live webhook URL to:
+2. **Free database option to evaluate first:** create a TiDB Cloud Starter **MySQL-compatible** instance. TiDB currently documents a no-card free quota of 5 GiB row storage, 5 GiB columnar storage, and 50 million request units/month for the first five Starter instances in an organization. It requires TLS for public connections. Save the host, port, database, username, and generated password privately; never commit them. This is a free-tier prototype option, not a production uptime guarantee. See https://docs.pingcap.com/tidbcloud/serverless-limitations/ and https://docs.pingcap.com/tidbcloud/secure-connections-to-serverless-clusters/.
+3. Use the TiDB MySQL-compatible connection details as Laravel's `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, and `DB_PASSWORD`; configure the Laravel MySQL connection to use TLS certificate/identity verification as required by TiDB. Do not put the database password in GitHub or the frontend.
+4. Do not use Render PostgreSQL as the gateway database: this project requires MySQL/MariaDB at runtime. TiDB supports common MySQL 5.7/8.0 syntax but not triggers, stored procedures, or user-defined functions; verify migrations and runtime queries before relying on it.
+5. Complete the gateway browser installer and create the merchant account.
+6. In the gateway merchant settings, set the Live webhook URL to:
    `https://jkesports.onrender.com/api/webhooks/upi-gateway`
-5. Configure a Live webhook signing secret in the gateway merchant settings. Copy that same secret to `UPI_GATEWAY_WEBHOOK_SECRET` in the JK ESPORTS Render environment.
-6. Add `jkesports.onrender.com` to the gateway merchant's allowed redirect domains.
-7. Create/copy the merchant's Live API key and API secret.
+7. Configure a Live webhook signing secret in the gateway merchant settings. Copy that same secret to `UPI_GATEWAY_WEBHOOK_SECRET` in the JK ESPORTS Render environment.
+8. Add `jkesports.onrender.com` to the gateway merchant's allowed redirect domains.
+9. Create/copy the merchant's Live API key and API secret.
 
 ## JK ESPORTS Render environment
 
