@@ -1775,7 +1775,7 @@ export async function createYoupiDepositOrder(
   };
 }
 
-export async function submitYoupiManualUtr(input: {
+export async function submitManualUpiDeposit(input: {
   orderId?: string;
   amount?: number;
   utrNumber: string;
@@ -1787,7 +1787,7 @@ export async function submitYoupiManualUtr(input: {
   }
   const idem =
     input.idempotencyKey?.trim() || `utr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-  const res = await fetch('/api/payments/youpi/submit-utr', {
+  const res = await fetch('/api/deposits/upi', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
