@@ -19,7 +19,7 @@ object BridgeApi {
   private const val PREFS = "bridge_settings"
   private const val KEY_ALIAS = "jkesports_payment_bridge_token"
 
-  fun pair(context: Context, code: String, callback: (Boolean, String) -> Unit) {
+  fun hasSavedToken(context: Context): Boolean = readToken(context) != null\n\n  fun pair(context: Context, code: String, callback: (Boolean, String) -> Unit) {
     Thread {
       val result = runCatching {
         val body = JSONObject().put("code", code.trim()).put("deviceLabel", android.os.Build.MODEL).toString()
