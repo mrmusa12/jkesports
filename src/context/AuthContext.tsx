@@ -1,6 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
+  createUserWithEmailAndPassword,
   getRedirectResult,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   onIdTokenChanged,
   signInWithPopup,
   signInWithRedirect,
@@ -46,6 +49,9 @@ interface AuthContextValue {
   authError: string | null;
   clearAuthError: () => void;
   loginWithGoogle: () => Promise<UserProfile>;
+  loginWithEmail: (email: string, password: string) => Promise<UserProfile>;
+  registerWithEmail: (email: string, password: string, displayName: string) => Promise<UserProfile>;
+  sendPasswordReset: (email: string) => Promise<void>;
   loginAsAdmin: (email: string, password: string) => Promise<void>;
   claimAdmin: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -258,14 +264,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const syncFirebaseUserToApp = useCallback(
-    async (fbUser: FirebaseUser, referralCode?: string): Promise<UserProfile> => {
+    async (fbUser: FirebaseUser, referralCode?: string, authProvider: 'google' | 'mobile' = 'google'): Promise<UserProfile> => {
       if (syncInFlightRef.current && syncInFlightRef.current.uid === fbUser.uid) {
         return syncInFlightRef.current.promise;
       }
       const runPromise = (async (): Promise<UserProfile> => {
         let fsProfile: UserProfile | null = null;
       try {
-        const res = await ensureUserProfile(fbUser, 'google');
+        const res = await ensureUserProfile(fbUser, authProvider);
         fsProfile = res.profile;
       } catch {
         // Fallback smoothly to backend + local sync if Firestore temporarily offline
@@ -599,6 +605,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return synced;
   }, [syncFirebaseUserToApp]);
 
+  const loginWithEmail = useCallback(async (email: string, password: string): Promise<UserProfile> => {
+    setAuthError(null);
+    const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
+    setAdminToken(null);
+    setAdminTokenSession(null);
+    const user = await syncFirebaseUserToApp(credential.user, getPendingReferralCode(), 'mobile');
+    clearPendingReferralCode();
+    setAuthModalOpen(false);
+    return user;
+  }, [syncFirebaseUserToApp]);
+
+  const registerWithEmail = useCallback(async (email: string, password: string, displayName: string): Promise<UserProfile> => {
+    setAuthError(null);
+    const credential = await createUserWithEmailAndPassword(auth, email.trim(), password);
+    if (displayName.trim()) {
+      const { updateProfile } = await import('firebase/auth');
+      await updateProfile(credential.user, { displayName: displayName.trim().slice(0, 60) });
+    }
+    setAdminToken(null);
+    setAdminTokenSession(null);
+    const user = await syncFirebaseUserToApp(credential.user, getPendingReferralCode(), 'mobile');
+    clearPendingReferralCode();
+    setAuthModalOpen(false);
+    return user;
+  }, [syncFirebaseUserToApp]);
+
+  const sendPasswordReset = useCallback(async (email: string): Promise<void> => {
+    await sendPasswordResetEmail(auth, email.trim());
+  }, []);
+
   const loginAsAdmin = useCallback(async (email: string, password: string) => {
     const res = await fetch('/api/admin/login', {
       method: 'POST',
@@ -673,6 +709,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         authError,
         clearAuthError,
         loginWithGoogle,
+        loginWithEmail,
+        registerWithEmail,
+        sendPasswordReset,
         loginAsAdmin,
         claimAdmin,
         logout,
