@@ -297,8 +297,8 @@ export function HomePage({
               New Player? Start in 60 Seconds
             </p>
             <p className="text-sm text-zinc-200">
-              1. Sign in with Google → 2. Save your Free Fire UID (Level 30+) → 3. Tap Join on any Free Fire
-              MAX room below.
+              1. Sign in with Google → 2. Save your Free Fire UID (Level 30+) → 3. Tap Join on any Free Fire India
+              room below.
             </p>
           </div>
           <button

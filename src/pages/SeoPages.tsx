@@ -1448,7 +1448,7 @@ export function TrustPolicyPage({
           </h1>
           <p className="text-sm sm:text-base text-zinc-300 leading-relaxed">
             JK ESPORTS is an independent Indian online gaming competition platform built for Free
-            Fire MAX custom room players across India, with strong community roots in Jammu &amp;
+            Fire India custom room players across India, with strong community roots in Jammu &amp;
             Kashmir. We run a predictable 12-match daily schedule between 6:00 AM IST and 11:00 PM
             IST across Solo, Duo, and Squad categories.
           </p>
