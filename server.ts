@@ -5228,6 +5228,21 @@ self.addEventListener('activate', (event) => {
       })();
     }
 
+    // Serve AdSense authorization directly from the source public directory.
+    // This keeps /ads.txt available even if static build asset handling changes.
+    app.get('/ads.txt', (_req, res) => {
+      const adsTxtPath = path.join(SERVER_ROOT_DIR, 'public', 'ads.txt');
+      if (!fs.existsSync(adsTxtPath)) {
+        res.status(404).type('text/plain').send('AdSense ads.txt file not found.');
+        return;
+      }
+      res
+        .status(200)
+        .type('text/plain')
+        .set({ 'Cache-Control': 'public, max-age=300' })
+        .send(fs.readFileSync(adsTxtPath, 'utf8').trim() + '\\n');
+    });
+
     app.use(
       express.static(distDir, {
         index: false,
