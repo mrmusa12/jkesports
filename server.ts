@@ -1568,6 +1568,16 @@ async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
+
+  // Serve AdSense authorization before every middleware and SPA/static fallback.
+  // Keep this as the single authoritative /ads.txt endpoint in all environments.
+  app.get('/ads.txt', (_req, res) => {
+    res
+      .status(200)
+      .type('text/plain; charset=utf-8')
+      .set({ 'Cache-Control': 'public, max-age=300' })
+      .send('google.com, pub-7484562473857629, DIRECT, f08c47fec0942fa0\\n');
+  });
   app.use(
     compression({
       filter: (req, res) => {
@@ -1776,11 +1786,7 @@ async function startServer() {
 
   // --- Technical SEO Endpoints ---
 
-  app.get('/ads.txt', (_req, res) => {
-    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=3600');
-    res.status(200).send('google.com, pub-7484562473857629, DIRECT, f08c47fec0942fa0\n');
-  });
+
 
   app.get('/robots.txt', (_req, res) => {
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
@@ -5228,27 +5234,7 @@ self.addEventListener('activate', (event) => {
       })();
     }
 
-    // Serve AdSense authorization from the project public directory or built assets.
-    // In production, server.ts may run from a compiled directory, so do not rely on
-    // SERVER_ROOT_DIR alone to locate the source public folder.
-    app.get('/ads.txt', (_req, res) => {
-      const adsTxtCandidates = [
-        path.resolve(process.cwd(), 'public', 'ads.txt'),
-        path.resolve(SERVER_ROOT_DIR, 'public', 'ads.txt'),
-        path.resolve(distDir, 'ads.txt'),
-      ];
-      const adsTxtPath = adsTxtCandidates.find((candidate) => fs.existsSync(candidate));
-      if (!adsTxtPath) {
-        console.error('[JK ESPORTS] ads.txt not found. Checked:', adsTxtCandidates);
-        res.status(404).type('text/plain').send('AdSense ads.txt file not found.');
-        return;
-      }
-      res
-        .status(200)
-        .type('text/plain; charset=utf-8')
-        .set({ 'Cache-Control': 'public, max-age=300' })
-        .send(fs.readFileSync(adsTxtPath, 'utf8').trim() + '\n');
-    });
+
 
     app.use(
       express.static(distDir, {
