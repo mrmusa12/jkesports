@@ -262,7 +262,7 @@ export function AdminPage({
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState('');
   const [errorToast, setErrorToast] = useState('');
-  const [backupBusy, setYoupiBusy] = useState(false);
+  const [backupBusy, setBackupBusy] = useState(false);
   const [depBusyId, setDepBusyId] = useState<string | null>(null);
 
   // Deposits filter & Approve/Reject modal
@@ -585,7 +585,7 @@ export function AdminPage({
   };
 
   const handleExportServerBackup = async () => {
-    setYoupiBusy(true);
+    setBackupBusy(true);
     try {
       const snapshot = await adminExportServerBackup();
       const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
@@ -601,7 +601,7 @@ export function AdminPage({
     } catch (err) {
       notifyError(err, 'Failed to export database backup.');
     } finally {
-      setYoupiBusy(false);
+      setBackupBusy(false);
     }
   };
 

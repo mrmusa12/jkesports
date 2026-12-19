@@ -49,7 +49,7 @@ Use OAuth with the minimum available Gmail read scope and user consent. Process 
 Use Firestore/server-side durable storage for evidence. Do not use the current JSON files or Render ephemeral filesystem for financial evidence. Firestore rules must deny client writes to evidence records; only authenticated server code may create them. Admin reads require admin authorization.
 
 ## Wallet integration gate
-Do not connect evidence ingestion to `creditDepositAtomically`. The existing YouPI signed-webhook + settlement reconciliation path remains the only automated wallet-credit path until a bank/provider statement API is integrated and tested. Notification evidence must not bypass that gate.
+Do not connect evidence ingestion to `creditDepositAtomically`. Only independent bank statement / admin deposit verification (or a future tested bank/provider statement API) may approve a deposit and credit wallets. Notification evidence must not bypass that gate.
 
 ## Acceptance tests before production
 - Duplicate event ID is idempotently rejected.

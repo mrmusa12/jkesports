@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { X, AlertTriangle, Wallet, CheckCircle2, Users, Lock, Clock } from 'lucide-react';
-import type { TournamentMatch } from '../types';
+import type { MatchParticipant, TournamentMatch } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { formatIstDateTime } from '../lib/constants';
 import { calculateBookingFee, MODE_TEAM_RULES } from '../lib/burmundaConfig';
@@ -11,7 +11,8 @@ import { joinMatch } from '../services/localDatabase';
 interface JoinMatchModalProps {
   match: TournamentMatch | null;
   onClose: () => void;
-  onJoined: () => void;
+  onJoined: (participant: MatchParticipant) => void;
+  onViewMyMatches?: () => void;
   onGoToWallet: () => void;
   onGoToProfile: () => void;
 }
@@ -20,6 +21,7 @@ export function JoinMatchModal({
   match,
   onClose,
   onJoined,
+  onViewMyMatches,
   onGoToWallet,
   onGoToProfile,
 }: JoinMatchModalProps) {
@@ -91,10 +93,15 @@ export function JoinMatchModal({
     setError('');
     setJoining(true);
     try {
-      await joinMatch(profile, match, slotsBooked, teammateUids.slice(0, Math.max(0, slotsBooked - 1)));
-      await refreshProfile();
+      const joinedParticipant = await joinMatch(
+        profile,
+        match,
+        slotsBooked,
+        teammateUids.slice(0, Math.max(0, slotsBooked - 1))
+      );
       setSuccess(true);
-      onJoined();
+      onJoined(joinedParticipant);
+      void refreshProfile();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Unable to join match.');
     } finally {
@@ -143,12 +150,26 @@ export function JoinMatchModal({
                 match time in My Matches.
               </p>
             </div>
-            <button
-              onClick={onClose}
-              className="w-full min-h-[48px] bg-gradient-to-r from-red-600 to-orange-500 text-white font-semibold text-sm rounded-xl"
-            >
-              Done
-            </button>
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              {onViewMyMatches && (
+                <button
+                  onClick={onViewMyMatches}
+                  className="w-full min-h-[48px] bg-gradient-to-r from-red-600 to-orange-500 text-white font-semibold text-sm rounded-xl"
+                >
+                  View My Rooms
+                </button>
+              )}
+              <button
+                onClick={onClose}
+                className={
+                  onViewMyMatches
+                    ? 'w-full min-h-[48px] bg-zinc-900 border border-zinc-700 text-zinc-200 font-semibold text-sm rounded-xl'
+                    : 'w-full min-h-[48px] bg-gradient-to-r from-red-600 to-orange-500 text-white font-semibold text-sm rounded-xl'
+                }
+              >
+                Done
+              </button>
+            </div>
           </div>
         ) : (
           <>
@@ -282,23 +303,31 @@ export function JoinMatchModal({
             <div className="p-4 rounded-xl bg-red-950/35 border border-red-800/60 space-y-2">
               <div className="flex items-center gap-2 text-red-400 text-xs font-semibold">
                 <AlertTriangle className="w-4 h-4 shrink-0" />
-                <span>Mandatory Anti-Cheat &amp; Level Rule</span>
+                <span>Eligibility, No-Emulator &amp; Fair-Play Notice</span>
               </div>
-              <p className="text-xs text-red-100/90 leading-relaxed">
-                Free Fire level 30+ required. Low-level accounts will be kicked from the room with NO refund. Hacking = permanent ban, no refund.
-              </p>
+              <ul className="text-xs text-red-100/90 leading-relaxed space-y-1 list-disc pl-4">
+                <li>
+                  <strong>Level 30+ &amp; Mobile Only:</strong> Free Fire India Level 30+ required.
+                  Emulators, panels, scripts, and Solo teaming result in permanent ban without refund.
+                </li>
+                <li>
+                  <strong>State Eligibility:</strong> Open to eligible players across Jammu &amp;
+                  Kashmir and permitted Indian states only. Verify local skill-gaming laws before joining.
+                </li>
+              </ul>
             </div>
 
             {regState === 'open' && (
-              <label className="flex items-center gap-3 min-h-[44px] cursor-pointer select-none">
+              <label className="flex items-start gap-3 min-h-[44px] py-1 cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={agreed}
                   onChange={(e) => setAgreed(e.target.checked)}
-                  className="w-5 h-5 rounded border-zinc-700 bg-zinc-900 accent-orange-500"
+                  className="w-5 h-5 mt-0.5 rounded border-zinc-700 bg-zinc-900 accent-orange-500 shrink-0"
                 />
-                <span className="text-sm text-zinc-200">
-                  I agree to rules and confirm my Free Fire account is level 30+
+                <span className="text-xs sm:text-sm text-zinc-200 leading-snug">
+                  I agree to the fair-play rules, confirm I play on mobile (Level 30+, no emulator),
+                  and am eligible to participate from my state.
                 </span>
               </label>
             )}

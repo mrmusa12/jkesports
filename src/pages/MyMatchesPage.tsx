@@ -55,7 +55,7 @@ export function MyMatchesPage({
         m &&
         m.hasRoomCredentials &&
         m.status !== 'cancelled' &&
-        nowMs >= m.unlockAt.toMillis() &&
+        nowMs >= (m.unlockAt?.toMillis?.() || 0) &&
         !secretsMap[m.id]
       ) {
         void handleCheckRoom(m.id);
@@ -180,7 +180,11 @@ export function MyMatchesPage({
 
       {/* Upcoming Joined Matches */}
       <section className="space-y-4">
-        <h2 className="font-display text-xl font-bold text-white">Upcoming Rooms</h2>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-display text-xl font-bold text-white">
+            Upcoming Rooms{upcomingJoins.length > 0 ? ` (${upcomingJoins.length})` : ''}
+          </h2>
+        </div>
         {upcomingJoins.length === 0 ? (
           <div className="p-8 rounded-2xl bg-[#141418] border border-zinc-800 text-center space-y-3">
             <p className="text-sm text-zinc-400">You haven&apos;t joined an upcoming match yet.</p>
@@ -195,9 +199,9 @@ export function MyMatchesPage({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {upcomingJoins.map((jm) => {
               const m = matchById.get(jm.matchId);
-              const schedMs = m?.scheduledAt.toMillis() || 0;
-              const unlockMs = m?.unlockAt.toMillis() || 0;
-              const isUnlockedTime = m ? nowMs >= unlockMs : false;
+              const schedMs = m?.scheduledAt?.toMillis?.() || 0;
+              const unlockMs = m?.unlockAt?.toMillis?.() || 0;
+              const isUnlockedTime = m && unlockMs > 0 ? nowMs >= unlockMs : false;
               const secretState = secretsMap[jm.matchId];
 
               return (
@@ -214,7 +218,7 @@ export function MyMatchesPage({
                       <h3 className="font-display text-xl font-bold text-white mt-0.5 break-words">
                         {jm.matchTitle}
                       </h3>
-                      {m && (
+                      {m && schedMs > 0 && (
                         <p className="text-xs text-zinc-400 mt-1">
                           {formatIstDateTime(m.scheduledAt.toDate())}
                         </p>
@@ -309,7 +313,9 @@ export function MyMatchesPage({
 
       {/* Past Joined Matches */}
       <section className="space-y-4">
-        <h2 className="font-display text-xl font-bold text-white">Past Matches &amp; Results</h2>
+        <h2 className="font-display text-xl font-bold text-white">
+          Past Matches &amp; Results{pastJoins.length > 0 ? ` (${pastJoins.length})` : ''}
+        </h2>
         {pastJoins.length === 0 ? (
           <p className="text-sm text-zinc-500">No completed or cancelled matches yet.</p>
         ) : (

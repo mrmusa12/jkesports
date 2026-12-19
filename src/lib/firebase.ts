@@ -29,6 +29,10 @@ const app = getApps().some((a) => a.name === '[DEFAULT]')
   : initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
+// Keep sessions persisted across browser/PWA launches.
+// Android Chrome shares/restores local persistence cleanly for installed PWAs.
+// iOS Safari strictly isolates Home Screen PWA storage from Safari, so iOS users
+// sign in once inside the standalone app and remain auto-logged in thereafter.
 void setPersistence(auth, browserLocalPersistence).catch((err) => {
   console.warn('Firebase persistence fallback notice:', err);
 });

@@ -15,7 +15,7 @@ export const WHATSAPP_SUPPORT_URL =
   'https://wa.me/919149799368?text=Problem%20occurs%20in%20App%2Fwebsite';
 
 export const OFFICIAL_NON_AFFILIATION_NOTICE =
-  'JK ESPORTS is an independent Free Fire India tournament platform and is not an official Garena website or affiliated with Garena.';
+  'JK ESPORTS is an independent Free Fire India tournament platform and is not an official Garena website.';
 
 export const ASSETS = {
   brandLogo: '/src/assets/images/jk_esports_logo_1796723933101.webp',

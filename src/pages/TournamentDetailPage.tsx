@@ -195,7 +195,7 @@ export function TournamentDetailPage({
         <div className="lg:col-span-5 relative aspect-[16/10] lg:aspect-auto bg-zinc-950">
           <img
             src={artworkSrc}
-            alt={`${match.title} Free Fire MAX ${match.matchType} custom room tournament banner`}
+            alt={`${match.title} Free Fire India ${match.matchType} custom room tournament banner`}
             width={640}
             height={360}
             loading="eager"
@@ -219,7 +219,7 @@ export function TournamentDetailPage({
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2 text-xs text-orange-400 font-semibold">
               <span className="inline-flex items-center gap-1">
-                <Gamepad2 className="w-4 h-4" /> Free Fire MAX
+                <Gamepad2 className="w-4 h-4" /> Free Fire India
               </span>
               <span className="text-zinc-600">·</span>
               <span>{match.matchType} Custom Room</span>
@@ -228,7 +228,7 @@ export function TournamentDetailPage({
             </div>
 
             <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-white leading-tight">
-              {match.title} – Free Fire MAX {match.matchType}
+              {match.title} – Free Fire India {match.matchType}
             </h1>
 
             <p className="text-sm text-zinc-300 leading-relaxed">
@@ -505,7 +505,7 @@ export function TournamentDetailPage({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-display text-2xl font-bold text-white flex items-center gap-2">
               <CalendarClock className="w-5 h-5 text-orange-400 shrink-0" />
-              More Free Fire MAX Rooms Today
+              More Free Fire India Rooms Today
             </h2>
             <a
               href="/free-fire-india-tournaments"

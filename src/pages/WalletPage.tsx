@@ -3,6 +3,9 @@ import QRCode from 'qrcode';
 import {
   ArrowDownLeft,
   ArrowUpRight,
+  Check,
+  ChevronDown,
+  Copy,
   Info,
   MessageCircle,
   ShieldAlert,
@@ -13,18 +16,18 @@ import { formatIstDateTime, WHATSAPP_SUPPORT_NUMBER } from '../lib/constants';
 import { InrAmount } from '../components/InrAmount';
 import { ReferAndEarnCard } from '../components/ReferAndEarnCard';
 import {
+  getPublicDepositConfig,
   getUserDeposits,
   getUserTransactions,
   getWithdrawalSummary,
-  getYoupiPublicStatus,
   submitWithdrawalRequest,
   submitManualUpiDeposit,
 } from '../services/localDatabase';
 import type {
   DepositRequest,
+  PublicDepositConfig,
   WalletTransaction,
   WithdrawalRequest,
-  YoupiPublicStatus,
 } from '../types';
 
 function buildDepositSupportUrl(input: { orderId?: string; amount: number; utr?: string }): string {
@@ -65,10 +68,13 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
   const { profile, settings, setAuthModalOpen, refreshProfile } = useAuth();
   const [subTab, setSubTab] = useState<'deposit' | 'withdraw' | 'refer' | 'transactions' | 'deposits'>('deposit');
 
-  const [youpiStatus, setYoupiStatus] = useState<YoupiPublicStatus>({
-    youpiConfigured: false,
-    youpiLiveEnabled: false,
-    verificationTestsPassed: false,
+  const [depositConfig, setDepositConfig] = useState<PublicDepositConfig>({
+    minDepositInr: 50,
+    maxDepositInr: 1999,
+    merchantUpiId: 'mir-mohsin@ptyes',
+    merchantUpiName: 'JK ESPORTS',
+    whatsappSupportPhone: WHATSAPP_SUPPORT_NUMBER.replace(/\D/g, ''),
+    paymentGatewaysEnabled: false,
   });
   const [depositAmount, setDepositAmount] = useState('100');
   const [qrDataUrl, setQrDataUrl] = useState('');
@@ -94,18 +100,18 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
     if (!profile) return;
     setLoading(true);
     try {
-      const [depList, wdSummary, txList, pgStatus] = await Promise.all([
+      const [depList, wdSummary, txList, pubCfg] = await Promise.all([
         getUserDeposits(profile.uid),
         getWithdrawalSummary(profile.uid),
         getUserTransactions(profile.uid),
-        getYoupiPublicStatus(),
+        getPublicDepositConfig(),
       ]);
       setDeposits(depList);
       setWithdrawals(wdSummary.withdrawals);
       setPendingHeld(wdSummary.pendingHeld);
       setAvailableToWithdraw(wdSummary.availableToWithdraw);
       setTransactions(txList);
-      setYoupiStatus(pgStatus);
+      setDepositConfig(pubCfg);
     } finally {
       setLoading(false);
     }
@@ -115,19 +121,21 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
     void loadWalletData();
   }, [loadWalletData]);
 
+  const minDep = depositConfig.minDepositInr || 50;
+  const maxDep = depositConfig.maxDepositInr || 1999;
   const paymentAmount = Math.round(Number(depositAmount));
-  const merchantUpiId = youpiStatus.merchantUpiId || 'mir-mohsin@ptyes';
-  const merchantUpiName = youpiStatus.merchantUpiName || 'JK ESPORTS';
+  const merchantUpiId = depositConfig.merchantUpiId || 'mir-mohsin@ptyes';
+  const merchantUpiName = depositConfig.merchantUpiName || 'JK ESPORTS';
   const upiUri = 'upi://pay?pa=' + encodeURIComponent(merchantUpiId) + '&pn=' + encodeURIComponent(merchantUpiName) + '&am=' + encodeURIComponent(String(paymentAmount)) + '&cu=INR&tn=' + encodeURIComponent('JK ESPORTS wallet deposit');
 
   useEffect(() => {
-    if (!Number.isFinite(paymentAmount) || paymentAmount < 50 || paymentAmount > 1999) { setQrDataUrl(''); return; }
+    if (!Number.isFinite(paymentAmount) || paymentAmount < minDep || paymentAmount > maxDep) { setQrDataUrl(''); return; }
     let cancelled = false;
     void QRCode.toDataURL(upiUri, { width: 280, margin: 2, errorCorrectionLevel: 'M' })
       .then((url) => { if (!cancelled) setQrDataUrl(url); })
       .catch(() => { if (!cancelled) setQrDataUrl(''); });
     return () => { cancelled = true; };
-  }, [upiUri, paymentAmount]);
+  }, [upiUri, paymentAmount, minDep, maxDep]);
   useEffect(() => {
     if (supportDelayStartedAt === null) return;
     const remaining = Math.max(0, 60_000 - (Date.now() - supportDelayStartedAt));
@@ -158,9 +166,6 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
     );
   }
 
-  const minDep = 50;
-  const maxDep = 1999;
-
   const handleSubmitUtr = async (e: React.FormEvent) => {
     e.preventDefault();
     setFeedback(null);
@@ -170,8 +175,11 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
     }
     const cleanUtr = utrInput.trim().replace(/\s+/g, '').toUpperCase();
     const requestedAmount = Math.round(Number(depositAmount));
-    if (!Number.isFinite(requestedAmount) || requestedAmount < 50 || requestedAmount > 1999) {
-      setFeedback({ type: 'err', text: 'Deposit amount must be between ₹50 and ₹1,999.' });
+    if (!Number.isFinite(requestedAmount) || requestedAmount < minDep || requestedAmount > maxDep) {
+      setFeedback({
+        type: 'err',
+        text: `Deposit amount must be between ₹${minDep} and ₹${maxDep.toLocaleString('en-IN')}.`,
+      });
       return;
     }
     if (cleanUtr.length < 10 || cleanUtr.length > 32) {
@@ -306,12 +314,14 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
         </div>
       </div>
 
-      <div className="p-4 rounded-2xl bg-zinc-900/80 border border-zinc-800 flex items-start gap-3 text-xs text-zinc-300">
-        <Info className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-        <p className="leading-relaxed">
-          Pay using the QR or UPI ID below. Your deposit stays <strong className="text-white">Pending</strong> until the payment is checked against the bank credit. You can track every request in Deposit History.
-        </p>
-      </div>
+      {subTab !== 'deposit' && (
+        <div className="p-4 rounded-2xl bg-zinc-900/80 border border-zinc-800 flex items-start gap-3 text-xs text-zinc-300">
+          <Info className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+          <p className="leading-relaxed">
+            Pay using the QR or UPI ID in Add Money. Your deposit stays <strong className="text-white">Pending</strong> until the payment is checked against the bank credit. You can track every request in Deposit History.
+          </p>
+        </div>
+      )}
 
       {/* Sub-Tabs */}
       <div className="flex items-center gap-1 p-1 bg-[#141418] border border-zinc-800 rounded-xl overflow-x-auto overscroll-x-contain snap-x">
@@ -352,48 +362,224 @@ export function WalletPage({ onNavigate }: { onNavigate: (tab: string) => void }
         </div>
       )}
 
-      {/* JK ESPORTS UPI CHECKOUT */}
+      {/* JK ESPORTS UPI CHECKOUT — Compact above-the-fold mobile layout */}
       {subTab === 'deposit' && (
-        <div className="max-w-3xl mx-auto space-y-4">
-          <div className="rounded-3xl border border-orange-500/20 bg-gradient-to-br from-[#2a1711] via-[#171419] to-[#101116] p-5 sm:p-7">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <span className="inline-flex items-center rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-emerald-300">JK ESPORTS UPI CHECKOUT</span>
-                <h2 className="mt-3 font-display text-2xl sm:text-3xl font-extrabold text-white">Add money to your wallet</h2>
-                <p className="mt-1 text-sm text-zinc-400">Pay using any UPI app · ₹50 minimum · ₹1,999 maximum</p>
+        <div className="max-w-xl mx-auto space-y-3">
+          <div className="rounded-2xl border border-orange-500/25 bg-[#141419] p-3.5 sm:p-5 space-y-3.5">
+            {/* Compact Header Row */}
+            <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-zinc-800/80">
+              <div className="min-w-0">
+                <h2 className="font-display text-lg sm:text-xl font-extrabold text-white leading-tight">
+                  Add Money (UPI)
+                </h2>
+                <p className="text-[11px] text-zinc-400">
+                  Pay exact amount, then enter your 12-digit UTR below
+                </p>
               </div>
-              <div className="rounded-2xl border border-white/10 bg-black/20 px-4 py-3 self-start sm:self-auto shrink-0"><p className="text-[10px] uppercase text-zinc-500">Deposit range</p><p className="mt-1 text-xl font-bold text-white tabular-nums">₹50 – ₹1,999</p></div>
+              <span className="shrink-0 rounded-lg border border-orange-500/30 bg-orange-500/10 px-2.5 py-1 text-[11px] font-bold text-orange-200 tabular-nums whitespace-nowrap">
+                ₹{minDep}–₹{maxDep.toLocaleString('en-IN')}
+              </span>
             </div>
-          </div>
-          <p className="text-xs text-zinc-400">Choose an amount, pay once, then submit your UTR once. You can track the result in Deposit History.</p>
-          <div className="grid grid-cols-1 gap-4">
-            <section className="rounded-2xl border border-zinc-800 bg-[#141419] p-4 sm:p-5 space-y-4">
-              <div><p className="text-xs font-semibold uppercase tracking-wider text-orange-300">Step 1</p><h3 className="mt-1 text-lg font-bold text-white">Choose deposit amount</h3></div>
-              <div className="grid grid-cols-3 gap-2">
-                {[50,100,200,500,1000,1999].map((preset) => <button key={preset} type="button" onClick={() => setDepositAmount(String(preset))} className={"min-h-[48px] touch-manipulation rounded-xl border text-sm font-bold tabular-nums " + (paymentAmount === preset ? "border-orange-400 bg-orange-500 text-zinc-950" : "border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-orange-500/60")}>₹{preset.toLocaleString('en-IN')}</button>)}
+
+            {/* Amount Selector (compact presets + inline custom input) */}
+            <div className="space-y-2">
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+                {[50, 100, 200, 500, 1000, 1999].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setDepositAmount(String(preset))}
+                    className={
+                      'min-h-[40px] touch-manipulation rounded-xl border text-xs font-bold tabular-nums transition-colors ' +
+                      (paymentAmount === preset
+                        ? 'border-orange-400 bg-orange-500 text-zinc-950'
+                        : 'border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-orange-500/60')
+                    }
+                  >
+                    ₹{preset.toLocaleString('en-IN')}
+                  </button>
+                ))}
               </div>
-              <div><label className="mb-2 block text-xs font-medium text-zinc-400">Or enter custom amount (₹50–₹1,999)</label><div className="flex items-center rounded-2xl border border-zinc-700 bg-[#0c0c10] px-4 focus-within:border-orange-500"><span className="text-xl font-bold text-zinc-500">₹</span><input type="number" inputMode="numeric" required min={50} max={1999} step="1" value={depositAmount} onChange={(e) => setDepositAmount(e.target.value)} className="min-w-0 w-full min-h-[56px] bg-transparent px-3 text-2xl font-bold text-white outline-none font-mono-num"/></div>{(!Number.isFinite(paymentAmount) || paymentAmount < 50 || paymentAmount > 1999) && <p className="mt-2 text-xs text-red-300">Enter a whole amount between ₹50 and ₹1,999.</p>}</div>
-              <div className="rounded-2xl border border-orange-500/20 bg-orange-500/[0.06] p-4 flex flex-wrap items-center justify-between gap-2"><div><p className="text-xs text-zinc-400">Exact payment amount</p><p className="text-[11px] text-zinc-500">Pay this amount only</p></div><p className="text-2xl font-extrabold text-white tabular-nums">₹{Number.isFinite(paymentAmount) ? paymentAmount.toLocaleString('en-IN') : '—'}</p></div>
-            </section>
-            <section className="rounded-2xl border border-zinc-800 bg-[#141419] p-4 sm:p-5 space-y-4">
-              <div><p className="text-xs font-semibold uppercase tracking-wider text-orange-300">Step 2</p><h3 className="mt-1 text-lg font-bold text-white">Scan QR &amp; pay</h3><p className="mt-1 text-xs text-zinc-500">Scan using Paytm, PhonePe, Google Pay or another UPI app.</p></div>
-              <div className="rounded-2xl bg-white p-3 flex flex-col items-center">{qrDataUrl && paymentAmount >= 50 && paymentAmount <= 1999 ? <img src={qrDataUrl} alt="JK ESPORTS UPI payment QR code" className="w-full max-w-[208px] aspect-square sm:max-w-[224px] object-contain"/> : <div className="w-full max-w-[208px] aspect-square flex items-center justify-center text-center text-xs text-zinc-500 px-3">Enter ₹50–₹1,999 to generate QR</div>}<p className="mt-1 text-sm font-extrabold text-zinc-900 tabular-nums">₹{Number.isFinite(paymentAmount) ? paymentAmount.toLocaleString('en-IN') : '—'}</p><p className="text-[10px] text-zinc-500">JK ESPORTS · INR</p></div>
-              <div className="rounded-2xl border border-emerald-500/20 bg-gradient-to-br from-emerald-500/[0.08] to-[#0d0d12] p-4 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-[10px] font-bold uppercase tracking-wider text-emerald-300">Paying to</p><span className="text-[10px] text-zinc-400">Check before paying</span></div>
-                <div><p className="text-[10px] uppercase tracking-wider text-zinc-500">Payee name</p><p className="mt-1 text-base font-bold text-white break-words">{merchantUpiName}</p></div>
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/5 pt-3"><div className="min-w-0 flex-1"><p className="text-[10px] uppercase tracking-wider text-zinc-500">UPI ID</p><p className="mt-1 break-all text-sm font-semibold text-emerald-300 font-mono">{merchantUpiId}</p></div><button type="button" onClick={() => { void navigator.clipboard?.writeText(merchantUpiId); setCopiedUpi(true); window.setTimeout(() => setCopiedUpi(false), 1800); setFeedback({type:'ok',text:'UPI ID copied. Open your UPI app to pay.'}); }} className="shrink-0 min-h-[44px] touch-manipulation rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3.5 text-xs font-bold text-emerald-200 hover:bg-emerald-500/20">{copiedUpi ? 'Copied!' : 'Copy UPI ID'}</button></div>
+              <div className="flex items-center gap-2">
+                <div className="flex flex-1 min-w-0 items-center rounded-xl border border-zinc-700 bg-[#0c0c10] px-3 focus-within:border-orange-500">
+                  <span className="text-sm font-bold text-zinc-500">₹</span>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    aria-label="Custom deposit amount in INR"
+                    required
+                    min={minDep}
+                    max={maxDep}
+                    step="1"
+                    value={depositAmount}
+                    onChange={(e) => setDepositAmount(e.target.value)}
+                    className="min-w-0 w-full min-h-[42px] bg-transparent px-2 text-base font-bold text-white outline-none font-mono-num"
+                  />
+                </div>
+                <span className="shrink-0 text-[11px] text-zinc-400">
+                  Custom (₹{minDep}–₹{maxDep.toLocaleString('en-IN')})
+                </span>
               </div>
-              <a href={upiUri} onClick={(e) => { if (!Number.isFinite(paymentAmount) || paymentAmount < 50 || paymentAmount > 1999) e.preventDefault(); }} className={"flex min-h-[50px] px-4 items-center justify-center rounded-xl text-sm font-bold text-center " + (paymentAmount >= 50 && paymentAmount <= 1999 ? "bg-gradient-to-r from-emerald-600 to-green-500 text-white" : "pointer-events-none bg-zinc-800 text-zinc-500")}>Open UPI App · Pay ₹{Number.isFinite(paymentAmount) ? paymentAmount.toLocaleString('en-IN') : '—'}</a>
-              <div className="rounded-xl border border-zinc-700/70 bg-zinc-900/70 p-3 space-y-1"><p className="text-xs font-semibold text-zinc-200">Before you approve the payment</p><p className="text-[11px] leading-relaxed text-zinc-400">Confirm the payee name and exact amount in your UPI app. Enter your UPI PIN only inside that app. JK ESPORTS support will never ask you for your PIN or OTP.</p></div>
-            </section>
+              {(!Number.isFinite(paymentAmount) || paymentAmount < minDep || paymentAmount > maxDep) && (
+                <p className="text-xs text-red-300">
+                  Enter a whole amount between ₹{minDep} and ₹{maxDep.toLocaleString('en-IN')}.
+                </p>
+              )}
+            </div>
+
+            {/* Side-by-Side QR Code + UPI ID / Copy / Open App */}
+            <div className="rounded-xl border border-emerald-500/20 bg-zinc-950/60 p-3 flex max-[359px]:flex-col items-center gap-3">
+              <div className="shrink-0 rounded-xl bg-white p-1.5 flex flex-col items-center">
+                {qrDataUrl && paymentAmount >= minDep && paymentAmount <= maxDep ? (
+                  <img
+                    src={qrDataUrl}
+                    alt="JK ESPORTS UPI payment QR code"
+                    className="w-36 h-36 sm:w-40 sm:h-40 object-contain"
+                  />
+                ) : (
+                  <div className="w-36 h-36 sm:w-40 sm:h-40 flex items-center justify-center text-center text-[11px] text-zinc-500 px-2">
+                    Enter ₹{minDep}–₹{maxDep.toLocaleString('en-IN')} for QR
+                  </div>
+                )}
+              </div>
+
+              <div className="min-w-0 flex-1 w-full space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+                      Paying to
+                    </p>
+                    <p className="text-sm font-bold text-white truncate">{merchantUpiName}</p>
+                  </div>
+                  <p className="text-base font-extrabold text-white tabular-nums shrink-0">
+                    ₹{Number.isFinite(paymentAmount) ? paymentAmount.toLocaleString('en-IN') : '—'}
+                  </p>
+                </div>
+
+                <div className="rounded-lg border border-zinc-800 bg-[#0d0d12] px-2.5 py-2 flex items-center justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[10px] uppercase tracking-wider text-zinc-500">UPI ID</p>
+                    <p className="text-xs font-semibold text-emerald-300 font-mono break-all leading-tight">
+                      {merchantUpiId}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(merchantUpiId);
+                      setCopiedUpi(true);
+                      window.setTimeout(() => setCopiedUpi(false), 1800);
+                      setFeedback({ type: 'ok', text: 'UPI ID copied. Open your UPI app to pay.' });
+                    }}
+                    className="shrink-0 min-h-[38px] px-2.5 touch-manipulation rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-[11px] font-bold text-emerald-200 hover:bg-emerald-500/20 inline-flex items-center gap-1"
+                  >
+                    {copiedUpi ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copiedUpi ? 'Copied' : 'Copy'}
+                  </button>
+                </div>
+
+                <a
+                  href={upiUri}
+                  onClick={(e) => {
+                    if (!Number.isFinite(paymentAmount) || paymentAmount < minDep || paymentAmount > maxDep) {
+                      e.preventDefault();
+                    }
+                  }}
+                  className={
+                    'flex min-h-[42px] px-3 items-center justify-center rounded-xl text-xs font-bold text-center ' +
+                    (paymentAmount >= minDep && paymentAmount <= maxDep
+                      ? 'bg-gradient-to-r from-emerald-600 to-green-500 text-white'
+                      : 'pointer-events-none bg-zinc-800 text-zinc-500')
+                  }
+                >
+                  Open UPI App · Pay ₹{Number.isFinite(paymentAmount) ? paymentAmount.toLocaleString('en-IN') : '—'}
+                </a>
+              </div>
+            </div>
+
+            {/* UTR Input & Submit — visible immediately below QR */}
+            <form onSubmit={handleSubmitUtr} className="pt-1 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="utr-input" className="text-xs font-semibold text-zinc-200">
+                  UPI UTR / Bank Ref Number
+                </label>
+                <span className="rounded-md border border-amber-500/25 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-200 shrink-0">
+                  Verify once
+                </span>
+              </div>
+              <div className="grid grid-cols-[1fr_auto] max-[359px]:grid-cols-1 gap-2">
+                <input
+                  id="utr-input"
+                  type="text"
+                  required
+                  minLength={10}
+                  maxLength={32}
+                  value={utrInput}
+                  onChange={(e) => setUtrInput(e.target.value.toUpperCase())}
+                  placeholder="Enter 12-digit UTR"
+                  className="min-w-0 w-full min-h-[48px] rounded-xl border border-zinc-700 bg-[#0c0c10] px-3.5 text-base sm:text-sm text-white font-mono-num uppercase outline-none focus:border-orange-500"
+                />
+                <button
+                  type="submit"
+                  disabled={
+                    submittingUtr ||
+                    profile.isBanned ||
+                    !Number.isFinite(paymentAmount) ||
+                    paymentAmount < minDep ||
+                    paymentAmount > maxDep
+                  }
+                  className="min-h-[48px] px-4 sm:px-5 touch-manipulation rounded-xl bg-gradient-to-r from-red-600 to-orange-500 text-sm font-bold text-white whitespace-nowrap disabled:opacity-50"
+                >
+                  {submittingUtr ? 'Submitting…' : 'Submit UTR'}
+                </button>
+              </div>
+
+              {showDepositSupport && (
+                <a
+                  href={buildDepositSupportUrl({ amount: paymentAmount, utr: utrInput.trim() })}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#075e54] px-4 text-sm font-semibold text-white"
+                >
+                  <MessageCircle className="w-4 h-4 shrink-0" />
+                  Payment pending? WhatsApp Support
+                </a>
+              )}
+              {supportDelayStartedAt !== null && !showDepositSupport && (
+                <p className="text-center text-[11px] text-zinc-500">
+                  WhatsApp Support appears one minute after UTR submission.
+                </p>
+              )}
+            </form>
+
+            {/* Collapsible Instructions & Safety Notes */}
+            <details className="group rounded-xl border border-zinc-800 bg-zinc-900/60">
+              <summary className="min-h-[44px] px-3.5 flex items-center justify-between gap-2 cursor-pointer list-none text-xs font-semibold text-zinc-300 hover:text-white select-none [&::-webkit-details-marker]:hidden">
+                <span className="inline-flex items-center gap-2">
+                  <Info className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  Need help? Payment steps &amp; verification info
+                </span>
+                <ChevronDown className="w-4 h-4 text-zinc-400 shrink-0 transition-transform duration-200 group-open:rotate-180" />
+              </summary>
+              <div className="px-3.5 pb-3.5 pt-1 space-y-2.5 text-[11px] leading-relaxed text-zinc-400 border-t border-zinc-800/80">
+                <p>
+                  <strong className="text-zinc-200">Before you pay:</strong> Confirm the payee name
+                  ({merchantUpiName}) and exact amount (₹
+                  {Number.isFinite(paymentAmount) ? paymentAmount.toLocaleString('en-IN') : '—'}) in
+                  your UPI app. Enter your UPI PIN only inside that app.
+                </p>
+                <ol className="list-decimal pl-4 space-y-1 text-zinc-300">
+                  <li>Scan the QR or copy <span className="font-mono text-emerald-300">{merchantUpiId}</span> in Paytm, PhonePe, or Google Pay.</li>
+                  <li>After paying once, copy the 10–32 character UTR / Bank Reference ID and submit it above once only.</li>
+                  <li>Your deposit stays Pending until bank credit is independently verified and appears in Deposit History.</li>
+                </ol>
+                <p className="flex items-start gap-1.5 text-amber-200/90">
+                  <ShieldAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  Never share your UPI PIN or OTP with anyone, including support. A UTR or screenshot alone does not confirm payment.
+                </p>
+              </div>
+            </details>
           </div>
-          <form onSubmit={handleSubmitUtr} className="rounded-2xl border border-zinc-800 bg-[#141419] p-4 sm:p-5 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2"><div><p className="text-xs font-semibold uppercase tracking-wider text-orange-300">Step 3</p><h3 className="mt-1 text-lg font-bold text-white">Confirm your payment</h3><p className="mt-1 text-xs text-zinc-500">After payment, enter the UTR from your UPI app. Submit it once only.</p></div><span className="self-start sm:self-auto rounded-md border border-amber-500/20 bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-200 shrink-0">Verification required</span></div>
-            <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3"><div><label className="mb-2 block text-xs font-medium text-zinc-400">UPI UTR / bank reference ID</label><input type="text" required minLength={10} maxLength={32} value={utrInput} onChange={(e) => setUtrInput(e.target.value.toUpperCase())} placeholder="Enter 10–32 character UTR" className="w-full min-h-[52px] rounded-xl border border-zinc-700 bg-[#0c0c10] px-4 text-base text-white font-mono-num uppercase outline-none focus:border-orange-500"/></div><div className="flex items-end"><button type="submit" disabled={submittingUtr || profile.isBanned || !Number.isFinite(paymentAmount) || paymentAmount < 50 || paymentAmount > 1999} className="w-full sm:w-auto sm:min-w-[190px] min-h-[52px] touch-manipulation rounded-xl bg-gradient-to-r from-red-600 to-orange-500 px-5 text-sm font-bold text-white disabled:opacity-50">{submittingUtr ? 'Submitting…' : 'Submit UTR once'}</button></div></div>
-            <div className="rounded-2xl border border-amber-500/20 bg-amber-500/[0.06] p-4 space-y-2"><div className="flex items-center gap-2 text-[11px] font-semibold text-amber-200"><ShieldAlert className="h-4 w-4 shrink-0"/> What happens after you submit?</div><ol className="list-decimal pl-5 space-y-1 text-[11px] leading-relaxed text-zinc-300"><li>Your UTR is saved and the request appears in Deposit History.</li><li>The request stays Pending while the payment is checked against the bank credit.</li><li>Your wallet is credited only after the payment is verified. A UTR or screenshot alone does not confirm payment.</li></ol><p className="border-t border-amber-500/15 pt-2 text-[11px] text-zinc-400">Never share your UPI PIN or OTP with anyone, including support.</p></div>
-            {showDepositSupport && <a href={buildDepositSupportUrl({amount:paymentAmount,utr:utrInput.trim()})} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-[#075e54] px-4 text-sm font-semibold text-white"><MessageCircle className="w-4 h-4 shrink-0"/>Payment pending? WhatsApp Support</a>}
-            {supportDelayStartedAt !== null && !showDepositSupport && <p className="text-center text-[11px] text-zinc-500">WhatsApp Support appears one minute after UTR submission.</p>}
-          </form>
         </div>
       )}
       {/* WITHDRAW TAB (UNLIMITED REQUESTS UP TO BALANCE - PENDING HOLDS) */}

@@ -3,6 +3,7 @@ import {
   ArrowRight,
   Award,
   BookOpen,
+  ChevronDown,
   Clock,
   Crosshair,
   Flame,
@@ -18,6 +19,7 @@ import {
 import championshipPhoneImg from '../assets/images/championship_gaming_phone_1797079083168.webp';
 import {
   ASSETS,
+  formatIstDateTime,
   OFFICIAL_NON_AFFILIATION_NOTICE,
   REFERRAL_MIN_DEPOSIT,
   REFERRAL_MIN_MATCHES,
@@ -25,7 +27,7 @@ import {
   WHATSAPP_SUPPORT_URL,
 } from '../lib/constants';
 import { isBurmundaClassicMatch } from '../lib/burmundaConfig';
-import { BLOG_ARTICLES_META } from '../lib/seoConfig';
+import { BLOG_ARTICLES_META, SEO_PAGES } from '../lib/seoConfig';
 import { getChampionshipData } from '../services/localDatabase';
 import type {
   ChampionshipConfig,
@@ -39,7 +41,6 @@ import { LevelProgressCard } from '../components/LevelBadge';
 import { LiveSequenceBanner } from '../components/LiveSequenceBanner';
 import { MatchCard } from '../components/MatchCard';
 import { InrAmount } from '../components/InrAmount';
-import { PWAInstallButton } from '../components/PWAInstallButton';
 import { TimetableSection } from '../components/TimetableSection';
 import { useAuth } from '../context/AuthContext';
 
@@ -90,6 +91,7 @@ export function HomePage({
 }: HomePageProps) {
   const { settings, profile, setAuthModalOpen } = useAuth();
   const [heroError, setHeroError] = useState(false);
+  const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
   const [champBanner, setChampBanner] = useState<{
     config: ChampionshipConfig;
     daysRemaining: number;
@@ -133,28 +135,28 @@ export function HomePage({
 
   const homeFaqs = [
     {
-      q: 'Free Fire MAX tournament registration in India kaise karein?',
-      a: 'Google se sign in karein, Profile me apna Free Fire UID (Level 30+) aur mobile number save karein, aur kisi bhi open Solo, Duo ya Squad room par Join tap karein.',
-    },
-    {
-      q: 'Can players from Jammu & Kashmir join JK ESPORTS custom rooms?',
-      a: 'Yes. Players from Srinagar, Jammu, Baramulla, Anantnag, and across Jammu & Kashmir as well as all Indian states compete together daily in IST custom rooms.',
-    },
-    {
-      q: 'How do wallet balances, entry fees, and UPI withdrawals work?',
-      a: 'All match entry fees, prize winnings, and withdrawals use Indian Rupees (₹ INR). Winnings and verified referral bonuses from ₹101 can be withdrawn directly to your saved UPI ID.',
+      q: 'How do I register for Free Fire India custom rooms?',
+      a: 'Sign in with Google, save your numeric Free Fire India UID (Level 30+ required) and active 10-digit mobile number in Profile, then tap Join on any open Solo, Duo, or Squad match using your ₹ INR wallet balance.',
     },
     {
       q: 'When do Custom Room ID and Password unlock?',
-      a: 'Joined players automatically see the Custom Room ID and Password inside My Matches exactly 10 minutes before match start in IST.',
+      a: 'Registered players automatically unlock the Custom Room ID and Password inside My Matches exactly 10 minutes before the scheduled IST match start.',
     },
     {
-      q: 'What is the difference between Top Prize and Per Kill matches?',
-      a: 'Top Prize rooms award fixed ₹ prizes to Top 1, Top 2 & Top 3 winners, while Per Kill rooms pay ₹20 or ₹40 for every verified elimination.',
+      q: 'What is the emulator and Level 30+ policy?',
+      a: 'Only mobile players with verified Free Fire India Level 30+ accounts may join. Emulators, scripts, headshot panels, mismatched UIDs, and Solo teaming result in immediate disqualification without refund.',
     },
     {
-      q: 'Is JK ESPORTS an official Garena website?',
-      a: 'No. JK ESPORTS is an independent Indian online gaming competition platform for Free Fire MAX custom room matches and is not affiliated with or endorsed by Garena.',
+      q: 'How do refunds work if a match is cancelled?',
+      a: 'If JK ESPORTS cancels a scheduled room for any reason, 100% of your paid ₹ entry fee is automatically refunded to your wallet ledger. Violations such as sub-Level 30 IDs or missed start times are non-refundable.',
+    },
+    {
+      q: 'Can players from Jammu & Kashmir and other Indian states join?',
+      a: 'Yes. Eligible Level 30+ mobile players from Srinagar, Jammu, Baramulla, Anantnag, and permitted Indian states compete together daily in IST custom rooms. Please ensure paid skill-gaming contests are permitted in your state.',
+    },
+    {
+      q: 'How do wallet payouts and UPI withdrawals work?',
+      a: 'All entry fees and prizes operate in Indian Rupees (₹ INR). Top Prize rooms reward fixed Top 1/2/3 payouts, Per-Kill rooms pay ₹20 or ₹40 per verified kill, and winnings from ₹101 can be withdrawn directly to your saved UPI ID.',
     },
   ];
 
@@ -186,59 +188,97 @@ export function HomePage({
               <img
                 src={ASSETS.brandLogo}
                 alt="JK ESPORTS Free Fire India Emblem"
-                width={56}
-                height={56}
+                width={52}
+                height={52}
                 loading="eager"
                 decoding="async"
                 referrerPolicy="no-referrer"
-                className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl object-cover border border-orange-500/50 shadow-lg shadow-red-600/20 shrink-0"
+                className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl object-cover border border-orange-500/40 shrink-0"
               />
               <p className="text-xs sm:text-sm font-medium text-orange-400">
-                {settings.heroNotice ||
-                  'FREE FIRE INDIA · Solo, Duo & Squad Custom Rooms · Per Kill & Top Prize · 100% ₹ INR Payouts'}
+                India &amp; Jammu &amp; Kashmir · Daily IST Custom Rooms · ₹ INR Payouts
               </p>
             </div>
-            <h1 className="font-display text-3xl sm:text-5xl lg:text-6xl font-extrabold text-white leading-[1.05] [text-wrap:balance]">
-              Free Fire MAX Tournaments in India – JK ESPORTS
+            <h1 className="font-display text-3xl sm:text-5xl lg:text-6xl font-extrabold text-white leading-[1.04] [text-wrap:balance]">
+              {SEO_PAGES['/'].h1}
             </h1>
             <p className="text-sm sm:text-base text-zinc-300 max-w-2xl leading-relaxed">
-              Compete in daily Free Fire MAX Solo, Duo, and Squad custom room tournaments across
-              India &amp; Jammu &amp; Kashmir in IST. Play Per Kill competitions (₹20 or ₹40 per
-              verified kill) or Top Prize matches up to ₹2,000 with transparent ₹ INR wallet
-              payouts, verified results, and live player leaderboards.
+              Independent Free Fire India custom room platform hosting daily Solo, Duo, Squad, and
+              Per-Kill lobbies in IST. Fast ₹ INR wallet payouts, moderator-verified results, and
+              strict Level 30+ mobile-only fair play.
             </p>
-            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 pt-2">
-              <HomeLink
-                href="/free-fire-india-tournaments"
-                onNavigate={onNavigate}
-                className="w-full sm:w-auto min-h-[48px] px-5 sm:px-6 bg-gradient-to-r from-red-600 to-orange-500 text-white font-semibold text-sm rounded-xl inline-flex items-center justify-center gap-2 hover:opacity-95 active:scale-[0.99] transition-all text-center"
-              >
-                <span>Explore Free Fire India Tournaments</span>
-                <ArrowRight className="w-4 h-4 shrink-0" />
-              </HomeLink>
+            <div className="flex flex-wrap items-center gap-3 pt-2">
               <button
                 type="button"
-                onClick={() => onNavigate('/wallet')}
-                className="flex-1 sm:flex-initial min-h-[48px] px-4 sm:px-5 bg-zinc-900/90 border border-zinc-700 text-zinc-100 font-semibold text-sm rounded-xl hover:bg-zinc-800 transition-colors whitespace-nowrap"
+                onClick={() => {
+                  const target = document.getElementById('live-custom-rooms');
+                  if (target) {
+                    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  } else {
+                    onNavigate('/free-fire-india-tournaments');
+                  }
+                }}
+                className="w-full sm:w-auto min-h-[48px] px-6 bg-gradient-to-r from-red-600 to-orange-500 text-white font-semibold text-sm rounded-xl inline-flex items-center justify-center gap-2 hover:opacity-95 active:scale-[0.99] transition-all whitespace-nowrap"
               >
-                Open Wallet (₹)
+                <span>Join Today&apos;s Match</span>
+                <ArrowRight className="w-4 h-4 shrink-0" />
               </button>
-              <PWAInstallButton variant="hero" />
-              <a
-                href={settings.whatsappUrl || WHATSAPP_SUPPORT_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex-1 sm:flex-initial min-h-[48px] px-4 sm:px-5 bg-emerald-950/70 border border-emerald-700/60 text-emerald-200 font-semibold text-sm rounded-xl hover:bg-emerald-900/60 transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap"
+              <HomeLink
+                href="/how-to-join"
+                onNavigate={onNavigate}
+                className="w-full sm:w-auto min-h-[48px] px-6 bg-zinc-900/90 border border-zinc-700 text-zinc-100 font-semibold text-sm rounded-xl hover:bg-zinc-800 hover:border-zinc-600 transition-colors inline-flex items-center justify-center whitespace-nowrap"
               >
-                <MessageCircle className="w-4 h-4 text-emerald-400 shrink-0" />
-                Contact Support
-              </a>
+                How It Works
+              </HomeLink>
             </div>
           </div>
         </div>
       </section>
 
-      <PWAInstallButton variant="banner" />
+      {/* Why JK ESPORTS Trust Bar */}
+      <section
+        aria-label="Why players trust JK ESPORTS"
+        className="rounded-2xl bg-[#141418] border border-zinc-800/90 grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-zinc-800/80"
+      >
+        {[
+          {
+            icon: ShieldCheck,
+            title: 'Fair Play & Anti-Cheat',
+            detail: 'Level 30+ mobile-only UID checks. Zero emulators or panels.',
+          },
+          {
+            icon: Wallet,
+            title: 'Transparent ₹ Payouts',
+            detail: 'Clear entry fees, ledger history, UPI payouts from ₹101.',
+          },
+          {
+            icon: Trophy,
+            title: 'Verified Results',
+            detail: 'Moderator-audited kills and winners. Zero fake statistics.',
+          },
+          {
+            icon: MessageCircle,
+            title: 'Fast Support',
+            detail: 'Daily IST help desk on WhatsApp, Telegram & email.',
+          },
+        ].map((item, idx) => {
+          const Icon = item.icon;
+          return (
+            <div
+              key={item.title}
+              className={`p-4 sm:p-5 flex items-start gap-3 min-w-0 ${
+                idx % 2 === 1 ? 'border-l border-zinc-800/80 lg:border-l-0' : ''
+              }`}
+            >
+              <Icon className="w-5 h-5 text-orange-400 shrink-0 mt-0.5" />
+              <div className="min-w-0 space-y-0.5">
+                <p className="text-xs sm:text-sm font-semibold text-white">{item.title}</p>
+                <p className="text-[11px] sm:text-xs text-zinc-400 leading-snug">{item.detail}</p>
+              </div>
+            </div>
+          );
+        })}
+      </section>
 
       {profile && profile.role !== 'admin' && (
         <LevelProgressCard
@@ -382,8 +422,8 @@ export function HomePage({
         </div>
       </section>
 
-      {/* Live & Upcoming Free Fire MAX Tournaments Summary + BURMUNDA CLASSIC */}
-      <section className="space-y-5">
+      {/* Live & Upcoming Free Fire India Tournaments Summary + BURMUNDA CLASSIC */}
+      <section id="live-custom-rooms" className="space-y-5 scroll-mt-20">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
             <div className="flex flex-wrap items-center gap-2 mb-1.5 text-xs font-semibold">
@@ -397,7 +437,7 @@ export function HomePage({
               </span>
             </div>
             <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
-              Upcoming &amp; Live Free Fire MAX Tournaments (BURMUNDA CLASSIC)
+              Upcoming &amp; Live Free Fire India Tournaments (BURMUNDA CLASSIC)
             </h2>
             <p className="text-sm text-zinc-400 mt-1">
               Solo, Duo &amp; Squad · Per Kill Match &amp; Top Prize Match · Level 30+ accounts only
@@ -751,29 +791,64 @@ export function HomePage({
         </div>
 
         {winners.length === 0 ? (
-          <div className="p-5 rounded-2xl bg-[#141418] border border-zinc-800 text-sm text-zinc-400">
-            Completed match winners will appear here after today&apos;s rooms finish.
+          <div className="p-6 rounded-2xl bg-[#141418] border border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <p className="text-sm font-semibold text-white">No completed match winners published yet</p>
+              <p className="text-xs sm:text-sm text-zinc-400">
+                Real verified results appear here automatically after today&apos;s custom rooms finish.
+              </p>
+            </div>
+            <HomeLink
+              href="/tournament-results"
+              onNavigate={onNavigate}
+              className="min-h-[44px] px-4 rounded-xl bg-zinc-900 border border-zinc-700 text-xs font-semibold text-zinc-200 hover:border-orange-500/50 inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+            >
+              View Results Archive <ArrowRight className="w-3.5 h-3.5" />
+            </HomeLink>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {winners.slice(0, 6).map((w) => (
-              <div
-                key={w.id}
-                className="p-4 rounded-xl bg-[#141418] border border-zinc-800 flex items-center justify-between gap-3"
-              >
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-white truncate">
-                    #{w.position} · {w.playerName}
-                  </p>
-                  <p className="text-xs text-zinc-400 truncate mt-0.5">
-                    {w.matchTitle} · {w.matchType}
-                  </p>
-                </div>
-                <div className="text-right shrink-0">
-                  <InrAmount amount={w.prizeAmount} className="text-base font-bold text-emerald-400" />
-                </div>
-              </div>
-            ))}
+          <div className="rounded-2xl bg-[#141418] border border-zinc-800 overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs sm:text-sm">
+                <thead className="bg-zinc-900/90 text-zinc-400 border-b border-zinc-800">
+                  <tr>
+                    <th className="py-3 px-4 font-semibold whitespace-nowrap">Match ID</th>
+                    <th className="py-3 px-4 font-semibold whitespace-nowrap">Date</th>
+                    <th className="py-3 px-4 font-semibold whitespace-nowrap">Mode</th>
+                    <th className="py-3 px-4 font-semibold whitespace-nowrap">Winner</th>
+                    <th className="py-3 px-4 font-semibold whitespace-nowrap">Kills</th>
+                    <th className="py-3 px-4 font-semibold text-right whitespace-nowrap">Prize</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-800/80">
+                  {winners.slice(0, 6).map((w) => (
+                    <tr key={w.id} className="hover:bg-zinc-900/40 transition-colors">
+                      <td className="py-3 px-4 font-mono-num text-xs text-zinc-400 whitespace-nowrap">
+                        #{w.matchId.slice(0, 8).toUpperCase()}
+                      </td>
+                      <td className="py-3 px-4 text-xs text-zinc-400 whitespace-nowrap">
+                        {w.createdAt?.toDate ? formatIstDateTime(w.createdAt.toDate()) : '—'}
+                      </td>
+                      <td className="py-3 px-4 text-xs text-zinc-200 whitespace-nowrap">
+                        {w.matchType}
+                      </td>
+                      <td className="py-3 px-4 font-semibold text-white whitespace-nowrap">
+                        #{w.position} {w.playerName}
+                      </td>
+                      <td className="py-3 px-4 font-mono-num text-xs text-zinc-400 whitespace-nowrap">
+                        Verified
+                      </td>
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <InrAmount
+                          amount={w.prizeAmount}
+                          className="font-bold text-emerald-400 tabular-nums"
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
       </section>
@@ -783,7 +858,7 @@ export function HomePage({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
-              Latest Free Fire MAX Esports Guides
+              Latest Free Fire India Esports Guides
             </h2>
             <p className="text-sm text-zinc-400 mt-1">
               Rules, custom room timings, Solo/Duo/Squad strategy, J&amp;K community aur Hinglish help guides
@@ -814,21 +889,53 @@ export function HomePage({
         </div>
       </section>
 
-      {/* Homepage FAQ Section (India / Hinglish SEO) */}
+      {/* Homepage FAQ Accordion */}
       <section className="space-y-4">
-        <div className="flex items-center gap-2">
-          <HelpCircle className="w-5 h-5 text-orange-400" />
-          <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
-            Frequently Asked Questions
-          </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <HelpCircle className="w-5 h-5 text-orange-400 shrink-0" />
+            <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
+              Frequently Asked Questions
+            </h2>
+          </div>
+          <HomeLink
+            href="/rules"
+            onNavigate={onNavigate}
+            className="text-xs font-semibold text-orange-400 hover:text-orange-300 inline-flex items-center gap-1"
+          >
+            Full Rules &amp; Fair Play <ArrowRight className="w-3.5 h-3.5" />
+          </HomeLink>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {homeFaqs.map((item) => (
-            <div key={item.q} className="p-5 rounded-2xl bg-[#141418] border border-zinc-800 space-y-1.5">
-              <h3 className="text-sm font-semibold text-white">{item.q}</h3>
-              <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">{item.a}</p>
-            </div>
-          ))}
+        <div className="rounded-2xl bg-[#141418] border border-zinc-800 divide-y divide-zinc-800/80 overflow-hidden">
+          {homeFaqs.map((item, idx) => {
+            const isOpen = openFaqIdx === idx;
+            const panelId = `home-faq-panel-${idx}`;
+            return (
+              <div key={item.q}>
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  aria-controls={panelId}
+                  onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
+                  className="w-full min-h-[56px] px-4 sm:px-6 py-4 flex items-center justify-between gap-4 text-left hover:bg-zinc-900/40 transition-colors"
+                >
+                  <h3 className="text-sm sm:text-base font-semibold text-white">{item.q}</h3>
+                  <ChevronDown
+                    className={`w-4 h-4 text-orange-400 shrink-0 transition-transform duration-200 ${
+                      isOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+                {isOpen && (
+                  <div id={panelId} className="px-4 sm:px-6 pb-5 pt-0.5">
+                    <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed max-w-3xl">
+                      {item.a}
+                    </p>
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       </section>
 
@@ -837,7 +944,7 @@ export function HomePage({
         <div className="p-4 rounded-xl bg-[#141418] border border-zinc-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-1">
             <p className="text-xs font-semibold text-zinc-200">
-              Serving India &amp; Jammu &amp; Kashmir Free Fire MAX Players
+              Serving Jammu &amp; Kashmir &amp; Nationwide Free Fire India Players
             </p>
             <p className="text-[11px] text-zinc-400">
               From Srinagar, Jammu, Baramulla &amp; Anantnag to players across every Indian state —
@@ -871,7 +978,7 @@ export function HomePage({
               </span>
             </div>
             <p className="text-xs text-zinc-400 leading-relaxed max-w-lg">
-              Free Fire MAX Custom Room Tournaments in IST · Daily Solo, Duo &amp; Squad matches
+              Free Fire India Custom Room Tournaments in IST · Daily Solo, Duo &amp; Squad matches
               with Per-Kill and Top 1/2/3 prize formats. 100% ₹ INR payouts.
             </p>
             <p className="text-[11px] text-zinc-500 leading-relaxed max-w-lg">
@@ -941,6 +1048,11 @@ export function HomePage({
               <li>
                 <HomeLink href="/contact-us" onNavigate={onNavigate} className="inline-flex items-center py-1 hover:text-orange-400">
                   Contact Us
+                </HomeLink>
+              </li>
+              <li>
+                <HomeLink href="/rules" onNavigate={onNavigate} className="inline-flex items-center py-1 hover:text-orange-400">
+                  Rules &amp; Fair Play
                 </HomeLink>
               </li>
               <li>

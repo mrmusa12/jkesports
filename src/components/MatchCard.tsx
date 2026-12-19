@@ -287,23 +287,35 @@ export function MatchCard({
 
         {/* Available Slots & Action CTA */}
         <div className="space-y-3 pt-1">
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-zinc-400 inline-flex items-center gap-1.5">
+          {match.slotsFilled > 0 || regState === 'full' ? (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-zinc-400 inline-flex items-center gap-1.5">
+                  <Users className="w-3.5 h-3.5 text-zinc-500" />
+                  Slots Filled
+                </span>
+                <span className="font-mono-num text-zinc-200 font-medium tabular-nums">
+                  {match.slotsFilled}/{match.maxSlots} ({availableSlots} left)
+                </span>
+              </div>
+              <div className="h-1.5 w-full bg-zinc-800 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-red-600 to-orange-500 rounded-full transition-all duration-300"
+                  style={{ width: `${fillPct}%` }}
+                />
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between text-xs text-zinc-400 pt-0.5">
+              <span className="inline-flex items-center gap-1.5">
                 <Users className="w-3.5 h-3.5 text-zinc-500" />
-                Available Slots
+                {match.maxSlots}-slot {match.matchType} lobby
               </span>
-              <span className="font-mono-num text-zinc-200 font-medium">
-                {availableSlots} left ({match.slotsFilled}/{match.maxSlots})
+              <span className="text-zinc-300 font-medium">
+                {regState === 'locked' ? 'Opens soon' : 'Slots open'}
               </span>
             </div>
-            <div className="h-1.5 w-full bg-zinc-800 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-gradient-to-r from-red-600 to-orange-500 rounded-full transition-all duration-300"
-                style={{ width: `${fillPct}%` }}
-              />
-            </div>
-          </div>
+          )}
 
           {isJoined ? (
             <button
@@ -374,7 +386,7 @@ export function MatchCard({
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
-            <span className="text-zinc-500">Level 30+ · Free Fire MAX</span>
+            <span className="text-zinc-500">Level 30+ · Mobile Only</span>
             <a
               href={getTournamentPath(match)}
               onClick={(e) => {

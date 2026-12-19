@@ -122,13 +122,34 @@ function DisclaimerFooterBox({
   return (
     <aside className="p-4 rounded-xl bg-zinc-900/60 border border-zinc-800/90 text-xs text-zinc-400 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <p className="leading-relaxed">{OFFICIAL_NON_AFFILIATION_NOTICE}</p>
-      <div className="flex flex-wrap items-center gap-3 shrink-0">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 shrink-0">
+        <SpaAnchor
+          href="/about-us"
+          onNavigateUrl={onNavigateUrl}
+          className="text-zinc-300 hover:text-orange-400 underline underline-offset-2"
+        >
+          About
+        </SpaAnchor>
+        <SpaAnchor
+          href="/contact-us"
+          onNavigateUrl={onNavigateUrl}
+          className="text-zinc-300 hover:text-orange-400 underline underline-offset-2"
+        >
+          Contact
+        </SpaAnchor>
+        <SpaAnchor
+          href="/rules"
+          onNavigateUrl={onNavigateUrl}
+          className="text-zinc-300 hover:text-orange-400 underline underline-offset-2"
+        >
+          Rules &amp; Fair Play
+        </SpaAnchor>
         <SpaAnchor
           href="/terms-and-conditions"
           onNavigateUrl={onNavigateUrl}
           className="text-zinc-300 hover:text-orange-400 underline underline-offset-2"
         >
-          Terms &amp; Rules
+          Terms
         </SpaAnchor>
         <SpaAnchor
           href="/refund-policy"
@@ -524,31 +545,51 @@ export function TournamentResultsPage({
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {winners.map((w) => (
-              <div
-                key={w.id}
-                className="p-4 rounded-xl bg-[#141418] border border-zinc-800 flex items-center justify-between gap-3"
-              >
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-white truncate">
-                    #{w.position} · {w.playerName}
-                  </p>
-                  <p className="text-xs text-zinc-400 truncate mt-0.5">
-                    {w.matchTitle} · {w.matchType}
-                  </p>
-                  <p className="text-[11px] text-zinc-500 mt-1">
-                    {w.createdAt?.toDate ? formatIstDateTime(w.createdAt.toDate()) : ''}
-                  </p>
-                </div>
-                <div className="text-right shrink-0">
-                  <InrAmount
-                    amount={w.prizeAmount}
-                    className="text-base font-bold text-emerald-400"
-                  />
-                </div>
-              </div>
-            ))}
+          <div className="rounded-2xl bg-[#141418] border border-zinc-800 overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs sm:text-sm">
+                <thead className="bg-zinc-900/90 text-zinc-400 border-b border-zinc-800">
+                  <tr>
+                    <th className="py-3.5 px-4 font-semibold whitespace-nowrap">Match ID</th>
+                    <th className="py-3.5 px-4 font-semibold whitespace-nowrap">Date (IST)</th>
+                    <th className="py-3.5 px-4 font-semibold whitespace-nowrap">Mode</th>
+                    <th className="py-3.5 px-4 font-semibold whitespace-nowrap">Winner</th>
+                    <th className="py-3.5 px-4 font-semibold whitespace-nowrap">Kills</th>
+                    <th className="py-3.5 px-4 font-semibold text-right whitespace-nowrap">Prize</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-800/80">
+                  {winners.map((w) => (
+                    <tr key={w.id} className="hover:bg-zinc-900/40 transition-colors">
+                      <td className="py-3.5 px-4 font-mono-num text-xs text-zinc-400 whitespace-nowrap">
+                        #{w.matchId.slice(0, 8).toUpperCase()}
+                      </td>
+                      <td className="py-3.5 px-4 text-xs text-zinc-400 whitespace-nowrap">
+                        {w.createdAt?.toDate ? formatIstDateTime(w.createdAt.toDate()) : '—'}
+                      </td>
+                      <td className="py-3.5 px-4 text-xs text-zinc-200 whitespace-nowrap">
+                        {w.matchType}
+                      </td>
+                      <td className="py-3.5 px-4 min-w-[160px]">
+                        <p className="font-semibold text-white">
+                          #{w.position} · {w.playerName}
+                        </p>
+                        <p className="text-[11px] text-zinc-500 truncate">{w.matchTitle}</p>
+                      </td>
+                      <td className="py-3.5 px-4 font-mono-num text-xs text-zinc-400 whitespace-nowrap">
+                        Verified
+                      </td>
+                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                        <InrAmount
+                          amount={w.prizeAmount}
+                          className="text-sm sm:text-base font-bold text-emerald-400 tabular-nums"
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
       </section>
@@ -1187,6 +1228,10 @@ export function HowToJoinPage({
                 <span className="font-mono-num text-xs font-bold text-orange-400">STEP {s.num}</span>
               </div>
               <h2 className="font-display text-xl font-bold text-white">{s.title}</h2>
+              <div className="rounded-xl bg-zinc-950/90 border border-dashed border-zinc-800 px-3.5 py-3 flex items-center justify-between gap-2 text-[11px] text-zinc-400">
+                <span>Preview Screenshot Frame · Step {s.num}</span>
+                <span className="font-mono-num text-zinc-500">Mobile 16:9</span>
+              </div>
               <p className="text-sm text-zinc-300 leading-relaxed">{s.en}</p>
               <p className="text-xs text-zinc-400 bg-zinc-900/80 border border-zinc-800 rounded-xl px-3.5 py-2.5 leading-relaxed">
                 <strong className="text-orange-300">Hindi/Hinglish:</strong> {s.hi}
@@ -1199,15 +1244,20 @@ export function HowToJoinPage({
       {/* Referral & Eligibility Reminders */}
       <section className="p-6 rounded-2xl bg-[#141418] border border-zinc-800 space-y-3">
         <h2 className="font-display text-2xl font-bold text-white">
-          Refer &amp; Earn ₹{REFERRAL_REWARD_INR} + Mandatory Lobby Checklist
+          Eligibility, Fair Play &amp; Refer ₹{REFERRAL_REWARD_INR} Checklist
         </h2>
         <ul className="space-y-2 text-sm text-zinc-300 list-disc pl-5">
           <li>
-            <strong>Level 30+ Mandatory:</strong> Moderator room start hone se pehle player level
-            verify karta hai. Level 30 se kam ID bina refund ke kick kar di jayegi.
+            <strong>Level 30+ &amp; Mobile Only (No Emulators):</strong> Moderator room start hone se
+            pehle player level aur device check karta hai. Emulators, scripts, panels ya Level 30 se
+            kam ID bina refund ke kick kar di jayegi.
           </li>
           <li>
-            <strong>Exact UID Required:</strong> Lobby me aapki Free Fire UID saved profile UID se
+            <strong>State Eligibility:</strong> Open to eligible players across Jammu &amp; Kashmir
+            and permitted Indian states. Check local state laws regarding skill-based contests before joining.
+          </li>
+          <li>
+            <strong>Exact UID Required:</strong> Lobby me aapki Free Fire India UID saved profile UID se
             match honi chahiye.
           </li>
           <li>

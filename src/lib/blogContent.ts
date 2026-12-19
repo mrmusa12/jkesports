@@ -17,15 +17,15 @@ export const BLOG_ARTICLES: FullBlogArticle[] = [
   {
     ...BLOG_ARTICLES_META[0],
     intro:
-      'Agar aap India me daily Free Fire MAX tournaments khelna chahte hain, toh JK ESPORTS par tournament registration process simple, transparent aur 100% ₹ INR based hai. Here is the exact step-by-step workflow from Google sign-in to joining your first custom room.',
+      'Agar aap India me daily Free Fire India tournaments khelna chahte hain, toh JK ESPORTS par tournament registration process simple, transparent aur 100% ₹ INR based hai. Here is the exact step-by-step workflow from Google sign-in to joining your first custom room.',
     hinglishSummary:
       'Simple 4 steps: Google se sign in karein -> Free Fire UID save karein (Level 30+) -> Wallet balance ya referral bonus check karein -> Match join karke Room ID unlock hone par khelna shuru karein.',
     sections: [
       {
         heading: 'Step 1: Sign In with Google & Save Free Fire UID (Level 30+)',
         paragraphs: [
-          'Sign in securely using your Google account on JK ESPORTS. Open your Profile and enter your exact numeric Free Fire MAX UID along with your active 10-digit WhatsApp mobile number and payout UPI ID.',
-          'Mandatory eligibility check: Every Free Fire MAX account entering a JK ESPORTS custom room must be Level 30 or above. Accounts below Level 30 are removed by the room moderator before match launch without refund to protect fair competition.',
+          'Sign in securely using your Google account on JK ESPORTS. Open your Profile and enter your exact numeric Free Fire India UID along with your active 10-digit WhatsApp mobile number and payout UPI ID.',
+          'Mandatory eligibility check: Every Free Fire India account entering a JK ESPORTS custom room must be Level 30 or above. Accounts below Level 30 are removed by the room moderator before match launch without refund to protect fair competition.',
         ],
         bullets: [
           'Match your in-game UID digit-by-digit with your JK ESPORTS profile before booking a slot.',
@@ -42,7 +42,7 @@ export const BLOG_ARTICLES: FullBlogArticle[] = [
       {
         heading: 'Step 3: Pick Solo, Duo, Squad or Per-Kill Custom Rooms',
         paragraphs: [
-          'Browse daily Free Fire MAX competitions scheduled between 6:00 AM IST and 11:00 PM IST. Choose either Top 1/2/3 Prize rooms or Per-Kill rooms at ₹30 or ₹60 entry fee and tap Join Match.',
+          'Browse daily Free Fire India competitions scheduled between 6:00 AM IST and 11:00 PM IST. Choose either Top 1/2/3 Prize rooms or Per-Kill rooms at ₹30 or ₹60 entry fee and tap Join Match.',
         ],
       },
       {
@@ -61,7 +61,7 @@ export const BLOG_ARTICLES: FullBlogArticle[] = [
   {
     ...BLOG_ARTICLES_META[1],
     intro:
-      'Custom room tournaments are the backbone of competitive Free Fire MAX esports in India. Knowing how JK ESPORTS structures its 12-match IST timetable, sequential unlocks, and room moderation keeps your match day stress-free.',
+      'Custom room tournaments are the backbone of competitive Free Fire India esports. Knowing how JK ESPORTS structures its 12-match IST timetable, sequential unlocks, and room moderation keeps your match day stress-free.',
     hinglishSummary:
       'Har roz 12 scheduled custom rooms subah 6:00 AM IST se raat 11:00 PM IST tak 90-minute ke gap par chalte hain — Room ID 10 minute pehle sirf joined players ko milti hai.',
     sections: [
@@ -93,7 +93,7 @@ export const BLOG_ARTICLES: FullBlogArticle[] = [
   {
     ...BLOG_ARTICLES_META[2],
     intro:
-      'Har Free Fire MAX player ka playstyle alag hota hai. Understanding how Solo, Duo, and Squad tournaments differ in slot rules, rotation pace, and prize calculation helps you enter matches suited to your strength.',
+      'Har Free Fire India player ka playstyle alag hota hai. Understanding how Solo, Duo, and Squad tournaments differ in slot rules, rotation pace, and prize calculation helps you enter matches suited to your strength.',
     hinglishSummary:
       'Solo me akele gunskill aur zone sense test hota hai, Duo me 2-player crossfire synergy chalti hai, aur Squad me IGL callouts + 4-player coordination match jeetata hai.',
     sections: [
@@ -168,7 +168,7 @@ export const BLOG_ARTICLES: FullBlogArticle[] = [
       {
         heading: '1. Minimum Account Level 30+ Check',
         paragraphs: [
-          'All participants must enter with a genuine Free Fire MAX account that is Level 30 or above. Moderators manually verify account levels inside the waiting lobby before match launch. Sub-Level 30 accounts or unregistered UIDs are removed with no refund.',
+          'All participants must enter with a genuine Free Fire India account that is Level 30 or above. Moderators manually verify account levels inside the waiting lobby before match launch. Sub-Level 30 accounts or unregistered UIDs are removed with no refund.',
         ],
       },
       {
@@ -225,7 +225,7 @@ export const BLOG_ARTICLES: FullBlogArticle[] = [
   {
     ...BLOG_ARTICLES_META[6],
     intro:
-      'Custom room lobbies play far tighter than casual ranked matches. Teams hold zone priority, manage gloo wall economy, and punish open rotations. Use these practical habits to improve your Free Fire MAX performance.',
+      'Custom room lobbies play far tighter than casual ranked matches. Teams hold zone priority, manage gloo wall economy, and punish open rotations. Use these practical habits to improve your Free Fire India performance.',
     hinglishSummary:
       'Sirf fast drag headshot nahi—fixed sensitivity par practice, smart gloo wall cover aur zone timing aapki win rate sabse zyada badhati hai.',
     sections: [
@@ -315,7 +315,7 @@ export const BLOG_ARTICLES: FullBlogArticle[] = [
   {
     ...BLOG_ARTICLES_META[9],
     intro:
-      'From Srinagar, Baramulla, Anantnag, and Pulwama to Jammu, Udhampur, Kathua, and Rajouri, mobile esports talent in Jammu & Kashmir is growing rapidly. JK ESPORTS was built to give J&K and pan-India Free Fire MAX players reliable, fair daily custom rooms.',
+      'From Srinagar, Baramulla, Anantnag, and Pulwama to Jammu, Udhampur, Kathua, and Rajouri, mobile esports talent in Jammu & Kashmir is growing rapidly. JK ESPORTS was built to give J&K and nationwide Free Fire India players reliable, fair daily custom rooms.',
     hinglishSummary:
       'Jammu & Kashmir ke players (Srinagar, Jammu, Anantnag, Baramulla aur poore J&K se) roz IST timing par fair Free Fire custom room Kashmir tournaments khel kar ₹ INR jeet sakte hain.',
     sections: [

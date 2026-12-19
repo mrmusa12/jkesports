@@ -348,18 +348,20 @@ function ArenaShell() {
     }
   }, []);
 
+  const activeUid = profile?.uid || '';
+
   const loadJoined = useCallback(async () => {
-    if (!profile) {
+    if (!activeUid) {
       setJoinedMatches([]);
       return;
     }
     try {
-      const list = await getUserJoinedMatches(profile.uid);
+      const list = await getUserJoinedMatches(activeUid);
       setJoinedMatches(list);
     } catch (e) {
       console.error('Failed loading joined matches:', e);
     }
-  }, [profile]);
+  }, [activeUid]);
 
   useEffect(() => {
     void loadArenaData();
@@ -372,13 +374,19 @@ function ArenaShell() {
   }, [authReady, loadJoined]);
 
   useEffect(() => {
+    if (authReady && activeUid && resolvedRoute.config.key === 'my-matches') {
+      void loadJoined();
+    }
+  }, [authReady, activeUid, resolvedRoute.config.key, loadJoined]);
+
+  useEffect(() => {
     if (typeof window === 'undefined' || typeof EventSource === 'undefined') return;
     let source: EventSource | null = null;
     try {
       source = new EventSource('/api/tournaments/stream');
       source.addEventListener('matches_updated', () => {
         void loadArenaData(true);
-        if (profile) {
+        if (activeUid) {
           void loadJoined();
         }
       });
@@ -388,7 +396,7 @@ function ArenaShell() {
     return () => {
       source?.close();
     };
-  }, [loadArenaData, loadJoined, profile]);
+  }, [loadArenaData, loadJoined, activeUid]);
 
   const joinedMatchIds = useMemo(
     () => new Set(joinedMatches.map((j) => j.matchId)),
@@ -652,10 +660,6 @@ function ArenaShell() {
               <span className="hidden xl:inline">Support</span>
             </a>
 
-            <div className="max-[379px]:hidden shrink-0">
-              <PWAInstallButton variant="header" />
-            </div>
-
             {profile && (
               <button
                 type="button"
@@ -795,15 +799,24 @@ function ArenaShell() {
       <JoinMatchModal
         match={selectedJoinMatch}
         onClose={() => setSelectedJoinMatch(null)}
-        onJoined={() => {
-          void loadArenaData();
+        onJoined={(participant) => {
+          setJoinedMatches((prev) => {
+            const next = prev.filter((item) => item.matchId !== participant.matchId);
+            return [participant, ...next];
+          });
+          void loadArenaData(true);
           void loadJoined();
+        }}
+        onViewMyMatches={() => {
+          setSelectedJoinMatch(null);
+          navigate('/my-matches');
         }}
         onGoToWallet={() => navigate('/wallet')}
         onGoToProfile={() => navigate('/profile')}
       />
       <NotificationsDrawer open={notifOpen} onClose={() => setNotifOpen(false)} />
       <ReferPopupModal onOpenWalletRefer={() => navigate('/wallet')} />
+      <PWAInstallButton />
 
       {latestLiveNotification && (
         <div

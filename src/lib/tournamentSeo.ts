@@ -146,16 +146,16 @@ export function buildTournamentSeoPayload(
       : `₹${match.entryFee}${match.matchType !== 'Solo' ? '/player' : ''} entry`;
   const slotsLeft = Math.max(0, match.maxSlots - match.slotsFilled);
 
-  const shortTitle = `${match.title} – Free Fire MAX ${match.matchType} | ${SITE_NAME}`;
+  const shortTitle = `${match.title} – Free Fire India ${match.matchType} | ${SITE_NAME}`;
   const title = shortTitle.length <= 72 ? shortTitle : `${match.title} | ${SITE_NAME}`;
   const description = `Join ${match.title} (${match.matchType}, ${match.mapName}) on JK ESPORTS. ${entryLabel}, ${prizeSummary}, ${scheduleIst}. ${
     match.status === 'completed'
       ? 'View verified match results and payout details.'
-      : `${slotsLeft} of ${match.maxSlots} slots available for Free Fire MAX Level 30+ players.`
+      : `${slotsLeft} of ${match.maxSlots} slots available for Free Fire India Level 30+ players.`
   }`;
   const keywords = [
     match.title,
-    `Free Fire MAX ${match.matchType} tournament`,
+    `Free Fire India ${match.matchType} tournament`,
     `Free Fire ${match.matchType.toLowerCase()} custom room India`,
     match.rewardType === 'per_kill' ? 'Free Fire per kill tournament' : 'Free Fire paid tournament',
     'JK ESPORTS',
@@ -223,7 +223,7 @@ export function buildTournamentSeoPayload(
       '@type': 'SportsEvent',
       '@id': `${canonicalUrl}#event`,
       name: match.title,
-      sport: 'Free Fire MAX Esports',
+      sport: 'Free Fire India Esports',
       description,
       url: canonicalUrl,
       image: `${DEFAULT_PUBLIC_ORIGIN}/og-banner.jpg`,
@@ -274,10 +274,10 @@ export function buildTournamentSeoPayload(
 
   const ssrBodyHtml = `<main id="ssr-seo-fallback" style="max-width:960px;margin:0 auto;padding:24px;color:#f4f4f5;font-family:sans-serif">
   <nav aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/free-fire-india-tournaments">Free Fire India Tournaments</a> / <a href="${modeHubPath}">${modeHubLabel}</a> / ${escapeSimpleHtml(match.title)}</nav>
-  <h1>${escapeSimpleHtml(match.title)} – Free Fire MAX ${match.matchType} Tournament</h1>
+  <h1>${escapeSimpleHtml(match.title)} – Free Fire India ${match.matchType} Tournament</h1>
   <p>${escapeSimpleHtml(description)}</p>
   <ul>
-    <li>Game: Free Fire MAX (Custom Room · ${escapeSimpleHtml(match.mapName)})</li>
+    <li>Game: Free Fire India (Custom Room · ${escapeSimpleHtml(match.mapName)})</li>
     <li>Mode: ${match.matchType} (${match.playersPerTeam} player${match.playersPerTeam > 1 ? 's' : ''} per team)</li>
     <li>Schedule: ${escapeSimpleHtml(scheduleIst)}</li>
     <li>Entry Fee: ${escapeSimpleHtml(entryLabel)}</li>
@@ -297,7 +297,7 @@ export function buildTournamentSeoPayload(
     title,
     description,
     keywords,
-    h1: `${match.title} – Free Fire MAX ${match.matchType}`,
+    h1: `${match.title} – Free Fire India ${match.matchType}`,
     jsonLd: JSON.stringify({
       '@context': 'https://schema.org',
       '@graph': graph,

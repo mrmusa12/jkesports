@@ -56,11 +56,9 @@ import type {
   TournamentMatch,
   UserProfile,
   UserSessionRecord,
+  PublicDepositConfig,
   WalletTransaction,
   WithdrawalRequest,
-  YoupiAdminStatus,
-  YoupiPublicStatus,
-  YoupiVerificationReport,
 } from '../types';
 import { auth } from '../lib/firebase';
 import {
@@ -480,7 +478,7 @@ function createInitialDb(): LocalDbState {
         id: 'notif_welcome',
         userId: 'ALL',
         title: 'Welcome to JK ESPORTS',
-        message: 'Burmunda Classic rooms live! Join Solo, Duo & Squad Free Fire MAX matches and track prizes in your Wallet.',
+        message: 'Burmunda Classic rooms live! Join Solo, Duo & Squad Free Fire India matches and track prizes in your Wallet.',
         category: 'system',
         isRead: false,
         createdAtMs: now - 3600 * 1000,
@@ -701,7 +699,7 @@ function migrateDbNonDestructively(db: LocalDbState): boolean {
           return {
             ...n,
             message:
-              'Burmunda Classic rooms live! Join Solo, Duo & Squad Free Fire MAX matches and track prizes in your Wallet.',
+              'Burmunda Classic rooms live! Join Solo, Duo & Squad Free Fire India matches and track prizes in your Wallet.',
           };
         }
         return n;
@@ -1681,97 +1679,40 @@ export async function saveModeArtwork(
   saveDb(db);
 }
 
-// --- YouPI-PG Deposits & Manual UPI Verification ---
+// --- Manual UPI Deposits & Verification ---
 
-export async function getYoupiPublicStatus(): Promise<YoupiPublicStatus> {
+export async function getPublicDepositConfig(): Promise<PublicDepositConfig> {
   if (typeof window !== 'undefined' && typeof fetch === 'function') {
     try {
       const res = await fetch('/api/settings/public');
       if (res.ok) {
-        const data = (await res.json()) as Partial<YoupiPublicStatus>;
+        const data = (await res.json()) as Partial<PublicDepositConfig>;
+        const minDep = Number.isFinite(Number(data.minDepositInr))
+          ? Math.max(50, Math.round(Number(data.minDepositInr)))
+          : 50;
+        const maxDep = Number.isFinite(Number(data.maxDepositInr))
+          ? Math.max(minDep, Math.min(1999, Math.round(Number(data.maxDepositInr))))
+          : 1999;
         return {
+          minDepositInr: minDep,
+          maxDepositInr: maxDep,
           merchantUpiId: data.merchantUpiId || MERCHANT_UPI_ID,
           merchantUpiName: data.merchantUpiName || MERCHANT_UPI_NAME,
           whatsappSupportPhone: data.whatsappSupportPhone || WHATSAPP_SUPPORT_DIGITS,
-          autoVerificationFeedConnected: Boolean(
-            data.autoVerificationFeedConnected ?? data.youpiLiveEnabled
-          ),
-          minDepositInr: Number.isFinite(Number(data.minDepositInr)) ? Math.max(50, Number(data.minDepositInr)) : 50,
-          maxDepositInr: Number.isFinite(Number(data.maxDepositInr)) ? Math.min(1999, Math.max(50, Number(data.maxDepositInr))) : 1999,
-          youpiConfigured: Boolean(data.youpiConfigured),
-          youpiLiveEnabled: Boolean(data.youpiLiveEnabled),
-          verificationTestsPassed: Boolean(data.verificationTestsPassed),
-          lastTestRunAtMs: typeof data.lastTestRunAtMs === 'number' ? data.lastTestRunAtMs : undefined,
+          paymentGatewaysEnabled: Boolean(data.paymentGatewaysEnabled),
         };
       }
     } catch {
-      // Safe locked default if unreachable
+      // Safe defaults if unreachable
     }
   }
   return {
+    minDepositInr: 50,
+    maxDepositInr: 1999,
     merchantUpiId: MERCHANT_UPI_ID,
     merchantUpiName: MERCHANT_UPI_NAME,
     whatsappSupportPhone: WHATSAPP_SUPPORT_DIGITS,
-    autoVerificationFeedConnected: false,
-    minDepositInr: 50,
-    maxDepositInr: 1999,
-    youpiConfigured: false,
-    youpiLiveEnabled: false,
-    verificationTestsPassed: false,
-  };
-}
-
-export async function createYoupiDepositOrder(
-  amount: number,
-  idempotencyKey = ''
-): Promise<{ deposit: DepositRequest; orderId: string; checkoutUrl: string }> {
-  const idToken = await getFirebaseIdTokenSafe();
-  if (!idToken) {
-    throw new Error('Please sign in with Google to add money.');
-  }
-  const cleanAmt = Math.round(amount);
-  const idem = idempotencyKey.trim() || `yp_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
-  const res = await fetch('/api/payments/youpi/create-order', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
-      'Idempotency-Key': idem,
-    },
-    body: JSON.stringify({ amount: cleanAmt, idempotencyKey: idem }),
-  });
-  const responseText = await res.text();
-  let data: {
-    error?: string;
-    deposit?: StoredDeposit;
-    orderId?: string;
-    checkoutUrl?: string;
-  };
-  try {
-    data = JSON.parse(responseText) as typeof data;
-  } catch {
-    const contentType = res.headers.get('content-type') || 'unknown content type';
-    const isHtml =
-      contentType.includes('text/html') ||
-      /^\\s*<!doctype html|^\\s*<html/i.test(responseText);
-    throw new Error(
-      isHtml
-        ? `Payment API returned an HTML page instead of JSON (HTTP ${res.status}). Check the JK ESPORTS API route/deployment and Render request logs.`
-        : `Payment API returned an invalid response (HTTP ${res.status}, ${contentType}). Please retry later or contact support.`
-    );
-  }
-  if (!res.ok || !data.deposit) {
-    throw new Error(data.error || `Could not create YouPI-PG payment order (HTTP ${res.status}).`);
-  }
-  const db = loadDb();
-  if (!db.deposits.some((d) => d.id === data.deposit!.id)) {
-    db.deposits.unshift(data.deposit);
-    saveDb(db);
-  }
-  return {
-    deposit: toDeposit(data.deposit),
-    orderId: data.orderId || data.deposit.orderId || data.deposit.id,
-    checkoutUrl: data.checkoutUrl || data.deposit.checkoutUrl || '',
+    paymentGatewaysEnabled: false,
   };
 }
 
@@ -1804,26 +1745,6 @@ export async function submitManualUpiDeposit(input: {
   if (!res.ok || !data.deposit) {
     throw new Error(data.error || 'Could not submit UTR reference.');
   }
-  const db = loadDb();
-  const idx = db.deposits.findIndex((d) => d.id === data.deposit!.id);
-  if (idx !== -1) {
-    db.deposits[idx] = data.deposit;
-  } else {
-    db.deposits.unshift(data.deposit);
-  }
-  saveDb(db);
-  return toDeposit(data.deposit);
-}
-
-export async function syncYoupiDepositStatus(orderId: string): Promise<DepositRequest | null> {
-  const idToken = await getFirebaseIdTokenSafe();
-  if (!idToken) return null;
-  const res = await fetch(`/api/payments/youpi/status/${encodeURIComponent(orderId)}`, {
-    headers: { Authorization: `Bearer ${idToken}` },
-  });
-  if (!res.ok) return null;
-  const data = (await res.json()) as { deposit?: StoredDeposit };
-  if (!data.deposit) return null;
   const db = loadDb();
   const idx = db.deposits.findIndex((d) => d.id === data.deposit!.id);
   if (idx !== -1) {
@@ -1970,87 +1891,6 @@ export async function adminRejectDeposit(
     db.deposits[depIdx].updatedAtMs = Date.now();
     saveDb(db);
   }
-}
-
-export async function adminGetYoupiStatus(): Promise<YoupiAdminStatus | null> {
-  if (!inMemoryAdminToken) return null;
-  const res = await fetch('/api/admin/youpi/status', {
-    headers: { Authorization: `Bearer ${inMemoryAdminToken}` },
-  });
-  if (!res.ok) return null;
-  return (await res.json()) as YoupiAdminStatus;
-}
-
-export async function adminRunYoupiTests(): Promise<{
-  report: YoupiVerificationReport;
-  youpiLiveEnabled: boolean;
-}> {
-  if (!inMemoryAdminToken) throw new Error('Admin login required.');
-  const res = await fetch('/api/admin/youpi/run-tests', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${inMemoryAdminToken}` },
-  });
-  const data = (await res.json()) as {
-    error?: string;
-    report?: YoupiVerificationReport;
-    youpiLiveEnabled?: boolean;
-  };
-  if (!res.ok || !data.report) {
-    throw new Error(data.error || 'Failed to run YouPI-PG verification tests.');
-  }
-  return {
-    report: data.report,
-    youpiLiveEnabled: Boolean(data.youpiLiveEnabled),
-  };
-}
-
-export async function adminToggleYoupiLive(enable: boolean): Promise<{
-  youpiLiveEnabled: boolean;
-  verificationTestsPassed: boolean;
-}> {
-  if (!inMemoryAdminToken) throw new Error('Admin login required.');
-  const res = await fetch('/api/admin/youpi/toggle-live', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${inMemoryAdminToken}`,
-    },
-    body: JSON.stringify({ enable }),
-  });
-  const data = (await res.json()) as {
-    error?: string;
-    youpiLiveEnabled?: boolean;
-    verificationTestsPassed?: boolean;
-  };
-  if (!res.ok) {
-    throw new Error(data.error || 'Could not toggle live YouPI-PG payments.');
-  }
-  return {
-    youpiLiveEnabled: Boolean(data.youpiLiveEnabled),
-    verificationTestsPassed: Boolean(data.verificationTestsPassed),
-  };
-}
-
-export async function adminReconcileYoupiDeposit(
-  depositId: string
-): Promise<{ deposit?: DepositRequest; message: string }> {
-  if (!inMemoryAdminToken) throw new Error('Admin login required.');
-  const res = await fetch(`/api/admin/youpi/reconcile/${encodeURIComponent(depositId)}`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${inMemoryAdminToken}` },
-  });
-  const data = (await res.json()) as {
-    error?: string;
-    message?: string;
-    deposit?: StoredDeposit;
-  };
-  if (!res.ok) {
-    throw new Error(data.error || 'Could not reconcile payment with YouPI-PG.');
-  }
-  return {
-    deposit: data.deposit ? toDeposit(data.deposit) : undefined,
-    message: data.message || 'Checked gateway settlement status.',
-  };
 }
 
 export async function adminExportServerBackup(): Promise<{
@@ -2391,11 +2231,88 @@ export async function getPublicWinners(): Promise<PublicWinner[]> {
     .map(toWinner);
 }
 
+function upsertLocalParticipant(
+  db: LocalDbState,
+  incoming: Partial<StoredParticipant> & { uid: string; matchId: string }
+): StoredParticipant {
+  const existingIdx = db.participants.findIndex(
+    (p) => p.matchId === incoming.matchId && p.uid === incoming.uid
+  );
+  const prev = existingIdx !== -1 ? db.participants[existingIdx] : undefined;
+  const merged: StoredParticipant = {
+    uid: incoming.uid,
+    matchId: incoming.matchId,
+    matchTitle: incoming.matchTitle || prev?.matchTitle || 'Tournament Match',
+    matchType: incoming.matchType || prev?.matchType || 'Solo',
+    rewardType: incoming.rewardType || prev?.rewardType || 'top_prize',
+    displayName: incoming.displayName || prev?.displayName || 'Player',
+    ffUid: incoming.ffUid || prev?.ffUid || '',
+    mobileNumber: incoming.mobileNumber || prev?.mobileNumber || '',
+    slotsBooked: Math.max(1, incoming.slotsBooked || prev?.slotsBooked || 1),
+    teammateUids: Array.isArray(incoming.teammateUids)
+      ? incoming.teammateUids
+      : prev?.teammateUids || [],
+    entryFee: incoming.entryFee ?? prev?.entryFee ?? 0,
+    totalPaid: incoming.totalPaid ?? prev?.totalPaid ?? incoming.entryFee ?? prev?.entryFee ?? 0,
+    paymentStatus: incoming.paymentStatus || prev?.paymentStatus || 'paid',
+    confirmedKills: incoming.confirmedKills ?? prev?.confirmedKills ?? 0,
+    resultPosition: incoming.resultPosition ?? prev?.resultPosition ?? 0,
+    prizeWon: incoming.prizeWon ?? prev?.prizeWon ?? 0,
+    prizePaid: incoming.prizePaid ?? prev?.prizePaid ?? false,
+    joinedAtMs:
+      typeof incoming.joinedAtMs === 'number' && Number.isFinite(incoming.joinedAtMs)
+        ? incoming.joinedAtMs
+        : prev?.joinedAtMs || Date.now(),
+  };
+
+  if (existingIdx !== -1) {
+    db.participants[existingIdx] = merged;
+  } else {
+    db.participants.unshift(merged);
+  }
+  return merged;
+}
+
 export async function getUserJoinedMatches(uid: string): Promise<MatchParticipant[]> {
+  if (!uid) return [];
   const db = loadDb();
+
+  if (typeof window !== 'undefined' && typeof fetch === 'function') {
+    const idToken =
+      auth.currentUser && auth.currentUser.uid === uid
+        ? await getFirebaseIdTokenSafe()
+        : null;
+    if (idToken) {
+      try {
+        const res = await fetch('/api/tournaments/my-matches', {
+          headers: { Authorization: `Bearer ${idToken}` },
+        });
+        if (res.ok) {
+          const data = (await res.json()) as {
+            participants?: Array<Partial<StoredParticipant> & { uid: string; matchId: string }>;
+          };
+          if (Array.isArray(data.participants)) {
+            let changed = false;
+            for (const sp of data.participants) {
+              if (sp && sp.uid === uid && sp.matchId) {
+                upsertLocalParticipant(db, sp);
+                changed = true;
+              }
+            }
+            if (changed) {
+              saveDb(db);
+            }
+          }
+        }
+      } catch {
+        // Fallback smoothly to cached localStorage bookings when offline
+      }
+    }
+  }
+
   return db.participants
     .filter((p) => p.uid === uid)
-    .sort((a, b) => b.joinedAtMs - a.joinedAtMs)
+    .sort((a, b) => (b.joinedAtMs || 0) - (a.joinedAtMs || 0))
     .map(toParticipant);
 }
 
@@ -2404,7 +2321,7 @@ export async function joinMatch(
   match: TournamentMatch,
   slotsRequested = 1,
   teammateUids: string[] = []
-): Promise<void> {
+): Promise<MatchParticipant> {
   const db = loadDb();
   db.matches = reconcileSequentialLocks(db.matches);
   const uIdx = db.users.findIndex((u) => u.uid === user.uid);
@@ -2480,6 +2397,7 @@ export async function joinMatch(
 
   // Authoritative backend atomic booking lock when running in browser
   let serverMatchesSnapshot: StoredMatch[] | null = null;
+  let serverParticipantSnapshot: (Partial<StoredParticipant> & { uid: string; matchId: string }) | null = null;
   if (typeof window !== 'undefined' && typeof fetch === 'function') {
     const idToken = await getFirebaseIdTokenSafe();
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -2500,12 +2418,16 @@ export async function joinMatch(
     const payload = (await res.json()) as {
       error?: string;
       matches?: StoredMatch[];
+      participant?: Partial<StoredParticipant> & { uid: string; matchId: string };
     };
     if (!res.ok) {
       throw new Error(payload.error || 'Unable to lock tournament slot.');
     }
     if (Array.isArray(payload.matches)) {
       serverMatchesSnapshot = payload.matches;
+    }
+    if (payload.participant && payload.participant.matchId && payload.participant.uid) {
+      serverParticipantSnapshot = payload.participant;
     }
   }
 
@@ -2531,7 +2453,7 @@ export async function joinMatch(
     });
   }
 
-  db.participants.unshift({
+  const savedParticipant = upsertLocalParticipant(db, {
     uid: curUser.uid,
     matchId: curMatch.id,
     matchTitle: curMatch.title,
@@ -2550,6 +2472,7 @@ export async function joinMatch(
     prizeWon: 0,
     prizePaid: false,
     joinedAtMs: now,
+    ...(serverParticipantSnapshot || {}),
   });
 
   db.transactions.unshift({
@@ -2568,6 +2491,7 @@ export async function joinMatch(
   evaluateAndCreditReferral(curUser.uid, db);
 
   saveDb(db);
+  return toParticipant(savedParticipant);
 }
 
 // --- 12-Match IST Timetable ---
