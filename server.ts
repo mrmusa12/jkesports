@@ -1576,7 +1576,7 @@ async function startServer() {
       .status(200)
       .type('text/plain; charset=utf-8')
       .set({ 'Cache-Control': 'public, max-age=300' })
-      .send('google.com, pub-7484562473857629, DIRECT, f08c47fec0942fa0\\n');
+      .send('google.com, pub-7484562473857629, DIRECT, f08c47fec0942fa0\n');
   });
   app.use(
     compression({
