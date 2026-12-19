@@ -519,13 +519,13 @@ export function AdminPage({
                   onChange={(e) => setAdminLoginPw(e.target.value)}
                   placeholder="Enter password"
                   autoComplete="current-password"
-                  className="w-full min-h-[44px] pl-3.5 pr-11 bg-zinc-900 border border-zinc-800 rounded-xl text-sm text-white"
+                  className="w-full min-h-[44px] pl-3.5 pr-12 bg-zinc-900 border border-zinc-800 rounded-xl text-sm text-white"
                 />
                 <button
                   type="button"
                   onClick={() => setShowAdminPw((prev) => !prev)}
                   aria-label={showAdminPw ? 'Hide password' : 'Show password'}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg text-zinc-400 hover:text-white"
+                  className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-zinc-400 hover:text-white"
                 >
                   {showAdminPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -1012,19 +1012,19 @@ export function AdminPage({
     <div className="space-y-6 pb-12">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800 pb-4">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           <button
             onClick={onExitAdmin}
-            className="min-h-[44px] px-3 bg-[#141418] border border-zinc-800 rounded-xl text-xs font-semibold text-zinc-200 inline-flex items-center gap-1.5 hover:bg-zinc-800"
+            className="min-h-[44px] px-3 bg-[#141418] border border-zinc-800 rounded-xl text-xs font-semibold text-zinc-200 inline-flex items-center gap-1.5 hover:bg-zinc-800 shrink-0"
           >
             <ArrowLeft className="w-4 h-4" />
             Arena
           </button>
-          <div>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">
+          <div className="min-w-0">
+            <h1 className="font-display text-2xl sm:text-3xl font-bold text-white truncate">
               JK ESPORTS Admin Console
             </h1>
-            <p className="text-xs text-zinc-400">{profile.email} · Full Control</p>
+            <p className="text-xs text-zinc-400 truncate">{profile.email} · Full Control</p>
           </div>
         </div>
       </div>
@@ -1046,7 +1046,7 @@ export function AdminPage({
           <button
             key={item.id}
             onClick={() => setTab(item.id)}
-            className={`min-h-[42px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 border ${
+            className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 border ${
               tab === item.id
                 ? 'bg-gradient-to-r from-red-600 to-orange-500 text-white border-transparent'
                 : 'bg-[#141418] border-zinc-800 text-zinc-300 hover:border-zinc-700'
@@ -1082,13 +1082,13 @@ export function AdminPage({
             Notification alerts, screenshots and submitted UTRs are only evidence—not payment confirmation. Verify the actual credit in your bank account. Amount/UTR mismatches must stay pending or be rejected; never approve on a notification alone.
           </div>
           {/* Filters & Search */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-1 p-1 bg-[#141418] border border-zinc-800 rounded-xl">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3">
+            <div className="w-full sm:w-auto flex items-center gap-1 p-1 bg-[#141418] border border-zinc-800 rounded-xl overflow-x-auto">
               {(['all', 'pending', 'approved', 'rejected'] as const).map((f) => (
                 <button
                   key={f}
                   onClick={() => setDepFilter(f)}
-                  className={`min-h-[38px] px-3.5 text-xs font-semibold rounded-lg capitalize ${
+                  className={`flex-1 sm:flex-initial min-h-[44px] px-3 text-xs font-semibold rounded-lg capitalize whitespace-nowrap ${
                     depFilter === f
                       ? 'bg-gradient-to-r from-red-600 to-orange-500 text-white'
                       : 'text-zinc-400 hover:text-white'
@@ -1098,27 +1098,27 @@ export function AdminPage({
                 </button>
               ))}
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative">
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+              <div className="relative flex-1 sm:flex-initial min-w-[180px]">
                 <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={depUtrSearch}
                   onChange={(e) => setDepUtrSearch(e.target.value)}
                   placeholder="Search UTR, order, player..."
-                  className="min-h-[40px] pl-8 pr-3 bg-[#141418] border border-zinc-800 rounded-xl text-xs text-white"
+                  className="w-full min-h-[44px] pl-8 pr-3 bg-[#141418] border border-zinc-800 rounded-xl text-base sm:text-xs text-white"
                 />
               </div>
               <input
                 type="date"
                 value={depDateFilter}
                 onChange={(e) => setDepDateFilter(e.target.value)}
-                className="min-h-[40px] px-3 bg-[#141418] border border-zinc-800 rounded-xl text-xs text-zinc-200"
+                className="min-h-[44px] px-3 bg-[#141418] border border-zinc-800 rounded-xl text-base sm:text-xs text-zinc-200 flex-1 sm:flex-initial"
               />
               {depDateFilter && (
                 <button
                   onClick={() => setDepDateFilter('')}
-                  className="text-xs text-orange-400"
+                  className="min-h-[44px] px-2 text-xs text-orange-400"
                 >
                   Clear Date
                 </button>
@@ -1188,11 +1188,11 @@ export function AdminPage({
                           <DepositStatusBadge status={d.status} />
                           {d.status === 'pending' && (
                             <>
-                                                  <button
+                              <button
                                 type="button"
                                 disabled={depBusyId === d.id}
                                 onClick={() => void handleApproveDeposit(d)}
-                                className="min-h-[34px] px-3 bg-emerald-600 text-white text-[11px] font-semibold rounded-lg inline-flex items-center gap-1 disabled:opacity-50"
+                                className="min-h-[44px] px-3 bg-emerald-600 text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 disabled:opacity-50"
                               >
                                 <CheckCircle2 className="w-3.5 h-3.5" />
                                 Approve &amp; Credit
@@ -1204,7 +1204,7 @@ export function AdminPage({
                                   setRejectTarget({ kind: 'deposit', item: d });
                                   setRejectReason('');
                                 }}
-                                className="min-h-[34px] px-3 bg-red-600/20 border border-red-600/50 text-red-300 text-[11px] font-semibold rounded-lg inline-flex items-center gap-1 disabled:opacity-50"
+                                className="min-h-[44px] px-3 bg-red-600/20 border border-red-600/50 text-red-300 text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 disabled:opacity-50"
                               >
                                 <XCircle className="w-3.5 h-3.5" />
                                 Reject
@@ -2876,7 +2876,7 @@ export function AdminPage({
                               notifyError(err);
                             }
                           }}
-                          className="min-h-[38px] px-3 bg-emerald-600 text-white text-xs font-semibold rounded-xl"
+                          className="min-h-[44px] px-3.5 bg-emerald-600 text-white text-xs font-semibold rounded-xl"
                         >
                           Approve Credit ₹{r.rewardAmount}
                         </button>
@@ -2893,7 +2893,7 @@ export function AdminPage({
                               notifyError(err);
                             }
                           }}
-                          className="min-h-[38px] px-3 bg-zinc-800 border border-zinc-700 text-zinc-200 text-xs font-semibold rounded-xl"
+                          className="min-h-[44px] px-3.5 bg-zinc-800 border border-zinc-700 text-zinc-200 text-xs font-semibold rounded-xl"
                         >
                           Clear Flag
                         </button>
@@ -2910,7 +2910,7 @@ export function AdminPage({
                               notifyError(err);
                             }
                           }}
-                          className="min-h-[38px] px-3 bg-red-600/20 border border-red-600/40 text-red-300 text-xs font-semibold rounded-xl"
+                          className="min-h-[44px] px-3.5 bg-red-600/20 border border-red-600/40 text-red-300 text-xs font-semibold rounded-xl"
                         >
                           Revoke
                         </button>

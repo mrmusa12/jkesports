@@ -139,22 +139,22 @@ export function MatchCard({
         <div className="absolute inset-0 bg-gradient-to-t from-[#141418] via-black/45 to-black/25" />
 
         {/* Top Bar Overlay: Format Indicator & Sequential Registration Status */}
-        <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
+        <div className="absolute top-2.5 left-2.5 right-2.5 sm:top-3 sm:left-3 sm:right-3 flex flex-wrap items-center justify-between gap-1.5">
           <span
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border backdrop-blur-sm ${
+            className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg text-[11px] font-semibold border backdrop-blur-sm ${
               isPerKill
                 ? 'bg-black/75 text-orange-300 border-orange-500/45'
                 : 'bg-black/75 text-amber-200 border-amber-500/45'
             }`}
           >
-            {isPerKill ? <Crosshair className="w-3 h-3" /> : <Trophy className="w-3 h-3" />}
-            {isPerKill ? 'Per Kill' : 'Top 1 · Top 2 · Top 3'}
+            {isPerKill ? <Crosshair className="w-3 h-3 shrink-0" /> : <Trophy className="w-3 h-3 shrink-0" />}
+            {isPerKill ? 'Per Kill' : 'Top 1 · 2 · 3'}
           </span>
 
           <span
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border backdrop-blur-sm ${registrationTextClass}`}
+            className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg text-[11px] font-semibold border backdrop-blur-sm ${registrationTextClass}`}
           >
-            {regState === 'locked' && <Lock className="w-3 h-3" />}
+            {regState === 'locked' && <Lock className="w-3 h-3 shrink-0" />}
             {registrationStatusLabel}
           </span>
         </div>
@@ -175,7 +175,7 @@ export function MatchCard({
       <div className="p-4 flex-1 flex flex-col justify-between space-y-4">
         <div className="space-y-3.5">
           {/* Date & Time + Entry Fee Row */}
-          <div className="flex items-center justify-between gap-3 text-xs border-b border-zinc-800/80 pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs border-b border-zinc-800/80 pb-3">
             <span className="inline-flex items-center gap-1.5 text-zinc-400">
               <Clock className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
               <span>{formatIstDateTime(match.scheduledAt.toDate())}</span>
@@ -204,37 +204,38 @@ export function MatchCard({
                 </span>
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
                 {/* 🥇 WIN – TOP 1 */}
-                <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/35 text-center space-y-1">
-                  <p className="text-[11px] font-bold text-amber-300 leading-tight whitespace-nowrap">
-                    🥇 WIN – TOP 1
+                <div className="min-w-0 p-2 sm:p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/35 text-center space-y-1">
+                  <p className="text-[11px] font-bold text-amber-300 leading-tight">
+                    <span className="sm:hidden">🥇 Top 1</span>
+                    <span className="hidden sm:inline">🥇 WIN – TOP 1</span>
                   </p>
-                  <p className="font-mono-num text-base font-extrabold text-white">
+                  <p className="font-mono-num text-sm sm:text-base font-extrabold text-white truncate">
                     {top1 > 0 ? `₹${top1.toLocaleString('en-IN')}` : '—'}
                   </p>
                 </div>
 
                 {/* 🥈 TOP 2 */}
-                <div className="p-2.5 rounded-xl bg-zinc-900/90 border border-zinc-700/80 text-center space-y-1">
-                  <p className="text-[11px] font-bold text-zinc-200 leading-tight whitespace-nowrap">
-                    🥈 TOP 2
+                <div className="min-w-0 p-2 sm:p-2.5 rounded-xl bg-zinc-900/90 border border-zinc-700/80 text-center space-y-1">
+                  <p className="text-[11px] font-bold text-zinc-200 leading-tight">
+                    🥈 Top 2
                   </p>
-                  <p className="font-mono-num text-base font-extrabold text-white">
+                  <p className="font-mono-num text-sm sm:text-base font-extrabold text-white truncate">
                     {top2 > 0 ? `₹${top2.toLocaleString('en-IN')}` : '—'}
                   </p>
-                  {top2 === 0 && <p className="text-[11px] text-zinc-400">No 2nd Prize</p>}
+                  {top2 === 0 && <p className="text-[11px] text-zinc-400 leading-tight">No 2nd</p>}
                 </div>
 
                 {/* 🥉 TOP 3 */}
-                <div className="p-2.5 rounded-xl bg-orange-950/25 border border-orange-800/40 text-center space-y-1">
-                  <p className="text-[11px] font-bold text-orange-300 leading-tight whitespace-nowrap">
-                    🥉 TOP 3
+                <div className="min-w-0 p-2 sm:p-2.5 rounded-xl bg-orange-950/25 border border-orange-800/40 text-center space-y-1">
+                  <p className="text-[11px] font-bold text-orange-300 leading-tight">
+                    🥉 Top 3
                   </p>
-                  <p className="font-mono-num text-base font-extrabold text-white">
+                  <p className="font-mono-num text-sm sm:text-base font-extrabold text-white truncate">
                     {top3 > 0 ? `₹${top3.toLocaleString('en-IN')}` : '—'}
                   </p>
-                  {top3 === 0 && <p className="text-[11px] text-zinc-400">No 3rd Prize</p>}
+                  {top3 === 0 && <p className="text-[11px] text-zinc-400 leading-tight">No 3rd</p>}
                 </div>
               </div>
             </div>
@@ -357,10 +358,10 @@ export function MatchCard({
           ) : regState === 'locked' ? (
             <button
               disabled
-              className="w-full min-h-[44px] bg-zinc-900 border border-zinc-800 text-zinc-400 font-semibold text-xs sm:text-sm rounded-xl cursor-not-allowed inline-flex items-center justify-center gap-2 px-3"
+              className="w-full min-h-[44px] py-2 bg-zinc-900 border border-zinc-800 text-zinc-400 font-semibold text-xs sm:text-sm rounded-xl cursor-not-allowed inline-flex items-center justify-center gap-2 px-3 text-center leading-tight"
             >
               <Lock className="w-3.5 h-3.5 shrink-0 text-zinc-500" />
-              COMING SOON · Opens After Current Match
+              <span>COMING SOON · Opens After Current Match</span>
             </button>
           ) : (
             <button
@@ -372,7 +373,7 @@ export function MatchCard({
             </button>
           )}
 
-          <div className="flex items-center justify-between pt-1 text-[11px]">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
             <span className="text-zinc-500">Level 30+ · Free Fire MAX</span>
             <a
               href={getTournamentPath(match)}
@@ -383,7 +384,7 @@ export function MatchCard({
                   new CustomEvent('jk:navigate', { detail: getTournamentPath(match) })
                 );
               }}
-              className="text-orange-400 hover:text-orange-300 font-semibold inline-flex items-center gap-1"
+              className="min-h-[36px] text-orange-400 hover:text-orange-300 font-semibold inline-flex items-center gap-1"
             >
               Match Details <ArrowUpRight className="w-3 h-3" />
             </a>

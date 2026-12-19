@@ -80,7 +80,7 @@ export function MatchesPage({
           </p>
         </div>
 
-        <div className="flex items-center gap-1 p-1 bg-[#141418] border border-zinc-800 rounded-xl self-start">
+        <div className="w-full sm:w-auto grid grid-cols-3 sm:flex items-center gap-1 p-1 bg-[#141418] border border-zinc-800 rounded-xl">
           {(
             [
               { id: 'upcoming', label: 'All Open' },
@@ -91,7 +91,7 @@ export function MatchesPage({
             <button
               key={t.id}
               onClick={() => setTab(t.id)}
-              className={`min-h-[40px] px-4 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+              className={`min-h-[44px] px-2 sm:px-4 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
                 tab === t.id
                   ? 'bg-gradient-to-r from-red-600 to-orange-500 text-white'
                   : 'text-zinc-400 hover:text-zinc-100'
@@ -112,13 +112,13 @@ export function MatchesPage({
       />
 
       {/* Mode & Match Type Filters */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 max-w-full">
           {(['All', 'Solo', 'Duo', 'Squad'] as const).map((mode) => (
             <button
               key={mode}
               onClick={() => setModeFilter(mode)}
-              className={`min-h-[40px] px-4 text-xs font-semibold rounded-xl border transition-colors whitespace-nowrap shrink-0 ${
+              className={`min-h-[44px] px-4 text-xs font-semibold rounded-xl border transition-colors whitespace-nowrap shrink-0 ${
                 modeFilter === mode
                   ? 'bg-zinc-100 text-zinc-950 border-zinc-100'
                   : 'bg-[#141418] border-zinc-800 text-zinc-300 hover:border-zinc-700'
@@ -129,7 +129,7 @@ export function MatchesPage({
           ))}
         </div>
 
-        <div className="flex items-center gap-1.5 p-1 bg-[#141418] border border-zinc-800 rounded-xl">
+        <div className="w-full sm:w-auto flex items-center gap-1 p-1 bg-[#141418] border border-zinc-800 rounded-xl overflow-x-auto max-w-full">
           {(
             [
               { id: 'All', label: 'All Types' },
@@ -140,7 +140,7 @@ export function MatchesPage({
             <button
               key={rf.id}
               onClick={() => setRewardFilter(rf.id)}
-              className={`min-h-[36px] px-3 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+              className={`flex-1 sm:flex-initial min-h-[44px] px-3 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
                 rewardFilter === rf.id
                   ? 'bg-orange-500 text-zinc-950'
                   : 'text-zinc-400 hover:text-white'

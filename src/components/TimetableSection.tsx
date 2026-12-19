@@ -37,7 +37,7 @@ export function TimetableSection({
 
   return (
     <section className="space-y-4">
-      <div className="p-5 sm:p-6 rounded-2xl bg-[#141418] border border-zinc-800 space-y-5">
+      <div className="p-4 sm:p-6 rounded-2xl bg-[#141418] border border-zinc-800 space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
             <div className="w-11 h-11 rounded-xl bg-orange-500/15 border border-orange-500/30 text-orange-400 flex items-center justify-center shrink-0">
@@ -223,7 +223,7 @@ export function TimetableSection({
                     <button
                       type="button"
                       onClick={onViewRoomClick}
-                      className="min-h-[38px] px-3 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-semibold shrink-0"
+                      className="min-h-[44px] px-3.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-semibold shrink-0"
                     >
                       Joined
                     </button>
@@ -231,7 +231,7 @@ export function TimetableSection({
                     <button
                       type="button"
                       onClick={() => onJoinClick(match)}
-                      className="min-h-[38px] px-3.5 rounded-lg bg-gradient-to-r from-red-600 to-orange-500 text-white text-xs font-semibold shrink-0"
+                      className="min-h-[44px] px-3.5 rounded-lg bg-gradient-to-r from-red-600 to-orange-500 text-white text-xs font-semibold shrink-0"
                     >
                       JOIN NOW
                     </button>

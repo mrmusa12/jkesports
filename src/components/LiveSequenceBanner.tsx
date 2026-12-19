@@ -112,7 +112,7 @@ export function LiveSequenceBanner({
   return (
     <section
       aria-label="Live Tournament Sequence Tracker"
-      className="rounded-2xl bg-[#141418] border border-orange-500/35 p-5 sm:p-6 space-y-5"
+      className="rounded-2xl bg-[#141418] border border-orange-500/35 p-4 sm:p-6 space-y-5"
     >
       {/* Top Sequence Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-zinc-800/90">
@@ -174,9 +174,10 @@ export function LiveSequenceBanner({
                   <h3 className="font-display text-2xl font-bold text-white mt-0.5">
                     {activeMatch.title}
                   </h3>
-                  <p className="text-xs text-zinc-400 mt-1 inline-flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5 text-zinc-500" />
-                    {formatIstDateTime(activeMatch.scheduledAt.toDate())} · Entry{' '}
+                  <p className="text-xs text-zinc-400 mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                    <Clock className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+                    <span>{formatIstDateTime(activeMatch.scheduledAt.toDate())}</span>
+                    <span>· Entry</span>
                     <span className="font-mono-num text-zinc-200 font-semibold">
                       {activeMatch.entryFee === 0 ? 'Free' : `₹${activeMatch.entryFee}`}
                     </span>
@@ -212,7 +213,7 @@ export function LiveSequenceBanner({
                   <button
                     type="button"
                     onClick={() => onNavigate('/my-matches')}
-                    className="min-h-[42px] px-4 rounded-xl bg-emerald-500/15 border border-emerald-500/45 text-emerald-300 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-emerald-500/20"
+                    className="min-h-[44px] px-4 rounded-xl bg-emerald-500/15 border border-emerald-500/45 text-emerald-300 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-emerald-500/20"
                   >
                     <Check className="w-4 h-4" />
                     Joined ({activeBooking?.slotsBooked || 1}) · View Room
@@ -221,12 +222,12 @@ export function LiveSequenceBanner({
                   <button
                     type="button"
                     onClick={() => onJoinClick(activeMatch)}
-                    className="min-h-[42px] px-5 rounded-xl bg-gradient-to-r from-red-600 to-orange-500 text-white text-xs font-semibold hover:opacity-95"
+                    className="min-h-[44px] px-5 rounded-xl bg-gradient-to-r from-red-600 to-orange-500 text-white text-xs font-semibold hover:opacity-95"
                   >
                     Join Active Match · ₹{activeMatch.entryFee}
                   </button>
                 ) : (
-                  <span className="min-h-[42px] px-4 rounded-xl bg-zinc-950 border border-zinc-800 text-zinc-400 text-xs font-semibold inline-flex items-center">
+                  <span className="min-h-[44px] px-4 rounded-xl bg-zinc-950 border border-zinc-800 text-zinc-400 text-xs font-semibold inline-flex items-center">
                     {activeDisplay === 'ongoing'
                       ? 'Match Live Now — Joining Closed'
                       : activeDisplay === 'full'
@@ -244,7 +245,7 @@ export function LiveSequenceBanner({
                     e.preventDefault();
                     onNavigate(getTournamentPath(activeMatch));
                   }}
-                  className="min-h-[42px] px-4 rounded-xl bg-zinc-950 border border-zinc-800 text-zinc-200 text-xs font-semibold inline-flex items-center gap-1.5 hover:border-zinc-700"
+                  className="min-h-[44px] px-4 rounded-xl bg-zinc-950 border border-zinc-800 text-zinc-200 text-xs font-semibold inline-flex items-center gap-1.5 hover:border-zinc-700"
                 >
                   Match Details
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -263,7 +264,7 @@ export function LiveSequenceBanner({
           {nextMatch ? (
             <>
               <div className="space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
                     Next Match in Sequence
                   </span>

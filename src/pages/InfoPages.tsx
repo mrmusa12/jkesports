@@ -54,7 +54,7 @@ export function SupportPage() {
   const faqs = [
     {
       q: 'How do wallet balances and prize payouts work?',
-      a: 'Online payment gateways are disabled. Existing wallet balances, verified match winnings, and referral bonuses can be used to join matches, and balances from ₹101 can be withdrawn to your saved UPI ID.',
+      a: 'Add funds (₹50–₹1,999) directly via UPI QR or UPI ID (mir-mohsin@ptyes) and submit your UTR for admin bank verification. Verified match winnings and balances from ₹101 can be withdrawn directly to your saved UPI ID.',
     },
     {
       q: 'When do I get the Custom Room ID and Password?',
@@ -86,18 +86,18 @@ export function SupportPage() {
           rel="noopener noreferrer"
           className="p-5 rounded-2xl bg-[#141418] border border-zinc-800 hover:border-emerald-600/60 transition-colors flex items-center justify-between gap-3"
         >
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-11 h-11 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center shrink-0">
               <MessageCircle className="w-5 h-5" />
             </div>
-            <div>
+            <div className="min-w-0">
               <p className="text-sm font-semibold text-white">Contact Support (WhatsApp)</p>
-              <p className="text-xs text-zinc-400">
+              <p className="text-xs text-zinc-400 break-words">
                 {WHATSAPP_SUPPORT_NUMBER} · Fast help for app/website issues
               </p>
             </div>
           </div>
-          <ExternalLink className="w-4 h-4 text-zinc-500" />
+          <ExternalLink className="w-4 h-4 text-zinc-500 shrink-0" />
         </a>
 
         <a
@@ -106,16 +106,16 @@ export function SupportPage() {
           rel="noopener noreferrer"
           className="p-5 rounded-2xl bg-[#141418] border border-zinc-800 hover:border-sky-600/60 transition-colors flex items-center justify-between gap-3"
         >
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl bg-sky-500/15 text-sky-400 flex items-center justify-center">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-11 h-11 rounded-xl bg-sky-500/15 text-sky-400 flex items-center justify-center shrink-0">
               <Send className="w-5 h-5" />
             </div>
-            <div>
+            <div className="min-w-0">
               <p className="text-sm font-semibold text-white">Telegram Channel</p>
-              <p className="text-xs text-zinc-400">Daily announcements &amp; winners</p>
+              <p className="text-xs text-zinc-400 break-words">Daily announcements &amp; winners</p>
             </div>
           </div>
-          <ExternalLink className="w-4 h-4 text-zinc-500" />
+          <ExternalLink className="w-4 h-4 text-zinc-500 shrink-0" />
         </a>
       </div>
 
@@ -224,7 +224,7 @@ export function NotificationsDrawer({
             <button
               type="button"
               onClick={() => void handleEnableBrowserAlerts()}
-              className="px-3 py-1.5 rounded-lg bg-amber-500 text-zinc-950 text-xs font-semibold shrink-0"
+              className="min-h-[40px] px-3.5 rounded-lg bg-amber-500 text-zinc-950 text-xs font-semibold shrink-0"
             >
               Enable
             </button>

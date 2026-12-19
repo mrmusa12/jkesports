@@ -41,7 +41,7 @@ export function PWAInstallButton({
           type="button"
           onClick={() => void handleInstallClick()}
           aria-label="Install JK ESPORTS App"
-          className="min-h-[40px] px-3 rounded-xl bg-[#141418] border border-orange-500/40 text-orange-300 hover:bg-zinc-800 hover:text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+          className="min-h-[44px] px-3 rounded-xl bg-[#141418] border border-orange-500/40 text-orange-300 hover:bg-zinc-800 hover:text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
         >
           <Download className="w-3.5 h-3.5 text-orange-400" />
           <span className="hidden sm:inline">Install App</span>
@@ -51,7 +51,7 @@ export function PWAInstallButton({
         <button
           type="button"
           onClick={() => void handleInstallClick()}
-          className="min-h-[48px] px-5 bg-[#141418] border border-orange-500/60 text-orange-200 font-semibold text-sm rounded-xl hover:bg-zinc-800 hover:border-orange-400 transition-colors inline-flex items-center gap-2 whitespace-nowrap shadow-sm shadow-orange-500/10"
+          className="flex-1 sm:flex-initial min-h-[48px] px-4 sm:px-5 bg-[#141418] border border-orange-500/60 text-orange-200 font-semibold text-sm rounded-xl hover:bg-zinc-800 hover:border-orange-400 transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap shadow-sm shadow-orange-500/10"
         >
           <Download className="w-4 h-4 text-orange-400" />
           Install App
@@ -112,7 +112,7 @@ export function PWAInstallButton({
           aria-modal="true"
           aria-labelledby="pwa-install-title"
         >
-          <div className="w-full sm:max-w-md bg-[#141418] border border-zinc-800 rounded-t-3xl sm:rounded-2xl p-6 space-y-4">
+          <div className="w-full sm:max-w-md bg-[#141418] border border-zinc-800 rounded-t-3xl sm:rounded-2xl p-5 sm:p-6 pb-safe space-y-4 max-h-[92vh] overflow-y-auto">
             <div className="w-10 h-1 bg-zinc-700 rounded-full mx-auto sm:hidden" />
 
             <div className="flex items-start justify-between gap-3">
@@ -137,7 +137,7 @@ export function PWAInstallButton({
                 type="button"
                 onClick={() => setGuideOpen(false)}
                 aria-label="Close install instructions"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>

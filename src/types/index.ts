@@ -105,11 +105,43 @@ export interface PlatformSettings {
   updatedAt: Timestamp;
 }
 
+export type DepositVerificationState =
+  | 'PENDING_VERIFICATION'
+  | 'BANK_VERIFIED'
+  | 'REJECTED'
+  | 'NOT_RECONCILED'
+  | 'RECONCILED'
+  | 'MANUAL_REVIEW'
+  | 'FAILED';
+
+export interface PublicDepositConfig {
+  minDepositInr: number;
+  maxDepositInr: number;
+  merchantUpiId: string;
+  merchantUpiName: string;
+  whatsappSupportPhone: string;
+  paymentGatewaysEnabled: boolean;
+}
+
 export type YoupiSettlementState =
   | 'NOT_RECONCILED'
   | 'RECONCILED'
   | 'MANUAL_REVIEW'
   | 'FAILED';
+
+export interface YoupiPublicStatus {
+  merchantUpiId?: string;
+  merchantUpiName?: string;
+  whatsappSupportPhone?: string;
+  autoVerificationFeedConnected?: boolean;
+  paymentGatewaysEnabled?: boolean;
+  minDepositInr?: number;
+  maxDepositInr?: number;
+  youpiConfigured: boolean;
+  youpiLiveEnabled: boolean;
+  verificationTestsPassed: boolean;
+  lastTestRunAtMs?: number;
+}
 
 export interface YoupiVerificationCaseResult {
   id: string;
@@ -127,45 +159,14 @@ export interface YoupiVerificationReport {
   results: YoupiVerificationCaseResult[];
 }
 
-export interface YoupiPublicStatus {
-  youpiConfigured: boolean;
-  youpiLiveEnabled: boolean;
-  verificationTestsPassed: boolean;
-  lastTestRunAtMs?: number;
-  minDepositInr?: number;
-  maxDepositInr?: number;
-  merchantUpiId?: string;
-  merchantUpiName?: string;
-  whatsappSupportPhone?: string;
-  autoVerificationFeedConnected?: boolean;
-}
-
-export interface YoupiAdminConnectivityCheck {
-  checkedAtMs: number;
-  reachable: boolean;
-  statusCode?: number;
-  latencyMs?: number;
-  service?: string;
-  error?: string;
-}
-
-export interface YoupiAdminStats {
-  totalOrders: number;
-  approvedCount: number;
-  approvedVolumeInr: number;
-  pendingCount: number;
-  rejectedCount: number;
-  duplicateBlockedCount: number;
-  processedWebhookCount: number;
-  rejectedWebhookSigCount: number;
-}
-
 export interface YoupiAdminStatus {
+  merchantUpiId: string;
+  merchantName: string;
+  autoVerificationFeedConnected: boolean;
   hasBaseUrl: boolean;
   baseUrlHost: string;
   hasMerchantId: boolean;
   maskedMerchantId: string;
-  merchantName: string;
   hasApiKey: boolean;
   hasWebhookSecret: boolean;
   amountUnit: 'paise' | 'inr';
@@ -176,14 +177,28 @@ export interface YoupiAdminStatus {
   youpiLiveEnabled: boolean;
   envLiveFlag: boolean | null;
   verificationTestsPassed: boolean;
-  lastTestReport: YoupiVerificationReport | null;
+  lastTestReport?: YoupiVerificationReport;
   webhookUrlPath: string;
   webhookVerificationActive: boolean;
-  merchantUpiId?: string;
-  autoVerificationFeedConnected?: boolean;
-  apiHealth?: YoupiAdminConnectivityCheck;
-  stats: YoupiAdminStats;
-  persistentStorage: {
+  apiHealth?: {
+    checkedAtMs: number;
+    reachable: boolean;
+    statusCode?: number;
+    latencyMs?: number;
+    service?: string;
+    error?: string;
+  };
+  stats: {
+    totalOrders: number;
+    approvedCount: number;
+    approvedVolumeInr: number;
+    pendingCount: number;
+    rejectedCount: number;
+    duplicateBlockedCount: number;
+    processedWebhookCount: number;
+    rejectedWebhookSigCount: number;
+  };
+  persistentStorage?: {
     dataDir: string;
     isRenderDisk: boolean;
   };
@@ -199,14 +214,11 @@ export interface DepositRequest {
   method?: string;
   merchantUpiId?: string;
   orderId?: string;
-  gatewayPaymentId?: string;
   checkoutUrl?: string;
-  settlementState?: YoupiSettlementState;
-  gatewayEvent?: string;
+  settlementState?: DepositVerificationState;
   idempotencyKey?: string;
   creditedAtMs?: number;
   ledgerTransactionId?: string;
-  webhookDeliveryId?: string;
   status: RequestStatus;
   rejectionReason?: string;
   reviewedBy?: string;

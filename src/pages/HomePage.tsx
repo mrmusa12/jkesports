@@ -181,7 +181,7 @@ export function HomePage({
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-[#09090B] via-[#09090B]/75 to-black/30" />
 
-          <div className="relative z-10 p-6 sm:p-10 max-w-3xl space-y-4">
+          <div className="relative z-10 p-4 sm:p-8 lg:p-10 max-w-3xl space-y-4 w-full min-w-0">
             <div className="flex items-center gap-3">
               <img
                 src={ASSETS.brandLogo}
@@ -207,19 +207,19 @@ export function HomePage({
               verified kill) or Top Prize matches up to ₹2,000 with transparent ₹ INR wallet
               payouts, verified results, and live player leaderboards.
             </p>
-            <div className="flex flex-wrap items-center gap-3 pt-2">
+            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 pt-2">
               <HomeLink
                 href="/free-fire-india-tournaments"
                 onNavigate={onNavigate}
-                className="min-h-[48px] px-6 bg-gradient-to-r from-red-600 to-orange-500 text-white font-semibold text-sm rounded-xl inline-flex items-center gap-2 hover:opacity-95 active:scale-[0.99] transition-all whitespace-nowrap"
+                className="w-full sm:w-auto min-h-[48px] px-5 sm:px-6 bg-gradient-to-r from-red-600 to-orange-500 text-white font-semibold text-sm rounded-xl inline-flex items-center justify-center gap-2 hover:opacity-95 active:scale-[0.99] transition-all text-center"
               >
-                Explore Free Fire India Tournaments
-                <ArrowRight className="w-4 h-4" />
+                <span>Explore Free Fire India Tournaments</span>
+                <ArrowRight className="w-4 h-4 shrink-0" />
               </HomeLink>
               <button
                 type="button"
                 onClick={() => onNavigate('/wallet')}
-                className="min-h-[48px] px-5 bg-zinc-900/90 border border-zinc-700 text-zinc-100 font-semibold text-sm rounded-xl hover:bg-zinc-800 transition-colors whitespace-nowrap"
+                className="flex-1 sm:flex-initial min-h-[48px] px-4 sm:px-5 bg-zinc-900/90 border border-zinc-700 text-zinc-100 font-semibold text-sm rounded-xl hover:bg-zinc-800 transition-colors whitespace-nowrap"
               >
                 Open Wallet (₹)
               </button>
@@ -228,9 +228,9 @@ export function HomePage({
                 href={settings.whatsappUrl || WHATSAPP_SUPPORT_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="min-h-[48px] px-5 bg-emerald-950/70 border border-emerald-700/60 text-emerald-200 font-semibold text-sm rounded-xl hover:bg-emerald-900/60 transition-colors inline-flex items-center gap-2 whitespace-nowrap"
+                className="flex-1 sm:flex-initial min-h-[48px] px-4 sm:px-5 bg-emerald-950/70 border border-emerald-700/60 text-emerald-200 font-semibold text-sm rounded-xl hover:bg-emerald-900/60 transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap"
               >
-                <MessageCircle className="w-4 h-4 text-emerald-400" />
+                <MessageCircle className="w-4 h-4 text-emerald-400 shrink-0" />
                 Contact Support
               </a>
             </div>
@@ -311,7 +311,7 @@ export function HomePage({
 
       {/* Dedicated Tournament Categories Quick Navigation (Crawlable Internal Links) */}
       <section className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-end justify-between gap-2">
           <div>
             <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
               Free Fire India Custom Room Categories
@@ -604,7 +604,7 @@ export function HomePage({
 
       {/* How It Works (3 Steps) */}
       <section className="space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-end justify-between gap-2">
           <div>
             <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
               How JK ESPORTS Works
@@ -661,14 +661,14 @@ export function HomePage({
       {/* Tournament Prize Distribution & Rules Summary */}
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div className="p-6 rounded-2xl bg-[#141418] border border-zinc-800 space-y-4">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-display text-2xl font-bold text-white">
               Tournament Prize Distribution (₹ INR)
             </h2>
             <HomeLink
               href="/blog/how-tournament-prize-distribution-works"
               onNavigate={onNavigate}
-              className="text-xs font-semibold text-orange-400 hover:underline"
+              className="text-xs font-semibold text-orange-400 hover:underline py-1"
             >
               Prize Guide
             </HomeLink>
@@ -691,8 +691,8 @@ export function HomePage({
           </div>
         </div>
 
-        <div className="p-6 rounded-2xl bg-[#141418] border border-zinc-800 space-y-4">
-          <div className="flex items-center justify-between gap-2">
+        <div className="p-5 sm:p-6 rounded-2xl bg-[#141418] border border-zinc-800 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-display text-2xl font-bold text-white">
               Tournament Rules &amp; Fair Play
             </h2>
@@ -732,18 +732,18 @@ export function HomePage({
               Real ₹ INR payouts from completed Free Fire India custom rooms — zero simulated stats
             </p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <HomeLink
               href="/tournament-results"
               onNavigate={onNavigate}
-              className="min-h-[38px] px-3.5 rounded-xl bg-[#141418] border border-zinc-800 text-xs font-semibold text-zinc-200 hover:border-orange-500/50 inline-flex items-center gap-1.5"
+              className="min-h-[44px] px-4 rounded-xl bg-[#141418] border border-zinc-800 text-xs font-semibold text-zinc-200 hover:border-orange-500/50 inline-flex items-center gap-1.5"
             >
               Results <ArrowRight className="w-3.5 h-3.5" />
             </HomeLink>
             <HomeLink
               href="/leaderboard"
               onNavigate={onNavigate}
-              className="min-h-[38px] px-3.5 rounded-xl bg-[#141418] border border-zinc-800 text-xs font-semibold text-orange-400 hover:border-orange-500/50 inline-flex items-center gap-1.5"
+              className="min-h-[44px] px-4 rounded-xl bg-[#141418] border border-zinc-800 text-xs font-semibold text-orange-400 hover:border-orange-500/50 inline-flex items-center gap-1.5"
             >
               <Award className="w-3.5 h-3.5" /> Leaderboard
             </HomeLink>
@@ -780,7 +780,7 @@ export function HomePage({
 
       {/* Guides & Pro Strategy Blog Preview */}
       <section className="space-y-4">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
               Latest Free Fire MAX Esports Guides
@@ -792,7 +792,7 @@ export function HomePage({
           <HomeLink
             href="/blog"
             onNavigate={onNavigate}
-            className="text-xs font-semibold text-orange-400 hover:text-orange-300 inline-flex items-center gap-1 whitespace-nowrap"
+            className="min-h-[44px] px-1 text-xs font-semibold text-orange-400 hover:text-orange-300 inline-flex items-center gap-1 whitespace-nowrap"
           >
             <BookOpen className="w-3.5 h-3.5" /> All {BLOG_ARTICLES_META.length} Guides
           </HomeLink>
@@ -881,39 +881,39 @@ export function HomePage({
 
           <div className="space-y-2">
             <p className="font-semibold text-zinc-200">Tournaments</p>
-            <ul className="space-y-1.5">
+            <ul className="space-y-1">
               <li>
-                <HomeLink href="/free-fire-india-tournaments" onNavigate={onNavigate} className="hover:text-orange-400">
+                <HomeLink href="/free-fire-india-tournaments" onNavigate={onNavigate} className="inline-flex items-center py-1 hover:text-orange-400">
                   Free Fire India Tournaments
                 </HomeLink>
               </li>
               <li>
-                <HomeLink href="/solo-tournaments" onNavigate={onNavigate} className="hover:text-orange-400">
+                <HomeLink href="/solo-tournaments" onNavigate={onNavigate} className="inline-flex items-center py-1 hover:text-orange-400">
                   Solo Tournaments
                 </HomeLink>
               </li>
               <li>
-                <HomeLink href="/duo-tournaments" onNavigate={onNavigate} className="hover:text-orange-400">
+                <HomeLink href="/duo-tournaments" onNavigate={onNavigate} className="inline-flex items-center py-1 hover:text-orange-400">
                   Duo Tournaments
                 </HomeLink>
               </li>
               <li>
-                <HomeLink href="/squad-tournaments" onNavigate={onNavigate} className="hover:text-orange-400">
+                <HomeLink href="/squad-tournaments" onNavigate={onNavigate} className="inline-flex items-center py-1 hover:text-orange-400">
                   Squad Tournaments
                 </HomeLink>
               </li>
               <li>
-                <HomeLink href="/per-kill-matches" onNavigate={onNavigate} className="hover:text-orange-400">
+                <HomeLink href="/per-kill-matches" onNavigate={onNavigate} className="inline-flex items-center py-1 hover:text-orange-400">
                   Per Kill Matches
                 </HomeLink>
               </li>
               <li>
-                <HomeLink href="/tournament-results" onNavigate={onNavigate} className="hover:text-orange-400">
+                <HomeLink href="/tournament-results" onNavigate={onNavigate} className="inline-flex items-center py-1 hover:text-orange-400">
                   Tournament Results
                 </HomeLink>
               </li>
               <li>
-                <HomeLink href="/leaderboard" onNavigate={onNavigate} className="hover:text-orange-400">
+                <HomeLink href="/leaderboard" onNavigate={onNavigate} className="inline-flex items-center py-1 hover:text-orange-400">
                   Leaderboard
                 </HomeLink>
               </li>
@@ -922,39 +922,39 @@ export function HomePage({
 
           <div className="space-y-2">
             <p className="font-semibold text-zinc-200">Guides &amp; Policies</p>
-            <ul className="space-y-1.5">
+            <ul className="space-y-1">
               <li>
-                <HomeLink href="/how-to-join" onNavigate={onNavigate} className="hover:text-orange-400">
+                <HomeLink href="/how-to-join" onNavigate={onNavigate} className="inline-flex items-center py-1 hover:text-orange-400">
                   How to Join
                 </HomeLink>
               </li>
               <li>
-                <HomeLink href="/blog" onNavigate={onNavigate} className="hover:text-orange-400">
+                <HomeLink href="/blog" onNavigate={onNavigate} className="inline-flex items-center py-1 hover:text-orange-400">
                   Esports Blog
                 </HomeLink>
               </li>
               <li>
-                <HomeLink href="/about-us" onNavigate={onNavigate} className="hover:text-orange-400">
+                <HomeLink href="/about-us" onNavigate={onNavigate} className="inline-flex items-center py-1 hover:text-orange-400">
                   About Us
                 </HomeLink>
               </li>
               <li>
-                <HomeLink href="/contact-us" onNavigate={onNavigate} className="hover:text-orange-400">
+                <HomeLink href="/contact-us" onNavigate={onNavigate} className="inline-flex items-center py-1 hover:text-orange-400">
                   Contact Us
                 </HomeLink>
               </li>
               <li>
-                <HomeLink href="/terms-and-conditions" onNavigate={onNavigate} className="hover:text-orange-400">
+                <HomeLink href="/terms-and-conditions" onNavigate={onNavigate} className="inline-flex items-center py-1 hover:text-orange-400">
                   Terms &amp; Conditions
                 </HomeLink>
               </li>
               <li>
-                <HomeLink href="/privacy-policy" onNavigate={onNavigate} className="hover:text-orange-400">
+                <HomeLink href="/privacy-policy" onNavigate={onNavigate} className="inline-flex items-center py-1 hover:text-orange-400">
                   Privacy Policy
                 </HomeLink>
               </li>
               <li>
-                <HomeLink href="/refund-policy" onNavigate={onNavigate} className="hover:text-orange-400">
+                <HomeLink href="/refund-policy" onNavigate={onNavigate} className="inline-flex items-center py-1 hover:text-orange-400">
                   Refund Policy
                 </HomeLink>
               </li>
@@ -963,7 +963,7 @@ export function HomePage({
                   href={settings.whatsappUrl || WHATSAPP_SUPPORT_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-emerald-400 hover:text-emerald-300 font-medium inline-flex items-center gap-1"
+                  className="text-emerald-400 hover:text-emerald-300 font-medium inline-flex items-center gap-1 py-1"
                 >
                   <MessageCircle className="w-3.5 h-3.5" />
                   WhatsApp Support

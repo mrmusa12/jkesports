@@ -944,7 +944,7 @@ export function buildRouteJsonLd(
           name: 'How do wallet balances and UPI withdrawals work?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: 'All entry fees, prize winnings, and withdrawals operate strictly in Indian Rupees (₹ INR). Online deposit gateways are disabled; winnings from ₹101 can be withdrawn directly to your saved UPI ID.',
+            text: 'All entry fees, prize winnings, and withdrawals operate strictly in Indian Rupees (₹ INR). Deposits (₹30–₹1,000) are processed via direct manual UPI transfer (mir-mohsin@ptyes) with UTR verification, and winnings from ₹101 can be withdrawn directly to your saved UPI ID.',
           },
         },
         {

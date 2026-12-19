@@ -66,7 +66,7 @@ export function ReferPopupModal({
       aria-modal="true"
       aria-label="Refer and Earn 50 INR"
     >
-      <div className="w-full max-w-md rounded-2xl jk-card-gold p-6 space-y-4 relative shadow-2xl">
+      <div className="w-full max-w-md rounded-2xl jk-card-gold p-5 sm:p-6 space-y-4 relative shadow-2xl max-h-[92vh] overflow-y-auto">
         <button
           type="button"
           onClick={dismiss}
@@ -100,10 +100,10 @@ export function ReferPopupModal({
 
         {profile ? (
           <div className="space-y-3">
-            <div className="p-3.5 rounded-xl bg-zinc-900/90 border border-zinc-800 flex items-center justify-between gap-2">
+            <div className="p-3.5 rounded-xl bg-zinc-900/90 border border-zinc-800 flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
                 <p className="text-[11px] text-zinc-400">Your Referral Code</p>
-                <p className="font-mono-num text-lg font-extrabold text-amber-400 tracking-wider">
+                <p className="font-mono-num text-lg font-extrabold text-amber-400 tracking-wider break-all">
                   {referralCode || 'READY'}
                 </p>
               </div>
@@ -154,13 +154,13 @@ export function ReferPopupModal({
             >
               Sign In with Google to Get Code
             </button>
-            <button
-              type="button"
-              onClick={dismiss}
-              className="min-h-[44px] px-4 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-300 text-xs font-semibold"
-            >
-              Maybe Later
-            </button>
+              <button
+                type="button"
+                onClick={dismiss}
+                className="w-full sm:w-auto min-h-[44px] px-4 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-300 text-xs font-semibold"
+              >
+                Maybe Later
+              </button>
           </div>
         )}
       </div>

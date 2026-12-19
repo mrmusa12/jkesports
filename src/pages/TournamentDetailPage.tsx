@@ -215,7 +215,7 @@ export function TournamentDetailPage({
           </div>
         </div>
 
-        <div className="lg:col-span-7 p-6 sm:p-8 flex flex-col justify-between gap-5">
+        <div className="lg:col-span-7 p-4 sm:p-8 flex flex-col justify-between gap-5 min-w-0">
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2 text-xs text-orange-400 font-semibold">
               <span className="inline-flex items-center gap-1">
@@ -304,16 +304,16 @@ export function TournamentDetailPage({
                 <button
                   type="button"
                   onClick={() => onNavigateUrl('/my-matches')}
-                  className="min-h-[46px] px-6 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-semibold text-sm inline-flex items-center gap-2 hover:bg-emerald-500/20"
+                  className="w-full sm:w-auto min-h-[48px] px-6 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-semibold text-sm inline-flex items-center justify-center gap-2 hover:bg-emerald-500/20"
                 >
-                  <Check className="w-4 h-4" />
+                  <Check className="w-4 h-4 shrink-0" />
                   Joined — View Room ID &amp; Password
                 </button>
               ) : regState === 'open' && displayStatus !== 'ongoing' ? (
                 <button
                   type="button"
                   onClick={() => onJoinClick(match)}
-                  className="min-h-[46px] px-6 rounded-xl bg-gradient-to-r from-red-600 to-orange-500 text-white font-semibold text-sm hover:opacity-95"
+                  className="w-full sm:w-auto min-h-[48px] px-6 rounded-xl bg-gradient-to-r from-red-600 to-orange-500 text-white font-semibold text-sm hover:opacity-95"
                 >
                   JOIN MATCH · {match.entryFee === 0 ? 'Free' : `₹${match.entryFee}`}
                   {match.matchType !== 'Solo' && match.entryFee > 0 ? '/player' : ''}
@@ -322,9 +322,9 @@ export function TournamentDetailPage({
                 <button
                   type="button"
                   disabled
-                  className="min-h-[46px] px-6 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-400 font-semibold text-sm cursor-not-allowed inline-flex items-center gap-2"
+                  className="w-full sm:w-auto min-h-[48px] px-6 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-400 font-semibold text-sm cursor-not-allowed inline-flex items-center justify-center gap-2"
                 >
-                  {regState === 'locked' && <Lock className="w-4 h-4" />}
+                  {regState === 'locked' && <Lock className="w-4 h-4 shrink-0" />}
                   {statusText}
                 </button>
               )}
@@ -336,9 +336,9 @@ export function TournamentDetailPage({
                   e.preventDefault();
                   onNavigateUrl(modeHubHref);
                 }}
-                className="min-h-[46px] px-5 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-200 text-xs font-semibold inline-flex items-center gap-2 hover:border-zinc-600"
+                className="w-full sm:w-auto min-h-[46px] px-5 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-200 text-xs font-semibold inline-flex items-center justify-center gap-2 hover:border-zinc-600"
               >
-                <ArrowLeft className="w-3.5 h-3.5" />
+                <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
                 All {match.matchType} Tournaments
               </a>
             </div>
@@ -502,9 +502,9 @@ export function TournamentDetailPage({
       {/* Related Tournaments (Crawlable Internal Links) */}
       {relatedMatches.length > 0 && (
         <section className="space-y-4">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-display text-2xl font-bold text-white flex items-center gap-2">
-              <CalendarClock className="w-5 h-5 text-orange-400" />
+              <CalendarClock className="w-5 h-5 text-orange-400 shrink-0" />
               More Free Fire MAX Rooms Today
             </h2>
             <a
@@ -514,7 +514,7 @@ export function TournamentDetailPage({
                 e.preventDefault();
                 onNavigateUrl('/free-fire-india-tournaments');
               }}
-              className="text-xs font-semibold text-orange-400 hover:text-orange-300 inline-flex items-center gap-1"
+              className="min-h-[40px] text-xs font-semibold text-orange-400 hover:text-orange-300 inline-flex items-center gap-1"
             >
               View All <ArrowRight className="w-3.5 h-3.5" />
             </a>

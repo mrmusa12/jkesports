@@ -122,6 +122,33 @@ function formatGoogleAuthError(err: unknown): string {
   return err instanceof Error ? err.message : 'Google sign-in failed.';
 }
 
+function formatEmailAuthError(err: unknown, fallback: string): string {
+  const code = (err as { code?: string })?.code || '';
+  switch (code) {
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+      return 'Incorrect email or password. Please check and try again.';
+    case 'auth/user-not-found':
+      return 'No account found with this email. Tap Create Account to register.';
+    case 'auth/email-already-in-use':
+      return 'An account with this email already exists. Try logging in or resetting your password.';
+    case 'auth/invalid-email':
+      return 'Please enter a valid email address.';
+    case 'auth/weak-password':
+      return 'Password must be at least 6 characters long.';
+    case 'auth/too-many-requests':
+      return 'Too many attempts. Please wait a few minutes and try again.';
+    case 'auth/network-request-failed':
+      return 'Network error. Check your internet connection and retry.';
+    case 'auth/user-disabled':
+      return 'This account has been disabled. Contact support.';
+    case 'auth/operation-not-allowed':
+      return 'Email/password sign-in is not enabled in Firebase Authentication yet.';
+    default:
+      return err instanceof Error ? err.message : fallback;
+  }
+}
+
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -607,7 +634,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const loginWithEmail = useCallback(async (email: string, password: string): Promise<UserProfile> => {
     setAuthError(null);
-    const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
+    let credential;
+    try {
+      credential = await signInWithEmailAndPassword(auth, email.trim(), password);
+    } catch (err) {
+      const msg = formatEmailAuthError(err, 'Could not sign in with email and password.');
+      setAuthError(msg);
+      throw new Error(msg);
+    }
     setAdminToken(null);
     setAdminTokenSession(null);
     const user = await syncFirebaseUserToApp(credential.user, getPendingReferralCode(), 'mobile');
@@ -618,7 +652,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const registerWithEmail = useCallback(async (email: string, password: string, displayName: string): Promise<UserProfile> => {
     setAuthError(null);
-    const credential = await createUserWithEmailAndPassword(auth, email.trim(), password);
+    let credential;
+    try {
+      credential = await createUserWithEmailAndPassword(auth, email.trim(), password);
+    } catch (err) {
+      const msg = formatEmailAuthError(err, 'Could not create account.');
+      setAuthError(msg);
+      throw new Error(msg);
+    }
     if (displayName.trim()) {
       const { updateProfile } = await import('firebase/auth');
       await updateProfile(credential.user, { displayName: displayName.trim().slice(0, 60) });
@@ -632,7 +673,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [syncFirebaseUserToApp]);
 
   const sendPasswordReset = useCallback(async (email: string): Promise<void> => {
-    await sendPasswordResetEmail(auth, email.trim());
+    try {
+      await sendPasswordResetEmail(auth, email.trim());
+    } catch (err) {
+      throw new Error(formatEmailAuthError(err, 'Could not send password reset email.'));
+    }
   }, []);
 
   const loginAsAdmin = useCallback(async (email: string, password: string) => {

@@ -73,7 +73,7 @@ export function CompleteProfileModal({ onCompleted }: { onCompleted?: () => void
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/85 backdrop-blur-sm p-0 sm:p-4">
-      <div className="w-full sm:max-w-md bg-[#141418] border border-zinc-800 rounded-t-3xl sm:rounded-2xl p-6 space-y-5 max-h-[92vh] overflow-y-auto">
+      <div className="w-full sm:max-w-md bg-[#141418] border border-zinc-800 rounded-t-3xl sm:rounded-2xl p-5 sm:p-6 pb-safe space-y-5 max-h-[92vh] overflow-y-auto">
         <div className="w-10 h-1 bg-zinc-700 rounded-full mx-auto sm:hidden" />
 
         <div>
@@ -153,13 +153,13 @@ export function CompleteProfileModal({ onCompleted }: { onCompleted?: () => void
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Protects UPI ID, WhatsApp & Withdrawals"
-                className="w-full min-h-[46px] pl-10 pr-11 bg-zinc-900 border border-zinc-800 rounded-xl text-sm text-white focus:outline-none focus:border-orange-500"
+                className="w-full min-h-[46px] pl-10 pr-12 bg-zinc-900 border border-zinc-800 rounded-xl text-base sm:text-sm text-white focus:outline-none focus:border-orange-500"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute right-2 top-1/2 -translate-y-1/2 min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg text-zinc-400 hover:text-white"
+                className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-zinc-400 hover:text-white"
               >
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>

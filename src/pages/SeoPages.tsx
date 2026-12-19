@@ -325,7 +325,7 @@ export function TournamentHubPage({
       <BreadcrumbBar items={[{ label: info.breadcrumb }]} onNavigateUrl={onNavigateUrl} />
 
       {/* SEO Hero Header */}
-      <section className="p-6 sm:p-8 rounded-2xl bg-gradient-to-br from-[#141418] via-[#121216] to-orange-950/20 border border-zinc-800 space-y-4">
+      <section className="p-4 sm:p-8 rounded-2xl bg-gradient-to-br from-[#141418] via-[#121216] to-orange-950/20 border border-zinc-800 space-y-4">
         <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-orange-400">
           <span className="px-2.5 py-1 rounded-lg bg-orange-500/10 border border-orange-500/30">
             Free Fire India
@@ -361,7 +361,7 @@ export function TournamentHubPage({
                 key={tab.href}
                 href={tab.href}
                 onNavigateUrl={onNavigateUrl}
-                className={`min-h-[40px] px-4 rounded-xl text-xs font-semibold inline-flex items-center border transition-colors ${
+                className={`min-h-[44px] px-4 rounded-xl text-xs font-semibold inline-flex items-center border transition-colors ${
                   isActive
                     ? 'bg-gradient-to-r from-red-600 to-orange-500 text-white border-transparent'
                     : 'bg-zinc-900/90 border-zinc-800 text-zinc-300 hover:border-zinc-700 hover:text-white'
@@ -376,7 +376,7 @@ export function TournamentHubPage({
 
       {/* Live Match Cards for This Hub */}
       <section className="space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-end justify-between gap-2">
           <div>
             <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
               Open {info.breadcrumb}
@@ -388,14 +388,14 @@ export function TournamentHubPage({
           <SpaAnchor
             href="/how-to-join"
             onNavigateUrl={onNavigateUrl}
-            className="text-xs font-semibold text-orange-400 hover:text-orange-300 inline-flex items-center gap-1"
+            className="min-h-[44px] text-xs font-semibold text-orange-400 hover:text-orange-300 inline-flex items-center gap-1"
           >
             New player? Read How to Join <ArrowRight className="w-3.5 h-3.5" />
           </SpaAnchor>
         </div>
 
         {!hasMatchingBurmunda && otherMatches.length === 0 ? (
-          <div className="p-8 rounded-2xl bg-[#141418] border border-zinc-800 text-center space-y-3">
+          <div className="p-6 sm:p-8 rounded-2xl bg-[#141418] border border-zinc-800 text-center space-y-3">
             <Calendar className="w-8 h-8 text-zinc-500 mx-auto" />
             <h3 className="font-display text-xl font-bold text-white">
               No active {info.breadcrumb.toLowerCase()} open right now
@@ -406,7 +406,7 @@ export function TournamentHubPage({
             <SpaAnchor
               href="/free-fire-india-tournaments"
               onNavigateUrl={onNavigateUrl}
-              className="inline-flex min-h-[42px] px-5 rounded-xl bg-gradient-to-r from-red-600 to-orange-500 text-white text-xs font-semibold items-center"
+              className="inline-flex min-h-[44px] px-5 rounded-xl bg-gradient-to-r from-red-600 to-orange-500 text-white text-xs font-semibold items-center"
             >
               View All Open Rooms
             </SpaAnchor>
@@ -485,7 +485,7 @@ export function TournamentResultsPage({
     <div className="space-y-8 pb-10">
       <BreadcrumbBar items={[{ label: 'Tournament Results' }]} onNavigateUrl={onNavigateUrl} />
 
-      <section className="p-6 sm:p-8 rounded-2xl bg-[#141418] border border-zinc-800 space-y-3">
+      <section className="p-4 sm:p-8 rounded-2xl bg-[#141418] border border-zinc-800 space-y-3">
         <div className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-400">
           <Trophy className="w-4 h-4" />
           <span>Admin-Verified Free Fire India Results</span>
@@ -501,12 +501,12 @@ export function TournamentResultsPage({
 
       {/* Verified Winners Feed */}
       <section className="space-y-4">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-display text-2xl font-bold text-white">Verified Winner Payouts</h2>
           <SpaAnchor
             href="/leaderboard"
             onNavigateUrl={onNavigateUrl}
-            className="text-xs font-semibold text-orange-400 hover:text-orange-300 inline-flex items-center gap-1"
+            className="min-h-[44px] text-xs font-semibold text-orange-400 hover:text-orange-300 inline-flex items-center gap-1"
           >
             View Leaderboard <ArrowRight className="w-3.5 h-3.5" />
           </SpaAnchor>
@@ -575,17 +575,17 @@ export function TournamentResultsPage({
                 key={m.id}
                 className="p-5 rounded-2xl bg-[#141418] border border-zinc-800 space-y-2.5"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="font-display text-lg font-bold text-white">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-display text-lg font-bold text-white min-w-0">
                     <SpaAnchor
                       href={getTournamentPath(m)}
                       onNavigateUrl={onNavigateUrl}
-                      className="hover:text-orange-400 transition-colors"
+                      className="hover:text-orange-400 transition-colors break-words"
                     >
                       {m.title}
                     </SpaAnchor>
                   </h3>
-                  <span className="px-2.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 text-xs font-semibold">
+                  <span className="px-2.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 text-xs font-semibold shrink-0">
                     {m.matchType}
                   </span>
                 </div>
@@ -667,7 +667,7 @@ export function LeaderboardPage({
     <div className="space-y-8 pb-10">
       <BreadcrumbBar items={[{ label: 'Leaderboard' }]} onNavigateUrl={onNavigateUrl} />
 
-      <section className="p-6 sm:p-8 rounded-2xl jk-card-surface space-y-3">
+      <section className="p-4 sm:p-8 rounded-2xl jk-card-surface space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex items-center gap-2 text-xs font-semibold text-amber-400">
             <Award className="w-4 h-4" />
@@ -707,7 +707,7 @@ export function LeaderboardPage({
         {loading ? (
           <div className="p-8 text-sm text-zinc-400">Loading verified player standings...</div>
         ) : isLocked ? (
-          <div className="p-8 sm:p-10 text-center space-y-5 max-w-xl mx-auto">
+          <div className="p-6 sm:p-10 text-center space-y-5 max-w-xl mx-auto">
             <div className="w-14 h-14 rounded-2xl bg-amber-500/15 border border-amber-500/35 text-amber-400 flex items-center justify-center mx-auto">
               <Lock className="w-7 h-7" />
             </div>
@@ -745,7 +745,7 @@ export function LeaderboardPage({
                 <button
                   type="button"
                   onClick={() => setAuthModalOpen(true)}
-                  className="min-h-[44px] px-5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-zinc-950 text-xs font-bold inline-flex items-center gap-2"
+                  className="w-full sm:w-auto min-h-[44px] px-5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-zinc-950 text-xs font-bold inline-flex items-center justify-center gap-2"
                 >
                   Sign In with Google
                 </button>
@@ -753,10 +753,10 @@ export function LeaderboardPage({
               <SpaAnchor
                 href="/free-fire-india-tournaments"
                 onNavigateUrl={onNavigateUrl}
-                className="min-h-[44px] px-5 rounded-xl bg-gradient-to-r from-red-600 to-orange-500 text-white text-xs font-semibold inline-flex items-center gap-2"
+                className="w-full sm:w-auto min-h-[44px] px-5 rounded-xl bg-gradient-to-r from-red-600 to-orange-500 text-white text-xs font-semibold inline-flex items-center justify-center gap-2"
               >
                 Join Active Tournament
-                <ArrowRight className="w-4 h-4" />
+                <ArrowRight className="w-4 h-4 shrink-0" />
               </SpaAnchor>
             </div>
           </div>
@@ -868,7 +868,7 @@ export function LeaderboardPage({
                     loading="lazy"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
-                  <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2">
+                  <div className="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2">
                     <span className="px-2.5 py-1 rounded-lg bg-amber-500 text-zinc-950 text-[11px] font-bold inline-flex items-center gap-1">
                       <Smartphone className="w-3.5 h-3.5" />
                       #1 Grand Prize
@@ -1139,7 +1139,7 @@ export function HowToJoinPage({
     <div className="space-y-8 pb-10">
       <BreadcrumbBar items={[{ label: 'How to Join' }]} onNavigateUrl={onNavigateUrl} />
 
-      <section className="p-6 sm:p-8 rounded-2xl bg-gradient-to-br from-[#141418] to-orange-950/20 border border-zinc-800 space-y-4">
+      <section className="p-4 sm:p-8 rounded-2xl bg-gradient-to-br from-[#141418] to-orange-950/20 border border-zinc-800 space-y-4">
         <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-white">
           {SEO_PAGES['/how-to-join'].h1}
         </h1>
@@ -1152,7 +1152,7 @@ export function HowToJoinPage({
             <button
               type="button"
               onClick={onOpenAuth}
-              className="min-h-[44px] px-5 rounded-xl bg-gradient-to-r from-red-600 to-orange-500 text-white text-xs font-semibold"
+              className="w-full sm:w-auto min-h-[44px] px-5 rounded-xl bg-gradient-to-r from-red-600 to-orange-500 text-white text-xs font-semibold"
             >
               Sign In / Create Player Account
             </button>
@@ -1160,7 +1160,7 @@ export function HowToJoinPage({
             <SpaAnchor
               href="/wallet"
               onNavigateUrl={onNavigateUrl}
-              className="min-h-[44px] px-5 rounded-xl bg-gradient-to-r from-red-600 to-orange-500 text-white text-xs font-semibold inline-flex items-center"
+              className="w-full sm:w-auto min-h-[44px] px-5 rounded-xl bg-gradient-to-r from-red-600 to-orange-500 text-white text-xs font-semibold inline-flex items-center justify-center"
             >
               Open Wallet
             </SpaAnchor>
@@ -1168,9 +1168,9 @@ export function HowToJoinPage({
           <SpaAnchor
             href="/free-fire-india-tournaments"
             onNavigateUrl={onNavigateUrl}
-            className="min-h-[44px] px-5 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-200 text-xs font-semibold inline-flex items-center gap-1.5"
+            className="w-full sm:w-auto min-h-[44px] px-5 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-200 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
           >
-            Browse Open Tournaments <ArrowRight className="w-3.5 h-3.5" />
+            Browse Open Tournaments <ArrowRight className="w-3.5 h-3.5 shrink-0" />
           </SpaAnchor>
         </div>
       </section>
@@ -1243,7 +1243,7 @@ export function BlogPage({
           onNavigateUrl={onNavigateUrl}
         />
 
-        <header className="p-6 sm:p-8 rounded-2xl bg-[#141418] border border-zinc-800 space-y-4">
+        <header className="p-4 sm:p-8 rounded-2xl bg-[#141418] border border-zinc-800 space-y-4">
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="px-2.5 py-1 rounded-lg bg-orange-500/15 text-orange-300 font-semibold">
               {article.category}
@@ -1269,7 +1269,7 @@ export function BlogPage({
           {article.sections.map((sec) => (
             <section
               key={sec.heading}
-              className="p-6 rounded-2xl bg-[#141418] border border-zinc-800 space-y-3"
+              className="p-4 sm:p-6 rounded-2xl bg-[#141418] border border-zinc-800 space-y-3"
             >
               <h2 className="font-display text-2xl font-bold text-white">{sec.heading}</h2>
               {sec.paragraphs.map((p, idx) => (
@@ -1288,7 +1288,7 @@ export function BlogPage({
           ))}
         </div>
 
-        <section className="p-5 rounded-2xl bg-zinc-900/70 border border-zinc-800 space-y-3">
+        <section className="p-4 sm:p-5 rounded-2xl bg-zinc-900/70 border border-zinc-800 space-y-3">
           <h3 className="font-display text-lg font-bold text-white">Continue Reading &amp; Competing</h3>
           <div className="flex flex-wrap gap-2.5">
             {article.relatedLinks.map((link) => (
@@ -1296,15 +1296,15 @@ export function BlogPage({
                 key={link.href}
                 href={link.href}
                 onNavigateUrl={onNavigateUrl}
-                className="min-h-[40px] px-4 rounded-xl bg-[#141418] border border-zinc-700 text-xs font-semibold text-zinc-200 hover:border-orange-500/60 hover:text-orange-300 inline-flex items-center gap-1.5"
+                className="min-h-[44px] px-4 rounded-xl bg-[#141418] border border-zinc-700 text-xs font-semibold text-zinc-200 hover:border-orange-500/60 hover:text-orange-300 inline-flex items-center gap-1.5"
               >
-                {link.label} <ArrowRight className="w-3.5 h-3.5" />
+                {link.label} <ArrowRight className="w-3.5 h-3.5 shrink-0" />
               </SpaAnchor>
             ))}
             <SpaAnchor
               href="/blog"
               onNavigateUrl={onNavigateUrl}
-              className="min-h-[40px] px-4 rounded-xl bg-zinc-900 border border-zinc-800 text-xs font-semibold text-zinc-400 hover:text-white inline-flex items-center gap-1.5"
+              className="min-h-[44px] px-4 rounded-xl bg-zinc-900 border border-zinc-800 text-xs font-semibold text-zinc-400 hover:text-white inline-flex items-center gap-1.5"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> All Guides
             </SpaAnchor>
@@ -1320,7 +1320,7 @@ export function BlogPage({
     <div className="space-y-8 pb-10">
       <BreadcrumbBar items={[{ label: 'Blog & Guides' }]} onNavigateUrl={onNavigateUrl} />
 
-      <section className="p-6 sm:p-8 rounded-2xl bg-[#141418] border border-zinc-800 space-y-3">
+      <section className="p-4 sm:p-8 rounded-2xl bg-[#141418] border border-zinc-800 space-y-3">
         <div className="inline-flex items-center gap-2 text-xs font-semibold text-orange-400">
           <BookOpen className="w-4 h-4" />
           <span>Original Free Fire India Strategy &amp; Rules Library</span>
@@ -1392,7 +1392,7 @@ export function TrustPolicyPage({
       <div className="space-y-8 pb-10 max-w-4xl">
         <BreadcrumbBar items={[{ label: 'About Us' }]} onNavigateUrl={onNavigateUrl} />
 
-        <section className="p-6 sm:p-8 rounded-2xl bg-[#141418] border border-zinc-800 space-y-4">
+        <section className="p-4 sm:p-8 rounded-2xl bg-[#141418] border border-zinc-800 space-y-4">
           <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-white">
             {SEO_PAGES['/about-us'].h1}
           </h1>
@@ -1474,7 +1474,7 @@ export function TrustPolicyPage({
       <div className="space-y-8 pb-10 max-w-4xl">
         <BreadcrumbBar items={[{ label: 'Contact Us' }]} onNavigateUrl={onNavigateUrl} />
 
-        <section className="p-6 sm:p-8 rounded-2xl bg-[#141418] border border-zinc-800 space-y-3">
+        <section className="p-4 sm:p-8 rounded-2xl bg-[#141418] border border-zinc-800 space-y-3">
           <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-white">
             {SEO_PAGES['/contact-us'].h1}
           </h1>
@@ -1521,7 +1521,7 @@ export function TrustPolicyPage({
           <div className="p-5 rounded-2xl bg-[#141418] border border-zinc-800 space-y-2">
             <Mail className="w-5 h-5 text-orange-400" />
             <h2 className="font-display text-lg font-bold text-white">Email Desk</h2>
-            <p className="text-xs text-orange-300">{settings.supportEmail || 'support@jkesports.in'}</p>
+            <p className="text-xs text-orange-300 break-all">{settings.supportEmail || 'support@jkesports.in'}</p>
             <p className="text-xs text-zinc-400">Account disputes, creator partnerships &amp; privacy requests.</p>
           </div>
         </section>
@@ -1538,7 +1538,7 @@ export function TrustPolicyPage({
         <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-white">
           {SEO_PAGES['/privacy-policy'].h1}
         </h1>
-        <div className="p-6 rounded-2xl bg-[#141418] border border-zinc-800 space-y-5 text-sm text-zinc-300 leading-relaxed">
+        <div className="p-4 sm:p-6 rounded-2xl bg-[#141418] border border-zinc-800 space-y-5 text-sm text-zinc-300 leading-relaxed">
           <section className="space-y-2">
             <h2 className="font-display text-xl font-bold text-white">1. Information We Collect</h2>
             <p>
@@ -1593,7 +1593,7 @@ export function TrustPolicyPage({
           </p>
         </div>
 
-        <div className="p-6 rounded-2xl bg-[#141418] border border-zinc-800 space-y-5 text-sm text-zinc-300 leading-relaxed">
+        <div className="p-4 sm:p-6 rounded-2xl bg-[#141418] border border-zinc-800 space-y-5 text-sm text-zinc-300 leading-relaxed">
           <section className="space-y-2">
             <h2 className="font-display text-xl font-bold text-white">1. Independent Platform Notice</h2>
             <p>{OFFICIAL_NON_AFFILIATION_NOTICE}</p>
@@ -1695,23 +1695,23 @@ export function NotFoundPage({
         <SpaAnchor
           href="/"
           onNavigateUrl={onNavigateUrl}
-          className="min-h-[44px] px-5 rounded-xl bg-gradient-to-r from-red-600 to-orange-500 text-white text-xs font-semibold inline-flex items-center gap-2"
+          className="w-full sm:w-auto min-h-[44px] px-5 rounded-xl bg-gradient-to-r from-red-600 to-orange-500 text-white text-xs font-semibold inline-flex items-center justify-center gap-2"
         >
           Back to Home
         </SpaAnchor>
         <SpaAnchor
           href="/free-fire-india-tournaments"
           onNavigateUrl={onNavigateUrl}
-          className="min-h-[44px] px-5 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-200 text-xs font-semibold inline-flex items-center gap-2"
+          className="w-full sm:w-auto min-h-[44px] px-5 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-200 text-xs font-semibold inline-flex items-center justify-center gap-2"
         >
-          <FileText className="w-4 h-4" /> Browse Tournaments
+          <FileText className="w-4 h-4 shrink-0" /> Browse Tournaments
         </SpaAnchor>
         <SpaAnchor
           href="/blog"
           onNavigateUrl={onNavigateUrl}
-          className="min-h-[44px] px-5 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-200 text-xs font-semibold inline-flex items-center gap-2"
+          className="w-full sm:w-auto min-h-[44px] px-5 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-200 text-xs font-semibold inline-flex items-center justify-center gap-2"
         >
-          <BookOpen className="w-4 h-4" /> Guides &amp; Blog
+          <BookOpen className="w-4 h-4 shrink-0" /> Guides &amp; Blog
         </SpaAnchor>
       </div>
     </div>

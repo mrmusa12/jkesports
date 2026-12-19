@@ -104,7 +104,7 @@ export function JoinMatchModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-4">
-      <div className="w-full sm:max-w-lg bg-[#141418] border border-zinc-800 rounded-t-3xl sm:rounded-2xl p-6 space-y-5 max-h-[92vh] overflow-y-auto">
+      <div className="w-full sm:max-w-lg bg-[#141418] border border-zinc-800 rounded-t-3xl sm:rounded-2xl p-5 sm:p-6 pb-safe space-y-5 max-h-[92vh] overflow-y-auto">
         <div className="w-10 h-1 bg-zinc-700 rounded-full mx-auto sm:hidden" />
 
         <div className="flex items-start justify-between gap-4">
@@ -169,7 +169,7 @@ export function JoinMatchModal({
             )}
 
             <div className="grid grid-cols-2 gap-3 p-4 rounded-xl bg-zinc-900/80 border border-zinc-800">
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs text-zinc-400">
                   Entry Fee {match.matchType !== 'Solo' ? '(Per Player)' : ''}
                 </p>
@@ -178,7 +178,7 @@ export function JoinMatchModal({
                   <span className="text-xs font-normal text-zinc-400">× {slotsBooked}</span>
                 </p>
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs text-zinc-400">Your Wallet Balance</p>
                 <p className="text-lg font-bold text-white mt-0.5">
                   <InrAmount amount={profile?.walletBalance || 0} />
@@ -212,9 +212,9 @@ export function JoinMatchModal({
             {/* Slot Quantity Selector for Duo (max 2) & Squad (max 4) */}
             {regState === 'open' && maxBookable > 1 && (
               <div className="p-4 rounded-xl bg-zinc-900 border border-zinc-800 space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-zinc-200 inline-flex items-center gap-1.5">
-                    <Users className="w-4 h-4 text-orange-400" />
+                    <Users className="w-4 h-4 text-orange-400 shrink-0" />
                     Select Slots ({match.playersPerTeam} players/team · Max {maxBookable})
                   </span>
                   <span className="text-xs text-orange-400 font-bold">
@@ -227,7 +227,7 @@ export function JoinMatchModal({
                       key={qty}
                       type="button"
                       onClick={() => setSlotsBooked(qty)}
-                      className={`min-h-[42px] rounded-xl text-xs font-semibold border transition-colors ${
+                      className={`min-h-[44px] rounded-xl text-xs font-semibold border transition-colors ${
                         slotsBooked === qty
                           ? 'bg-gradient-to-r from-red-600 to-orange-500 text-white border-transparent'
                           : 'bg-[#141418] border-zinc-700 text-zinc-300 hover:border-zinc-500'
@@ -254,7 +254,7 @@ export function JoinMatchModal({
                             prev.map((v, idx) => (idx === i ? e.target.value : v))
                           )
                         }
-                        className="w-full min-h-[38px] px-3 bg-[#141418] border border-zinc-700 rounded-xl text-xs text-white font-mono-num"
+                        className="w-full min-h-[44px] px-3 bg-[#141418] border border-zinc-700 rounded-xl text-base sm:text-xs text-white font-mono-num"
                       />
                     ))}
                   </div>
@@ -343,10 +343,10 @@ export function JoinMatchModal({
                   onClose();
                   onGoToWallet();
                 }}
-                className="w-full min-h-[48px] bg-orange-500 text-zinc-950 font-semibold text-sm rounded-xl flex items-center justify-center gap-2"
+                className="w-full min-h-[48px] px-4 py-2.5 bg-orange-500 text-zinc-950 font-semibold text-sm rounded-xl flex items-center justify-center gap-2 text-center leading-snug"
               >
-                <Wallet className="w-4 h-4" />
-                Insufficient Wallet Balance (Need ₹{totalFee}) — Open Wallet
+                <Wallet className="w-4 h-4 shrink-0" />
+                <span>Insufficient Balance (Need ₹{totalFee}) — Open Wallet</span>
               </button>
             ) : (
               <button

@@ -11,8 +11,6 @@ services:
         value: production
       - key: DATA_DIR
         value: /var/data/jkesports
-      - key: YOUPI_AMOUNT_UNIT
-        value: paise
       - key: MERCHANT_UPI_ID
         value: mir-mohsin@ptyes
       - key: MERCHANT_UPI_NAME
@@ -25,16 +23,6 @@ services:
         sync: false
       - key: SESSION_SECRET
         generateValue: true
-      - key: YOUPI_BASE_URL
-        sync: false
-      - key: YOUPI_MERCHANT_ID
-        sync: false
-      - key: YOUPI_MERCHANT_API_KEY
-        sync: false
-      - key: YOUPI_WEBHOOK_SECRET
-        sync: false
-      - key: YOUPI_LIVE_ENABLED
-        sync: false
     disk:
       name: jkesports-data
       mountPath: /var/data

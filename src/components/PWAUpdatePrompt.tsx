@@ -82,7 +82,7 @@ export function PWAUpdatePrompt() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-20 md:bottom-5 right-4 z-50 flex items-center gap-2.5 rounded-xl bg-[#141418] border border-orange-500/60 px-4 py-2.5 text-xs font-semibold text-orange-200 shadow-xl shadow-black/60"
+      className="fixed bottom-20 md:bottom-5 left-4 sm:left-auto right-4 z-50 flex items-center gap-2.5 rounded-xl bg-[#141418] border border-orange-500/60 px-4 py-2.5 text-xs font-semibold text-orange-200 shadow-xl shadow-black/60"
     >
       <RefreshCw className="w-3.5 h-3.5 text-orange-400 animate-spin shrink-0" />
       <span>Updating JK ESPORTS to the latest version...</span>

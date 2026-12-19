@@ -131,7 +131,7 @@ export function ProfilePage({
   };
 
   return (
-    <div className="space-y-6 pb-8 max-w-3xl animate-jk-in">
+    <div className="space-y-6 pb-8 max-w-3xl mx-auto animate-jk-in">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3.5 min-w-0">
           {profile.photoURL ? (
@@ -154,7 +154,8 @@ export function ProfilePage({
               {!isAdmin && <LevelBadge level={profile.playerLevel} size="sm" />}
             </div>
             <p className="text-sm text-zinc-400 mt-0.5 truncate">
-              {profile.email || profile.mobileNumber} · Persistent Google Session
+              {profile.email || profile.mobileNumber} ·{' '}
+              {profile.authProvider === 'google' ? 'Persistent Google Session' : 'Persistent Account Session'}
             </p>
             <p className="text-[11px] font-mono-num text-zinc-500 mt-0.5 truncate">
               UID: {profile.uid}
@@ -164,7 +165,7 @@ export function ProfilePage({
 
         <button
           onClick={() => void logout()}
-          className="min-h-[44px] px-4 bg-[#141418] border border-zinc-800 text-xs font-semibold text-zinc-300 rounded-xl inline-flex items-center gap-2 hover:text-white"
+          className="w-full sm:w-auto justify-center min-h-[44px] px-4 bg-[#141418] border border-zinc-800 text-xs font-semibold text-zinc-300 rounded-xl inline-flex items-center gap-2 hover:text-white"
         >
           <LogOut className="w-4 h-4" />
           Sign Out
@@ -221,7 +222,7 @@ export function ProfilePage({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-xs font-medium text-zinc-400 mb-1.5">
-              Google Email (Read-only)
+              {profile.authProvider === 'google' ? 'Google Email (Read-only)' : 'Account Email (Read-only)'}
             </label>
             <input
               type="email"
@@ -369,7 +370,7 @@ export function ProfilePage({
                           </span>
                         )}
                       </div>
-                      <p className="text-[11px] font-mono-num text-zinc-400 mt-0.5">
+                      <p className="text-[11px] font-mono-num text-zinc-400 mt-0.5 break-words">
                         Network: {s.ipMasked} · Last active {formatIstDateTime(new Date(s.lastActiveMs))}
                       </p>
                     </div>
@@ -380,7 +381,7 @@ export function ProfilePage({
                       type="button"
                       disabled={revokingId === s.sessionId}
                       onClick={() => void handleRevoke(s.sessionId, false)}
-                      className="min-h-[40px] px-3.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold text-zinc-200 shrink-0"
+                      className="min-h-[44px] px-4 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold text-zinc-200 shrink-0 w-full sm:w-auto"
                     >
                       {revokingId === s.sessionId
                         ? 'Revoking...'

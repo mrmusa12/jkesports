@@ -11,11 +11,25 @@
     --accent-blue: #3B82F6;
   }
 
+  html {
+    overflow-x: clip;
+    -webkit-text-size-adjust: 100%;
+  }
+
   body {
     font-family: var(--font-sans);
     background-color: #09090B;
     color: #F4F4F5;
-    overflow-x: hidden;
+    overflow-x: clip;
+  }
+
+  /* Prevent automatic zoom on input focus in iOS Safari */
+  @media (max-width: 639px) {
+    input:not([type='checkbox']):not([type='radio']),
+    select,
+    textarea {
+      font-size: 16px;
+    }
   }
 
   h1, h2, h3, .font-display {

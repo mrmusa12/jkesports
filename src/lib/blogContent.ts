@@ -36,7 +36,7 @@ export const BLOG_ARTICLES: FullBlogArticle[] = [
         heading: 'Step 2: Manage Your ₹ INR Wallet & Referral Rewards',
         paragraphs: [
           'JK ESPORTS operates strictly in Indian Rupees (₹ INR). Inside Wallet, view your existing ₹ INR balance, verified match winnings, and ₹50 referral bonuses in a transparent account ledger.',
-          'Online deposit gateways are currently disabled; verified winnings starting from ₹101 can be withdrawn directly to your saved UPI ID.',
+          'Add funds (₹30–₹1,000) directly via UPI QR or UPI ID (mir-mohsin@ptyes) and submit your UTR for admin verification. Verified winnings starting from ₹101 can be withdrawn directly to your saved UPI ID.',
         ],
       },
       {

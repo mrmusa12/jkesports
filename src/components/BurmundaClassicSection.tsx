@@ -64,7 +64,7 @@ export function BurmundaClassicSection({
               key={m}
               type="button"
               onClick={() => setQuickMode(m)}
-              className={`min-h-[42px] px-4 rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 ${
+              className={`min-h-[44px] px-4 rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 ${
                 quickMode === m
                   ? 'bg-gradient-to-r from-red-600 to-orange-500 text-white border-transparent'
                   : 'bg-[#141418] border-zinc-800 text-zinc-300 hover:border-zinc-700'
