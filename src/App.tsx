@@ -382,8 +382,19 @@ function ArenaShell() {
   useEffect(() => {
     if (typeof window === 'undefined' || typeof EventSource === 'undefined') return;
     let source: EventSource | null = null;
+    let openedOnce = false;
     try {
       source = new EventSource('/api/tournaments/stream');
+      source.addEventListener('open', () => {
+        if (openedOnce) {
+          void loadArenaData(true);
+          if (activeUid) {
+            void loadJoined();
+          }
+        } else {
+          openedOnce = true;
+        }
+      });
       source.addEventListener('matches_updated', () => {
         void loadArenaData(true);
         if (activeUid) {

@@ -1606,11 +1606,21 @@ async function startServer() {
   });
 
   app.post('/api/payment-bridge/pair', (req, res) => {
+    if (!checkRateLimit(req.ip || 'local')) {
+      res.status(429).json({ error: 'Too many pairing attempts. Wait a minute and try again.' });
+      return;
+    }
     const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
     const label = typeof req.body?.deviceLabel === 'string' ? req.body.deviceLabel.trim().slice(0, 80) : 'Android device';
     if (!/^\d{6}$/.test(code)) { res.status(400).json({ error: 'Enter the 6-digit pairing code.' }); return; }
     const state = readPaymentBridgeState();
-    if (!state.pairingCodeHash || Date.now() > state.pairingCodeExpiresAtMs || hashBridgeSecret(code) !== state.pairingCodeHash) {
+    const candidateBuf = Buffer.from(hashBridgeSecret(code), 'hex');
+    const storedBuf = state.pairingCodeHash ? Buffer.from(state.pairingCodeHash, 'hex') : Buffer.alloc(0);
+    const codeMatches =
+      storedBuf.length > 0 &&
+      candidateBuf.length === storedBuf.length &&
+      crypto.timingSafeEqual(candidateBuf, storedBuf);
+    if (!state.pairingCodeHash || Date.now() > state.pairingCodeExpiresAtMs || !codeMatches) {
       res.status(401).json({ error: 'Pairing code is invalid or expired. Generate a new code in the admin panel.' }); return;
     }
     const token = crypto.randomBytes(32).toString('base64url');
@@ -1627,7 +1637,12 @@ async function startServer() {
     const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
     if (!token) { res.status(401).json({ error: 'Device token required.' }); return; }
     const state = readPaymentBridgeState();
-    const device = state.devices.find((item) => !item.revoked && item.tokenHash === hashBridgeSecret(token));
+    const tokenBuf = Buffer.from(hashBridgeSecret(token), 'hex');
+    const device = state.devices.find((item) => {
+      if (item.revoked || !item.tokenHash) return false;
+      const storedBuf = Buffer.from(item.tokenHash, 'hex');
+      return storedBuf.length === tokenBuf.length && crypto.timingSafeEqual(storedBuf, tokenBuf);
+    });
     if (!device) { res.status(401).json({ error: 'Device token is invalid or revoked.' }); return; }
     const body = req.body || {};
     const eventId = typeof body.eventId === 'string' ? body.eventId.slice(0, 128) : '';
@@ -1746,7 +1761,9 @@ async function startServer() {
     '/home': '/',
     '/matches': '/free-fire-india-tournaments',
     '/rules': '/terms-and-conditions',
+    '/terms': '/terms-and-conditions',
     '/support': '/contact-us',
+    '/contact': '/contact-us',
     '/about': '/about-us',
   };
   app.get(Object.keys(aliasRedirects), (req, res) => {
@@ -2365,7 +2382,7 @@ async function startServer() {
           id: makeServerId('dep'),
           userId: verified.uid,
           userName: user.displayName,
-          amount,
+          amount: amtCheck.normalizedAmount,
           utrNumber,
           referenceNote: `JKES-UPI-${utrNumber.slice(-8)}`,
           merchantUpiId: merchantCfg.upiId,
@@ -4391,9 +4408,17 @@ async function startServer() {
     }
     const list = await withTournamentLock(() => {
       const state = readTournamentState();
-      return state.participants
-        .filter((p) => p.uid === verified.uid)
-        .sort((a, b) => (b.joinedAtMs || 0) - (a.joinedAtMs || 0));
+      const byMatch = new Map<string, (typeof state.participants)[number]>();
+      for (const p of state.participants) {
+        if (p.uid !== verified.uid || !p.matchId) continue;
+        const prev = byMatch.get(p.matchId);
+        if (!prev || (p.joinedAtMs || 0) >= (prev.joinedAtMs || 0)) {
+          byMatch.set(p.matchId, p);
+        }
+      }
+      return Array.from(byMatch.values()).sort(
+        (a, b) => (b.joinedAtMs || 0) - (a.joinedAtMs || 0)
+      );
     });
     res.json({ participants: list });
   });

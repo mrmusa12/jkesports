@@ -2292,16 +2292,24 @@ export async function getUserJoinedMatches(uid: string): Promise<MatchParticipan
             participants?: Array<Partial<StoredParticipant> & { uid: string; matchId: string }>;
           };
           if (Array.isArray(data.participants)) {
-            let changed = false;
+            const otherParticipants = db.participants.filter((p) => p.uid !== uid);
+            const freshByMatch = new Map<string, StoredParticipant>();
             for (const sp of data.participants) {
-              if (sp && sp.uid === uid && sp.matchId) {
-                upsertLocalParticipant(db, sp);
-                changed = true;
+              if (!sp || sp.uid !== uid || !sp.matchId) continue;
+              const prev = freshByMatch.get(sp.matchId);
+              if (!prev || (sp.joinedAtMs || 0) >= (prev.joinedAtMs || 0)) {
+                const tempDb: LocalDbState = { ...db, participants: otherParticipants.slice() };
+                upsertLocalParticipant(tempDb, sp);
+                const normalized = tempDb.participants.find(
+                  (p: StoredParticipant) => p.uid === uid && p.matchId === sp.matchId
+                );
+                if (normalized) {
+                  freshByMatch.set(sp.matchId, normalized);
+                }
               }
             }
-            if (changed) {
-              saveDb(db);
-            }
+            db.participants = [...Array.from(freshByMatch.values()), ...otherParticipants];
+            saveDb(db);
           }
         }
       } catch {
@@ -2310,8 +2318,15 @@ export async function getUserJoinedMatches(uid: string): Promise<MatchParticipan
     }
   }
 
-  return db.participants
-    .filter((p) => p.uid === uid)
+  const deduped = new Map<string, StoredParticipant>();
+  for (const p of db.participants) {
+    if (p.uid !== uid || !p.matchId) continue;
+    const prev = deduped.get(p.matchId);
+    if (!prev || (p.joinedAtMs || 0) >= (prev.joinedAtMs || 0)) {
+      deduped.set(p.matchId, p);
+    }
+  }
+  return Array.from(deduped.values())
     .sort((a, b) => (b.joinedAtMs || 0) - (a.joinedAtMs || 0))
     .map(toParticipant);
 }

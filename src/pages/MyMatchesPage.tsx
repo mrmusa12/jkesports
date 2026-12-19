@@ -51,12 +51,13 @@ export function MyMatchesPage({
     if (!profile) return;
     joinedMatches.forEach((jm) => {
       const m = matchById.get(jm.matchId);
+      const cached = secretsMap[m?.id || ''];
       if (
         m &&
         m.hasRoomCredentials &&
         m.status !== 'cancelled' &&
         nowMs >= (m.unlockAt?.toMillis?.() || 0) &&
-        !secretsMap[m.id]
+        (!cached || cached === 'locked')
       ) {
         void handleCheckRoom(m.id);
       }
