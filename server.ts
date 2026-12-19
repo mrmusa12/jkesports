@@ -5228,19 +5228,26 @@ self.addEventListener('activate', (event) => {
       })();
     }
 
-    // Serve AdSense authorization directly from the source public directory.
-    // This keeps /ads.txt available even if static build asset handling changes.
+    // Serve AdSense authorization from the project public directory or built assets.
+    // In production, server.ts may run from a compiled directory, so do not rely on
+    // SERVER_ROOT_DIR alone to locate the source public folder.
     app.get('/ads.txt', (_req, res) => {
-      const adsTxtPath = path.join(SERVER_ROOT_DIR, 'public', 'ads.txt');
-      if (!fs.existsSync(adsTxtPath)) {
+      const adsTxtCandidates = [
+        path.resolve(process.cwd(), 'public', 'ads.txt'),
+        path.resolve(SERVER_ROOT_DIR, 'public', 'ads.txt'),
+        path.resolve(distDir, 'ads.txt'),
+      ];
+      const adsTxtPath = adsTxtCandidates.find((candidate) => fs.existsSync(candidate));
+      if (!adsTxtPath) {
+        console.error('[JK ESPORTS] ads.txt not found. Checked:', adsTxtCandidates);
         res.status(404).type('text/plain').send('AdSense ads.txt file not found.');
         return;
       }
       res
         .status(200)
-        .type('text/plain')
+        .type('text/plain; charset=utf-8')
         .set({ 'Cache-Control': 'public, max-age=300' })
-        .send(fs.readFileSync(adsTxtPath, 'utf8').trim() + '\\n');
+        .send(fs.readFileSync(adsTxtPath, 'utf8').trim() + '\n');
     });
 
     app.use(
