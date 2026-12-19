@@ -1724,6 +1724,7 @@ async function startServer() {
       p.startsWith('/api/') ||
       p.startsWith('/__/') ||
       p.startsWith('/.well-known/') ||
+      p === '/ads.txt' ||
       p === '/googlec4c3b88a8a379e77.html'
     ) {
       next();
@@ -1774,6 +1775,12 @@ async function startServer() {
   });
 
   // --- Technical SEO Endpoints ---
+
+  app.get('/ads.txt', (_req, res) => {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.status(200).send('google.com, pub-7484562473857629, DIRECT, f08c47fec0942fa0\n');
+  });
 
   app.get('/robots.txt', (_req, res) => {
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');

@@ -93,7 +93,7 @@ export default defineConfig(() => {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff2}'],
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [
-            /^\/(?:api\/|__\/|assets\/|sitemap\.xml$|robots\.txt$|googlec4c3b88a8a379e77\.html$|offline\.html$|manifest\.json$|manifest\.webmanifest$|sw\.js$|registerSW\.js$|og-banner\.jpg$|favicon\.ico$|favicon\.png$|apple-touch-icon\.png$|pwa-.*\.png$)/,
+            /^\/(?:api\/|__\/|assets\/|ads\.txt$|sitemap\.xml$|robots\.txt$|googlec4c3b88a8a379e77\.html$|offline\.html$|manifest\.json$|manifest\.webmanifest$|sw\.js$|registerSW\.js$|og-banner\.jpg$|favicon\.ico$|favicon\.png$|apple-touch-icon\.png$|pwa-.*\.png$)/,
           ],
           runtimeCaching: [
             {
