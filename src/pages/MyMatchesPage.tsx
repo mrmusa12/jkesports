@@ -86,15 +86,15 @@ export function MyMatchesPage({
 
   if (!profile) {
     return (
-      <div className="py-12 text-center space-y-4">
-        <KeyRound className="w-10 h-10 text-orange-400 mx-auto" />
-        <h2 className="font-display text-2xl font-bold text-white">Sign in to View Joined Matches</h2>
-        <p className="text-sm text-zinc-400 max-w-sm mx-auto">
+      <div className="py-8 text-center space-y-2.5">
+        <KeyRound className="w-8 h-8 text-orange-400 mx-auto" />
+        <h2 className="font-display text-xl font-bold text-white">Sign in to View Joined Matches</h2>
+        <p className="text-[11px] text-zinc-400 max-w-xs mx-auto">
           Your custom room IDs, passwords, countdown timers, and match results appear here.
         </p>
         <button
           onClick={() => setAuthModalOpen(true)}
-          className="min-h-[48px] px-6 bg-gradient-to-r from-red-600 to-orange-500 text-white font-semibold text-sm rounded-xl"
+          className="h-9 px-5 bg-gradient-to-r from-red-600 to-orange-500 text-white font-semibold text-[12px] rounded-lg"
         >
           Sign In
         </button>
@@ -112,53 +112,55 @@ export function MyMatchesPage({
   });
 
   return (
-    <div className="space-y-8 pb-8">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-3xl font-bold text-white">My Matches</h1>
-          <p className="text-sm text-zinc-400 mt-1">
-            Room ID &amp; Password unlock 10 minutes before match time
+    <div className="space-y-2.5 pb-4">
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h1 className="font-display text-[20px] sm:text-2xl font-bold text-white leading-tight">
+            My Rooms
+          </h1>
+          <p className="text-[11px] text-zinc-400 truncate">
+            Room ID &amp; Password unlock 10 mins before start
           </p>
         </div>
         <button
           onClick={() => setReportOpen((v) => !v)}
-          className="min-h-[44px] px-4 bg-[#141418] border border-zinc-800 text-xs font-semibold text-zinc-200 rounded-xl inline-flex items-center gap-2 hover:border-zinc-700"
+          className="h-8 px-2.5 bg-[#141418] border border-zinc-800 text-[11px] font-medium text-zinc-200 rounded-lg inline-flex items-center gap-1.5 hover:border-zinc-700 whitespace-nowrap shrink-0"
         >
-          <Flag className="w-4 h-4 text-red-400" />
-          Report Hacker / Issue
+          <Flag className="w-3.5 h-3.5 text-red-400" />
+          Report
         </button>
       </div>
 
       {reportOpen && (
         <form
           onSubmit={handleSubmitReport}
-          className="p-4 sm:p-5 rounded-2xl bg-[#141418] border border-zinc-800 space-y-4 min-w-0"
+          className="p-2.5 sm:p-3 rounded-[11px] bg-[#141418] border border-zinc-800 space-y-2 min-w-0"
         >
           <div className="flex items-center justify-between gap-2">
-            <h3 className="font-display text-xl font-bold text-white">Report Player or Issue</h3>
+            <h3 className="font-display text-[15px] font-bold text-white">Report Player or Issue</h3>
             <button
               type="button"
               onClick={() => setReportOpen(false)}
-              className="min-h-[44px] px-3 rounded-lg text-xs font-semibold text-zinc-400 hover:text-white"
+              className="h-7 px-2 rounded text-[11px] font-medium text-zinc-400 hover:text-white"
             >
               Cancel
             </button>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
             <input
               type="text"
               required
               placeholder="Suspected Player FF UID"
               value={reportedUid}
               onChange={(e) => setReportedUid(e.target.value)}
-              className="min-h-[44px] px-3.5 bg-zinc-900 border border-zinc-800 rounded-xl text-base sm:text-sm text-white font-mono-num"
+              className="h-9 px-2.5 bg-zinc-900 border border-zinc-800 rounded-lg text-[12px] text-white font-mono-num"
             />
             <input
               type="text"
               placeholder="Match Title (optional)"
               value={reportMatchTitle}
               onChange={(e) => setReportMatchTitle(e.target.value)}
-              className="min-h-[44px] px-3.5 bg-zinc-900 border border-zinc-800 rounded-xl text-base sm:text-sm text-white"
+              className="h-9 px-2.5 bg-zinc-900 border border-zinc-800 rounded-lg text-[12px] text-white"
             />
           </div>
           <textarea
@@ -167,12 +169,12 @@ export function MyMatchesPage({
             placeholder="Describe hacking, low level account, or teaming evidence..."
             value={reportReason}
             onChange={(e) => setReportReason(e.target.value)}
-            className="w-full p-3.5 bg-zinc-900 border border-zinc-800 rounded-xl text-base sm:text-sm text-white"
+            className="w-full p-2.5 bg-zinc-900 border border-zinc-800 rounded-lg text-[12px] text-white"
           />
-          {reportFeedback && <p className="text-xs text-orange-400">{reportFeedback}</p>}
+          {reportFeedback && <p className="text-[11px] text-orange-400">{reportFeedback}</p>}
           <button
             type="submit"
-            className="w-full sm:w-auto min-h-[44px] px-5 bg-red-600 text-white text-xs font-semibold rounded-xl"
+            className="w-full sm:w-auto h-8 px-4 bg-red-600 text-white text-[12px] font-semibold rounded-lg"
           >
             Submit Report
           </button>
@@ -180,24 +182,22 @@ export function MyMatchesPage({
       )}
 
       {/* Upcoming Joined Matches */}
-      <section className="space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="font-display text-xl font-bold text-white">
-            Upcoming Rooms{upcomingJoins.length > 0 ? ` (${upcomingJoins.length})` : ''}
-          </h2>
-        </div>
+      <section className="space-y-1.5">
+        <h2 className="font-display text-[15px] font-bold text-white">
+          Upcoming Rooms{upcomingJoins.length > 0 ? ` (${upcomingJoins.length})` : ''}
+        </h2>
         {upcomingJoins.length === 0 ? (
-          <div className="p-8 rounded-2xl bg-[#141418] border border-zinc-800 text-center space-y-3">
-            <p className="text-sm text-zinc-400">You haven&apos;t joined an upcoming match yet.</p>
+          <div className="p-5 rounded-[11px] bg-[#141418] border border-zinc-800 text-center space-y-2">
+            <p className="text-[11px] text-zinc-400">You haven&apos;t joined an upcoming match yet.</p>
             <button
               onClick={() => onNavigate('matches')}
-              className="min-h-[44px] px-5 bg-gradient-to-r from-red-600 to-orange-500 text-white text-xs font-semibold rounded-xl"
+              className="h-8 px-4 bg-gradient-to-r from-red-600 to-orange-500 text-white text-[12px] font-semibold rounded-lg"
             >
-              Browse Today&apos;s Matches
+              Browse Matches
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
             {upcomingJoins.map((jm) => {
               const m = matchById.get(jm.matchId);
               const schedMs = m?.scheduledAt?.toMillis?.() || 0;
@@ -208,92 +208,92 @@ export function MyMatchesPage({
               return (
                 <div
                   key={jm.matchId}
-                  className="p-5 rounded-2xl bg-[#141418] border border-zinc-800 space-y-4"
+                  className="p-2.5 sm:p-3 rounded-[11px] bg-[#141418] border border-zinc-800 space-y-2 min-w-0"
                 >
-                  <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start justify-between gap-2 min-w-0">
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs text-orange-400 font-medium">
+                      <p className="text-[10px] text-orange-400 font-medium truncate">
                         {jm.matchType} · {jm.rewardType === 'per_kill' ? 'Per Kill' : 'Top Prize'} ·
-                        Joined ✅ ({jm.slotsBooked || 1} slot{(jm.slotsBooked || 1) > 1 ? 's' : ''})
+                        Joined ({jm.slotsBooked || 1})
                       </p>
-                      <h3 className="font-display text-xl font-bold text-white mt-0.5 break-words">
+                      <h3 className="font-display text-[15px] font-bold text-white leading-tight truncate">
                         {jm.matchTitle}
                       </h3>
                       {m && schedMs > 0 && (
-                        <p className="text-xs text-zinc-400 mt-1">
+                        <p className="text-[10px] text-zinc-400 truncate">
                           {formatIstDateTime(m.scheduledAt.toDate())}
                         </p>
                       )}
                     </div>
                     <InrAmount
                       amount={jm.totalPaid || jm.entryFee}
-                      className="text-sm font-bold text-zinc-200 shrink-0 tabular-nums"
+                      className="text-[12px] font-semibold text-zinc-200 shrink-0 tabular-nums"
                     />
                   </div>
 
                   {m && (
-                    <div className="p-4 rounded-xl bg-zinc-900 border border-zinc-800 space-y-2.5">
+                    <div className="p-2 rounded-lg bg-zinc-900 border border-zinc-800 space-y-1.5">
                       {!isUnlockedTime ? (
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 text-xs text-zinc-300">
-                            <Lock className="w-4 h-4 text-orange-400 shrink-0" />
-                            <span>Room ID available in</span>
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 text-[11px] text-zinc-300">
+                            <Lock className="w-3.5 h-3.5 text-orange-400 shrink-0" />
+                            <span>Room ID unlocks in</span>
                           </div>
-                          <span className="font-mono-num text-base font-bold text-orange-400">
+                          <span className="font-mono-num text-[13px] font-bold text-orange-400">
                             {formatCountdown(unlockMs, nowMs)}
                           </span>
                         </div>
                       ) : !m.hasRoomCredentials ? (
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-amber-300">
-                          <span>Match starting in {formatCountdown(schedMs, nowMs)}</span>
-                          <span>Waiting for admin to post Room ID...</span>
+                        <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] text-amber-300">
+                          <span>Starts in {formatCountdown(schedMs, nowMs)}</span>
+                          <span>Waiting for admin Room ID...</span>
                         </div>
                       ) : secretState && typeof secretState === 'object' ? (
-                        <div className="space-y-2.5">
-                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-400 font-semibold">
-                            <span>Room Credentials Unlocked</span>
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2 text-[10px] text-emerald-400 font-semibold">
+                            <span>Room Unlocked</span>
                             <span>Starts in {formatCountdown(schedMs, nowMs)}</span>
                           </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            <div className="p-2.5 rounded-lg bg-[#141418] border border-zinc-800 flex items-center justify-between gap-2 min-w-0">
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <div className="px-2 py-1.5 rounded-md bg-[#141418] border border-zinc-800 flex items-center justify-between gap-1.5 min-w-0">
                               <div className="min-w-0">
-                                <p className="text-[11px] text-zinc-500">Room ID</p>
-                                <p className="font-mono-num text-sm font-bold text-white break-all">
+                                <p className="text-[9px] text-zinc-500">Room ID</p>
+                                <p className="font-mono-num text-[12px] font-bold text-white truncate">
                                   {secretState.roomId}
                                 </p>
                               </div>
                               <button
                                 onClick={() => copyText(`id-${m.id}`, secretState.roomId)}
-                                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg bg-zinc-800 text-zinc-200 hover:bg-zinc-700 shrink-0"
+                                className="h-7 w-7 flex items-center justify-center rounded bg-zinc-800 text-zinc-200 hover:bg-zinc-700 shrink-0"
                                 aria-label="Copy Room ID"
                               >
-                                <Copy className="w-4 h-4" />
+                                <Copy className="w-3.5 h-3.5" />
                               </button>
                             </div>
-                            <div className="p-2.5 rounded-lg bg-[#141418] border border-zinc-800 flex items-center justify-between gap-2 min-w-0">
+                            <div className="px-2 py-1.5 rounded-md bg-[#141418] border border-zinc-800 flex items-center justify-between gap-1.5 min-w-0">
                               <div className="min-w-0">
-                                <p className="text-[11px] text-zinc-500">Password</p>
-                                <p className="font-mono-num text-sm font-bold text-white break-all">
+                                <p className="text-[9px] text-zinc-500">Password</p>
+                                <p className="font-mono-num text-[12px] font-bold text-white truncate">
                                   {secretState.roomPassword}
                                 </p>
                               </div>
                               <button
                                 onClick={() => copyText(`pw-${m.id}`, secretState.roomPassword)}
-                                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg bg-zinc-800 text-zinc-200 hover:bg-zinc-700 shrink-0"
+                                className="h-7 w-7 flex items-center justify-center rounded bg-zinc-800 text-zinc-200 hover:bg-zinc-700 shrink-0"
                                 aria-label="Copy Room Password"
                               >
-                                <Copy className="w-4 h-4" />
+                                <Copy className="w-3.5 h-3.5" />
                               </button>
                             </div>
                           </div>
                           {copiedKey.endsWith(m.id) && (
-                            <p className="text-[11px] text-emerald-400">Copied to clipboard</p>
+                            <p className="text-[10px] text-emerald-400">Copied</p>
                           )}
                         </div>
                       ) : (
                         <button
                           onClick={() => void handleCheckRoom(m.id)}
-                          className="w-full min-h-[44px] bg-orange-500 text-zinc-950 font-semibold text-xs rounded-xl"
+                          className="w-full h-8 bg-orange-500 text-zinc-950 font-semibold text-[11px] rounded-lg"
                         >
                           Reveal Room ID &amp; Password
                         </button>
@@ -301,9 +301,9 @@ export function MyMatchesPage({
                     </div>
                   )}
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
-                    <span>FF UID: <span className="font-mono-num text-zinc-300">{jm.ffUid}</span></span>
-                    <span>Mobile: <span className="font-mono-num text-zinc-300">{jm.mobileNumber}</span></span>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-zinc-500">
+                    <span>UID: <span className="font-mono-num text-zinc-300">{jm.ffUid}</span></span>
+                    <span>Mob: <span className="font-mono-num text-zinc-300">{jm.mobileNumber}</span></span>
                   </div>
                 </div>
               );
@@ -313,45 +313,44 @@ export function MyMatchesPage({
       </section>
 
       {/* Past Joined Matches */}
-      <section className="space-y-4">
-        <h2 className="font-display text-xl font-bold text-white">
-          Past Matches &amp; Results{pastJoins.length > 0 ? ` (${pastJoins.length})` : ''}
+      <section className="space-y-1.5">
+        <h2 className="font-display text-[15px] font-bold text-white">
+          Past Matches{pastJoins.length > 0 ? ` (${pastJoins.length})` : ''}
         </h2>
         {pastJoins.length === 0 ? (
-          <p className="text-sm text-zinc-500">No completed or cancelled matches yet.</p>
+          <p className="text-[11px] text-zinc-500">No completed or cancelled matches yet.</p>
         ) : (
-          <div className="space-y-3">
+          <div className="rounded-[11px] bg-[#141418] border border-zinc-800 divide-y divide-zinc-800/70 overflow-hidden">
             {pastJoins.map((jm) => {
               const m = matchById.get(jm.matchId);
               return (
                 <div
                   key={jm.matchId}
-                  className="p-4 rounded-2xl bg-[#141418] border border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  className="px-2.5 py-2 flex items-center justify-between gap-2 min-w-0"
                 >
-                  <div>
-                    <p className="text-sm font-semibold text-white">
-                      {jm.matchTitle} · {jm.matchType} ({jm.slotsBooked || 1} slot
-                      {(jm.slotsBooked || 1) > 1 ? 's' : ''})
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[11px] font-semibold text-white truncate">
+                      {jm.matchTitle} · {jm.matchType} ({jm.slotsBooked || 1})
                     </p>
-                    <p className="text-xs text-zinc-400 mt-0.5">
+                    <p className="text-[10px] text-zinc-400 truncate">
                       {m?.status === 'cancelled'
-                        ? 'Cancelled · Entry Refunded'
+                        ? 'Cancelled · Refunded'
                         : jm.rewardType === 'per_kill'
-                        ? `Confirmed Kills: ${jm.confirmedKills || 0}`
+                        ? `Kills: ${jm.confirmedKills || 0}`
                         : jm.resultPosition > 0
-                        ? `Finished #${jm.resultPosition}`
-                        : 'Completed · Result recorded'}
+                        ? `Rank #${jm.resultPosition}`
+                        : 'Completed'}
                     </p>
                   </div>
-                  <div className="flex items-center gap-3">
+                  <div className="shrink-0">
                     {jm.prizeWon > 0 ? (
-                      <span className="inline-flex items-center gap-1.5 text-sm font-bold text-emerald-400">
-                        <Trophy className="w-4 h-4" />
-                        Won <InrAmount amount={jm.prizeWon} />
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400">
+                        <Trophy className="w-3 h-3" />
+                        <InrAmount amount={jm.prizeWon} />
                       </span>
                     ) : (
-                      <span className="text-xs text-zinc-500">
-                        {jm.paymentStatus === 'refunded' ? 'Refunded' : 'Participated'}
+                      <span className="text-[10px] text-zinc-500">
+                        {jm.paymentStatus === 'refunded' ? 'Refunded' : 'Played'}
                       </span>
                     )}
                   </div>

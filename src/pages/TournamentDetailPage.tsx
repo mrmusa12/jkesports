@@ -7,6 +7,7 @@ import {
   CalendarClock,
   Check,
   CheckCircle2,
+  ChevronDown,
   Crosshair,
   Gamepad2,
   Lock,
@@ -61,7 +62,7 @@ export function TournamentDetailPage({
   const fillPct = Math.min(100, Math.round((match.slotsFilled / Math.max(1, match.maxSlots)) * 100));
   const isPerKill = match.rewardType === 'per_kill';
 
-  const top1 = Math.max(0, Math.round(match.fixedPrizes?.[1] ?? 0));
+  const top1 = Math.max(0, Math.round(match.fixedPrizes?.[1] ?? match.prizePool ?? 0));
   const top2 = Math.max(0, Math.round(match.fixedPrizes?.[2] ?? 0));
   const top3 = Math.max(0, Math.round(match.fixedPrizes?.[3] ?? 0));
 
@@ -80,7 +81,7 @@ export function TournamentDetailPage({
   const relatedMatches = useMemo(
     () =>
       allMatches
-        .filter((m) => m.id !== match.id && m.status !== 'cancelled')
+        .filter((m) => m.id !== match.id && !m.isHidden && m.status !== 'cancelled')
         .slice(0, 3),
     [allMatches, match.id]
   );
@@ -128,71 +129,53 @@ export function TournamentDetailPage({
   const statusText = isJoined
     ? displayStatus === 'ongoing'
       ? `LIVE · Joined (${joinedBooking?.slotsBooked || 1})`
-      : `Joined (${joinedBooking?.slotsBooked || 1} slot${(joinedBooking?.slotsBooked || 1) > 1 ? 's' : ''})`
+      : `Joined (${joinedBooking?.slotsBooked || 1})`
     : displayStatus === 'ongoing'
-    ? 'LIVE · Ongoing Match'
+    ? 'LIVE'
     : regState === 'cancelled'
     ? 'Cancelled'
     : regState === 'completed'
     ? 'Completed'
     : regState === 'full'
-    ? 'Lobby Full · Awaiting Start'
+    ? 'Lobby Full'
     : regState === 'paused'
-    ? 'Registration Paused'
+    ? 'Paused'
     : regState === 'closed'
-    ? 'Registration Closed'
+    ? 'Closed'
     : regState === 'locked'
-    ? 'Coming Soon · Sequential Unlock'
+    ? 'Locked · Sequential'
     : extraInfo.activeInWindow
-    ? 'Registration Open (+10m Extra Time)'
-    : 'Registration Open';
+    ? 'Open (+10m)'
+    : 'Open';
+
+  const navClick = (href: string) => (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    onNavigateUrl(href);
+  };
 
   return (
-    <div className="space-y-8 pb-10">
-      {/* Breadcrumbs */}
-      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
-        <a
-          href="/"
-          onClick={(e) => {
-            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-            e.preventDefault();
-            onNavigateUrl('/');
-          }}
-          className="hover:text-orange-400 transition-colors"
-        >
+    <div className="space-y-2.5 pb-4">
+      {/* Compact Breadcrumbs */}
+      <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[10px] text-zinc-400 overflow-x-auto jk-scrollbar-none whitespace-nowrap">
+        <a href="/" onClick={navClick('/')} className="hover:text-orange-400">
           Home
         </a>
         <span className="text-zinc-600">/</span>
-        <a
-          href="/free-fire-india-tournaments"
-          onClick={(e) => {
-            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-            e.preventDefault();
-            onNavigateUrl('/free-fire-india-tournaments');
-          }}
-          className="hover:text-orange-400 transition-colors"
-        >
+        <a href="/free-fire-india-tournaments" onClick={navClick('/free-fire-india-tournaments')} className="hover:text-orange-400">
           Tournaments
         </a>
         <span className="text-zinc-600">/</span>
-        <a
-          href={modeHubHref}
-          onClick={(e) => {
-            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-            e.preventDefault();
-            onNavigateUrl(modeHubHref);
-          }}
-          className="hover:text-orange-400 transition-colors"
-        >
+        <a href={modeHubHref} onClick={navClick(modeHubHref)} className="hover:text-orange-400">
           {match.matchType}
         </a>
         <span className="text-zinc-600">/</span>
-        <span className="text-zinc-200 font-medium truncate max-w-[260px]">{match.title}</span>
+        <span className="text-zinc-200 font-medium truncate max-w-[180px]">{match.title}</span>
       </nav>
 
-      {/* Hero Header Card */}
-      <section className="rounded-2xl overflow-hidden bg-[#141418] border border-zinc-800 grid grid-cols-1 lg:grid-cols-12">
-        <div className="lg:col-span-5 relative aspect-[16/10] lg:aspect-auto bg-zinc-950">
+      {/* Compact Hero Header Card */}
+      <section className="rounded-[11px] overflow-hidden bg-[#141418] border border-zinc-800 grid grid-cols-1 lg:grid-cols-12">
+        <div className="lg:col-span-4 relative h-28 sm:h-36 lg:h-auto lg:min-h-[180px] bg-zinc-950">
           <img
             src={artworkSrc}
             alt={`${match.title} Free Fire India ${match.matchType} custom room tournament banner`}
@@ -204,94 +187,89 @@ export function TournamentDetailPage({
             className="w-full h-full object-cover object-top"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-[#141418] via-black/35 to-black/20" />
-          <div className="absolute top-3 left-3 flex flex-wrap gap-2">
-            <span className="px-2.5 py-1 rounded-lg bg-black/80 border border-orange-500/40 text-orange-300 text-xs font-semibold inline-flex items-center gap-1.5">
-              {isPerKill ? <Crosshair className="w-3.5 h-3.5" /> : <Trophy className="w-3.5 h-3.5" />}
-              {isPerKill ? 'Per Kill Match' : 'Top 1 · 2 · 3 Prize'}
+          <div className="absolute top-2 left-2 right-2 flex flex-wrap items-center justify-between gap-1.5">
+            <span className="px-2 py-0.5 rounded-md bg-black/80 border border-orange-500/40 text-orange-300 text-[10px] font-semibold inline-flex items-center gap-1">
+              {isPerKill ? <Crosshair className="w-3 h-3" /> : <Trophy className="w-3 h-3" />}
+              {isPerKill ? 'Per Kill' : 'Top Prize'}
             </span>
-            <span className="px-2.5 py-1 rounded-lg bg-black/80 border border-zinc-700 text-zinc-200 text-xs font-semibold">
+            <span className="px-2 py-0.5 rounded-md bg-black/80 border border-zinc-700 text-zinc-200 text-[10px] font-semibold">
               {statusText}
             </span>
           </div>
         </div>
 
-        <div className="lg:col-span-7 p-4 sm:p-8 flex flex-col justify-between gap-5 min-w-0">
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-orange-400 font-semibold">
+        <div className="lg:col-span-8 p-3 sm:p-4 flex flex-col justify-between gap-2.5 min-w-0">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-orange-400 font-semibold">
               <span className="inline-flex items-center gap-1">
-                <Gamepad2 className="w-4 h-4" /> Free Fire India
+                <Gamepad2 className="w-3 h-3" /> Free Fire India
               </span>
               <span className="text-zinc-600">·</span>
-              <span>{match.matchType} Custom Room</span>
+              <span>{match.matchType}</span>
               <span className="text-zinc-600">·</span>
               <span>{match.mapName}</span>
             </div>
 
-            <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-white leading-tight">
-              {match.title} – Free Fire India {match.matchType}
+            <h1 className="font-display text-[19px] sm:text-2xl font-bold text-white leading-tight">
+              {match.title} – {match.matchType}
             </h1>
 
-            <p className="text-sm text-zinc-300 leading-relaxed">
-              Official JK ESPORTS {match.matchType} competition on {match.mapName} scheduled in
-              Indian Standard Time (IST). {prizeSummary}. Open to verified Level 30+ players across
-              India &amp; Jammu &amp; Kashmir.
+            <p className="text-[11px] sm:text-xs text-zinc-300 leading-snug line-clamp-2">
+              {prizeSummary}. Level 30+ mobile-only custom room on {match.mapName} in IST.
             </p>
 
             {!indexable && (
-              <div className="p-3 rounded-xl bg-amber-950/35 border border-amber-700/40 text-xs text-amber-200 flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-                <span>
-                  This tournament record is cancelled and marked noindex; browse active rooms for open
-                  custom lobbies.
-                </span>
+              <div className="p-2 rounded-lg bg-amber-950/35 border border-amber-700/40 text-[10px] text-amber-200 flex items-center gap-1.5">
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <span>Cancelled tournament record (noindex). Browse active rooms for open lobbies.</span>
               </div>
             )}
           </div>
 
-          {/* Core Stats Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-            <div className="p-3 rounded-xl bg-zinc-900/90 border border-zinc-800">
-              <p className="text-zinc-500">Entry Fee</p>
-              <p className="font-mono-num text-base font-bold text-white mt-0.5">
+          {/* Tight 4-Cell Stats Grid */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px]">
+            <div className="p-2 rounded-lg bg-zinc-900/90 border border-zinc-800">
+              <p className="text-[10px] text-zinc-500">Entry Fee</p>
+              <p className="font-mono-num text-[12px] font-semibold text-white">
                 {match.entryFee <= 0 ? 'Free' : `₹${match.entryFee}`}
-                {match.matchType !== 'Solo' && match.entryFee > 0 ? '/player' : ''}
+                {match.matchType !== 'Solo' && match.entryFee > 0 ? '/pl' : ''}
               </p>
             </div>
-            <div className="p-3 rounded-xl bg-zinc-900/90 border border-zinc-800">
-              <p className="text-zinc-500">{isPerKill ? 'Per Kill Rate' : 'Total Prize Pool'}</p>
-              <p className="font-mono-num text-base font-bold text-orange-400 mt-0.5">
+            <div className="p-2 rounded-lg bg-zinc-900/90 border border-zinc-800">
+              <p className="text-[10px] text-zinc-500">{isPerKill ? 'Per Kill' : 'Prize Pool'}</p>
+              <p className="font-mono-num text-[12px] font-semibold text-orange-400">
                 {isPerKill
                   ? `₹${match.perKillReward}/kill`
                   : `₹${Math.max(0, Math.round(match.prizePool || top1 + top2 + top3)).toLocaleString('en-IN')}`}
               </p>
             </div>
-            <div className="p-3 rounded-xl bg-zinc-900/90 border border-zinc-800">
-              <p className="text-zinc-500">Schedule (IST)</p>
-              <p className="font-mono-num text-xs font-bold text-zinc-100 mt-1">
+            <div className="p-2 rounded-lg bg-zinc-900/90 border border-zinc-800">
+              <p className="text-[10px] text-zinc-500">Schedule (IST)</p>
+              <p className="font-mono-num text-[10px] font-semibold text-zinc-100 leading-tight mt-0.5 truncate">
                 {formatIstDateTime(match.scheduledAt.toDate())}
               </p>
             </div>
-            <div className="p-3 rounded-xl bg-zinc-900/90 border border-zinc-800">
-              <p className="text-zinc-500">Slots</p>
-              <p className="font-mono-num text-base font-bold text-emerald-400 mt-0.5">
+            <div className="p-2 rounded-lg bg-zinc-900/90 border border-zinc-800">
+              <p className="text-[10px] text-zinc-500">Slots</p>
+              <p className="font-mono-num text-[12px] font-semibold text-emerald-400">
                 {match.slotsFilled}/{match.maxSlots}
               </p>
             </div>
           </div>
 
-          {/* Slot Progress + Action CTA */}
-          <div className="space-y-3 pt-1">
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-zinc-400 inline-flex items-center gap-1.5">
-                  <Users className="w-3.5 h-3.5 text-zinc-500" />
-                  Registration Availability
+          {/* Slot Progress + Action Row */}
+          <div className="space-y-2">
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[10px]">
+                <span className="text-zinc-400 inline-flex items-center gap-1">
+                  <Users className="w-3 h-3 text-zinc-500" />
+                  Availability
                 </span>
                 <span className="font-mono-num text-zinc-200 font-medium">
-                  {availableSlots} slot{availableSlots === 1 ? '' : 's'} remaining
+                  {availableSlots} left
                 </span>
               </div>
-              <div className="h-2 w-full bg-zinc-800 rounded-full overflow-hidden">
+              <div className="h-1.5 w-full bg-zinc-800 rounded-full overflow-hidden">
                 <div
                   className="h-full bg-gradient-to-r from-red-600 to-orange-500 rounded-full"
                   style={{ width: `${fillPct}%` }}
@@ -299,89 +277,84 @@ export function TournamentDetailPage({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2">
               {isJoined ? (
                 <button
                   type="button"
                   onClick={() => onNavigateUrl('/my-matches')}
-                  className="w-full sm:w-auto min-h-[48px] px-6 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-semibold text-sm inline-flex items-center justify-center gap-2 hover:bg-emerald-500/20"
+                  className="flex-1 sm:flex-initial h-9 px-4 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-semibold text-[12px] inline-flex items-center justify-center gap-1.5 hover:bg-emerald-500/20"
                 >
-                  <Check className="w-4 h-4 shrink-0" />
-                  Joined — View Room ID &amp; Password
+                  <Check className="w-3.5 h-3.5 shrink-0" />
+                  View Room Credentials
                 </button>
               ) : regState === 'open' && displayStatus !== 'ongoing' ? (
                 <button
                   type="button"
                   onClick={() => onJoinClick(match)}
-                  className="w-full sm:w-auto min-h-[48px] px-6 rounded-xl bg-gradient-to-r from-red-600 to-orange-500 text-white font-semibold text-sm hover:opacity-95"
+                  className="flex-1 sm:flex-initial h-9 px-4 rounded-lg bg-gradient-to-r from-red-600 to-orange-500 text-white font-semibold text-[12px] hover:opacity-95"
                 >
-                  JOIN MATCH · {match.entryFee === 0 ? 'Free' : `₹${match.entryFee}`}
-                  {match.matchType !== 'Solo' && match.entryFee > 0 ? '/player' : ''}
+                  Join · {match.entryFee === 0 ? 'Free' : `₹${match.entryFee}`}
+                  {match.matchType !== 'Solo' && match.entryFee > 0 ? '/pl' : ''}
                 </button>
               ) : (
                 <button
                   type="button"
                   disabled
-                  className="w-full sm:w-auto min-h-[48px] px-6 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-400 font-semibold text-sm cursor-not-allowed inline-flex items-center justify-center gap-2"
+                  className="flex-1 sm:flex-initial h-9 px-4 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-400 font-semibold text-[12px] cursor-not-allowed inline-flex items-center justify-center gap-1.5"
                 >
-                  {regState === 'locked' && <Lock className="w-4 h-4 shrink-0" />}
+                  {regState === 'locked' && <Lock className="w-3.5 h-3.5 shrink-0" />}
                   {statusText}
                 </button>
               )}
 
               <a
                 href={modeHubHref}
-                onClick={(e) => {
-                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-                  e.preventDefault();
-                  onNavigateUrl(modeHubHref);
-                }}
-                className="w-full sm:w-auto min-h-[46px] px-5 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-200 text-xs font-semibold inline-flex items-center justify-center gap-2 hover:border-zinc-600"
+                onClick={navClick(modeHubHref)}
+                className="h-9 px-3 rounded-lg bg-zinc-900 border border-zinc-700 text-zinc-200 text-[11px] font-medium inline-flex items-center gap-1 hover:border-zinc-600 whitespace-nowrap shrink-0"
               >
-                <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
-                All {match.matchType} Tournaments
+                <ArrowLeft className="w-3 h-3 shrink-0" />
+                {match.matchType}
               </a>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Prize Distribution & Schedule Breakdown */}
-      <section className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        <div className="p-6 rounded-2xl bg-[#141418] border border-zinc-800 space-y-4">
-          <h2 className="font-display text-2xl font-bold text-white flex items-center gap-2">
-            <Trophy className="w-5 h-5 text-amber-400" />
-            Prize Pool &amp; Distribution (₹ INR)
+      {/* Prize Distribution + Collapsible Rules */}
+      <section className="grid grid-cols-1 md:grid-cols-2 gap-2">
+        <div className="p-3 rounded-[11px] bg-[#141418] border border-zinc-800 space-y-2">
+          <h2 className="font-display text-[15px] font-bold text-white flex items-center gap-1.5">
+            <Trophy className="w-4 h-4 text-amber-400" />
+            Prize Breakdown (₹ INR)
           </h2>
 
           {isPerKill ? (
-            <div className="p-4 rounded-xl bg-orange-950/30 border border-orange-500/35 space-y-2 text-sm text-zinc-200">
+            <div className="p-2.5 rounded-lg bg-orange-950/30 border border-orange-500/30 text-[11px] text-zinc-200 space-y-1">
               <p className="font-semibold text-orange-300">
-                Per-Kill Payout: ₹{match.perKillReward} per verified elimination
+                ₹{match.perKillReward} per verified elimination
               </p>
-              <p className="text-xs text-zinc-300 leading-relaxed">
-                Your payout is calculated strictly as <strong>Verified Kills × ₹{match.perKillReward}</strong>.
-                Score 5 kills to earn ₹{(match.perKillReward * 5).toLocaleString('en-IN')}, or 10 kills to earn ₹
-                {(match.perKillReward * 10).toLocaleString('en-IN')} credited directly to your wallet.
+              <p className="text-zinc-300 leading-snug">
+                5 kills = ₹{(match.perKillReward * 5).toLocaleString('en-IN')} · 10 kills = ₹
+                {(match.perKillReward * 10).toLocaleString('en-IN')} credited to wallet.
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-3 gap-3">
-              <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/35 text-center space-y-1">
-                <p className="text-xs font-bold text-amber-300">1st Place</p>
-                <p className="font-mono-num text-lg font-extrabold text-white">
+            <div className="grid grid-cols-3 gap-1.5 text-center">
+              <div className="p-2 rounded-lg bg-amber-500/10 border border-amber-500/35">
+                <p className="text-[10px] font-semibold text-amber-300">1st Place</p>
+                <p className="font-mono-num text-[13px] font-bold text-white">
                   {top1 > 0 ? `₹${top1.toLocaleString('en-IN')}` : '—'}
                 </p>
               </div>
-              <div className="p-3.5 rounded-xl bg-zinc-900 border border-zinc-700 text-center space-y-1">
-                <p className="text-xs font-bold text-zinc-200">2nd Place</p>
-                <p className="font-mono-num text-lg font-extrabold text-white">
+              <div className="p-2 rounded-lg bg-zinc-900 border border-zinc-700">
+                <p className="text-[10px] font-semibold text-zinc-200">2nd Place</p>
+                <p className="font-mono-num text-[13px] font-bold text-white">
                   {top2 > 0 ? `₹${top2.toLocaleString('en-IN')}` : '—'}
                 </p>
               </div>
-              <div className="p-3.5 rounded-xl bg-orange-950/30 border border-orange-800/40 text-center space-y-1">
-                <p className="text-xs font-bold text-orange-300">3rd Place</p>
-                <p className="font-mono-num text-lg font-extrabold text-white">
+              <div className="p-2 rounded-lg bg-orange-950/30 border border-orange-800/40">
+                <p className="text-[10px] font-semibold text-orange-300">3rd Place</p>
+                <p className="font-mono-num text-[13px] font-bold text-white">
                   {top3 > 0 ? `₹${top3.toLocaleString('en-IN')}` : '—'}
                 </p>
               </div>
@@ -389,155 +362,113 @@ export function TournamentDetailPage({
           )}
 
           {match.prizeBreakdown && (
-            <p className="text-xs text-zinc-400 leading-relaxed">{match.prizeBreakdown}</p>
+            <p className="text-[10px] text-zinc-400 leading-snug">{match.prizeBreakdown}</p>
           )}
         </div>
 
-        <div className="p-6 rounded-2xl bg-[#141418] border border-zinc-800 space-y-4">
-          <h2 className="font-display text-2xl font-bold text-white flex items-center gap-2">
-            <ShieldCheck className="w-5 h-5 text-emerald-400" />
-            Eligibility, Rules &amp; Room Timing
-          </h2>
-          <ul className="space-y-2.5 text-xs sm:text-sm text-zinc-300 list-disc pl-5">
-            <li>
-              <strong>Free Fire Account Level 30+:</strong> Mandatory check in waiting lobby. Sub-Level 30
-              accounts are kicked without refund.
-            </li>
-            <li>
-              <strong>Team Structure:</strong> {match.matchType} ({match.playersPerTeam} player
-              {match.playersPerTeam > 1 ? 's' : ''} per team, max {match.maxSlotsPerUser} slot
-              {match.maxSlotsPerUser > 1 ? 's' : ''} per booking).
-            </li>
-            <li>
-              <strong>Room ID &amp; Password Unlock:</strong> Automatically revealed in{' '}
-              <span className="text-orange-300 font-semibold">My Matches</span> exactly 10 minutes
-              before match start ({formatIstDateTime(match.unlockAt.toDate())}).
-            </li>
-            <li>
-              <strong>Anti-Cheat Zero Tolerance:</strong> Hacks, headshot panels, emulator bypass, or Solo
-              teaming leads to permanent ban with zero refund.
-            </li>
-          </ul>
-          <div className="flex flex-wrap gap-3 text-xs pt-1">
-            <a
-              href="/terms-and-conditions"
-              onClick={(e) => {
-                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-                e.preventDefault();
-                onNavigateUrl('/terms-and-conditions');
-              }}
-              className="text-orange-400 hover:underline font-semibold"
-            >
-              Read Full Tournament Rules
-            </a>
-            <a
-              href="/refund-policy"
-              onClick={(e) => {
-                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-                e.preventDefault();
-                onNavigateUrl('/refund-policy');
-              }}
-              className="text-zinc-300 hover:text-orange-400 underline"
-            >
-              Refund Policy
-            </a>
+        <details className="group rounded-[11px] bg-[#141418] border border-zinc-800 overflow-hidden" open>
+          <summary className="px-3 py-2.5 flex items-center justify-between gap-2 cursor-pointer list-none select-none [&::-webkit-details-marker]:hidden">
+            <span className="font-display text-[15px] font-bold text-white flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-emerald-400" />
+              Rules &amp; Room Unlock
+            </span>
+            <ChevronDown className="w-4 h-4 text-zinc-400 transition-transform group-open:rotate-180" />
+          </summary>
+          <div className="px-3 pb-3 pt-1 border-t border-zinc-800/80 space-y-1.5">
+            <ul className="space-y-1 text-[11px] text-zinc-300 list-disc pl-4 leading-snug">
+              <li>Level 30+ Free Fire accounts only (mobile only).</li>
+              <li>
+                {match.matchType} · {match.playersPerTeam} player{match.playersPerTeam > 1 ? 's' : ''}/team · max{' '}
+                {match.maxSlotsPerUser} slot{match.maxSlotsPerUser > 1 ? 's' : ''}/booking.
+              </li>
+              <li>
+                Room ID unlocks 10 mins before start ({formatIstDateTime(match.unlockAt.toDate())}).
+              </li>
+              <li>Zero tolerance for hacks, panels, emulators, or teaming.</li>
+            </ul>
+            <div className="flex flex-wrap gap-3 text-[10px] pt-1">
+              <a href="/terms-and-conditions" onClick={navClick('/terms-and-conditions')} className="text-orange-400 hover:underline font-semibold">
+                Full Rules
+              </a>
+              <a href="/refund-policy" onClick={navClick('/refund-policy')} className="text-zinc-300 hover:text-orange-400 underline">
+                Refund Policy
+              </a>
+            </div>
           </div>
-        </div>
+        </details>
       </section>
 
       {/* Historical / Verified Match Results when available */}
       {(match.status === 'completed' || matchWinners.length > 0 || match.winnersSummary) && (
-        <section className="p-6 rounded-2xl bg-[#141418] border border-emerald-800/40 space-y-4">
+        <section className="p-3 rounded-[11px] bg-[#141418] border border-emerald-800/40 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="font-display text-2xl font-bold text-white flex items-center gap-2">
-              <Award className="w-5 h-5 text-emerald-400" />
-              Verified Match Results
+            <h2 className="font-display text-[15px] font-bold text-white flex items-center gap-1.5">
+              <Award className="w-4 h-4 text-emerald-400" />
+              Verified Results
             </h2>
-            <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-300">
-              <CheckCircle2 className="w-4 h-4" /> Admin Verified
+            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-300">
+              <CheckCircle2 className="w-3.5 h-3.5" /> Verified
             </span>
           </div>
 
           {match.winnersSummary && (
-            <p className="text-sm text-emerald-200 bg-emerald-950/35 border border-emerald-800/40 rounded-xl px-4 py-3">
+            <p className="text-[11px] text-emerald-200 bg-emerald-950/35 border border-emerald-800/40 rounded-lg px-2.5 py-1.5">
               {match.winnersSummary}
             </p>
           )}
 
-          {matchWinners.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {matchWinners.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
               {matchWinners.map((w) => (
                 <div
                   key={w.id}
-                  className="p-4 rounded-xl bg-zinc-900/90 border border-zinc-800 flex items-center justify-between gap-3"
+                  className="p-2 rounded-lg bg-zinc-900/90 border border-zinc-800 flex items-center justify-between gap-2"
                 >
                   <div className="min-w-0">
-                    <p className="text-xs font-bold text-amber-400">Rank #{w.position}</p>
-                    <p className="text-sm font-semibold text-white truncate">{w.playerName}</p>
+                    <p className="text-[10px] font-bold text-amber-400">Rank #{w.position}</p>
+                    <p className="text-[11px] font-semibold text-white truncate">{w.playerName}</p>
                   </div>
-                  <InrAmount amount={w.prizeAmount} className="text-base font-bold text-emerald-400" />
+                  <InrAmount amount={w.prizeAmount} className="text-[12px] font-bold text-emerald-400" />
                 </div>
               ))}
             </div>
-          ) : (
-            <p className="text-xs text-zinc-400">
-              Match completed — detailed verified winners appear on{' '}
-              <a
-                href="/tournament-results"
-                onClick={(e) => {
-                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-                  e.preventDefault();
-                  onNavigateUrl('/tournament-results');
-                }}
-                className="text-orange-400 hover:underline"
-              >
-                Tournament Results
-              </a>
-              .
-            </p>
           )}
         </section>
       )}
 
-      {/* Related Tournaments (Crawlable Internal Links) */}
+      {/* Related Tournaments */}
       {relatedMatches.length > 0 && (
-        <section className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-display text-2xl font-bold text-white flex items-center gap-2">
-              <CalendarClock className="w-5 h-5 text-orange-400 shrink-0" />
-              More Free Fire India Rooms Today
+        <section className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-display text-[15px] font-bold text-white flex items-center gap-1.5">
+              <CalendarClock className="w-4 h-4 text-orange-400 shrink-0" />
+              More Rooms Today
             </h2>
             <a
               href="/free-fire-india-tournaments"
-              onClick={(e) => {
-                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-                e.preventDefault();
-                onNavigateUrl('/free-fire-india-tournaments');
-              }}
-              className="min-h-[40px] text-xs font-semibold text-orange-400 hover:text-orange-300 inline-flex items-center gap-1"
+              onClick={navClick('/free-fire-india-tournaments')}
+              className="text-[11px] font-semibold text-orange-400 hover:text-orange-300 inline-flex items-center gap-0.5"
             >
-              View All <ArrowRight className="w-3.5 h-3.5" />
+              View All <ArrowRight className="w-3 h-3" />
             </a>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
             {relatedMatches.map((rm) => {
               const rmPath = getTournamentPath(rm);
               return (
                 <a
                   key={rm.id}
                   href={rmPath}
-                  onClick={(e) => {
-                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-                    e.preventDefault();
-                    onNavigateUrl(rmPath);
-                  }}
-                  className="p-4 rounded-xl bg-[#141418] border border-zinc-800 hover:border-orange-500/50 transition-colors space-y-1.5"
+                  onClick={navClick(rmPath)}
+                  className="p-2.5 rounded-[11px] bg-[#141418] border border-zinc-800 hover:border-orange-500/50 transition-colors"
                 >
-                  <p className="text-[11px] font-semibold text-orange-400">
-                    {rm.matchType} · ₹{rm.entryFee} Entry
+                  <p className="text-[10px] font-semibold text-orange-400">
+                    {rm.matchType} · ₹{rm.entryFee}
                   </p>
-                  <h3 className="font-display text-lg font-bold text-white truncate">{rm.title}</h3>
-                  <p className="text-xs text-zinc-400">
+                  <h3 className="font-display text-[14px] font-bold text-white truncate">
+                    {rm.title}
+                  </h3>
+                  <p className="text-[10px] text-zinc-400 truncate">
                     {formatIstDateTime(rm.scheduledAt.toDate())}
                   </p>
                 </a>
@@ -547,7 +478,7 @@ export function TournamentDetailPage({
         </section>
       )}
 
-      <aside className="p-4 rounded-xl bg-zinc-900/60 border border-zinc-800 text-xs text-zinc-400">
+      <aside className="p-2.5 rounded-[11px] bg-zinc-900/60 border border-zinc-800 text-[10px] text-zinc-400 leading-snug">
         {OFFICIAL_NON_AFFILIATION_NOTICE}
       </aside>
     </div>

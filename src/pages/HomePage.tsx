@@ -90,7 +90,7 @@ export function HomePage({
 }: HomePageProps) {
   const { settings, profile, setAuthModalOpen } = useAuth();
   const [heroError, setHeroError] = useState(false);
-  const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
+  const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(null);
   const [champBanner, setChampBanner] = useState<{
     config: ChampionshipConfig;
     daysRemaining: number;
@@ -127,7 +127,6 @@ export function HomePage({
   const liveMatches = visibleMatches.filter((m) => m.status === 'live');
   const upcomingMatches = visibleMatches.filter((m) => m.status === 'upcoming');
   const burmundaMatches = activeMatches;
-  const otherMatches: TournamentMatch[] = [];
 
   const homeFaqs = [
     {
@@ -157,10 +156,10 @@ export function HomePage({
   ];
 
   return (
-    <div className="space-y-12 pb-8">
-      {/* Hero Banner */}
-      <section className="relative rounded-2xl overflow-hidden border border-zinc-800 bg-[#141418]">
-        <div className="relative min-h-[340px] sm:min-h-[410px] flex items-end">
+    <div className="space-y-3 pb-4">
+      {/* Compact Hero Banner */}
+      <section className="relative rounded-[11px] overflow-hidden border border-zinc-800 bg-[#141418]">
+        <div className="relative min-h-[144px] sm:min-h-[178px] flex items-end">
           {!heroError ? (
             <img
               src={ASSETS.heroBanner}
@@ -172,38 +171,37 @@ export function HomePage({
               fetchPriority="high"
               referrerPolicy="no-referrer"
               onError={() => setHeroError(true)}
-              className="absolute inset-0 w-full h-full object-cover"
+              className="absolute inset-0 w-full h-full object-cover object-center"
             />
           ) : (
             <div className="absolute inset-0 bg-gradient-to-br from-red-950/60 via-zinc-950 to-orange-950/40" />
           )}
-          <div className="absolute inset-0 bg-gradient-to-t from-[#09090B] via-[#09090B]/75 to-black/30" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#09090B] via-[#09090B]/78 to-black/35" />
 
-          <div className="relative z-10 p-4 sm:p-8 lg:p-10 max-w-3xl space-y-4 w-full min-w-0">
-            <div className="flex items-center gap-3">
+          <div className="relative z-10 p-3 sm:p-4 max-w-3xl space-y-2 w-full min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
               <img
                 src={ASSETS.brandLogo}
                 alt="JK ESPORTS Free Fire India Emblem"
-                width={52}
-                height={52}
+                width={32}
+                height={32}
                 loading="eager"
                 decoding="async"
                 referrerPolicy="no-referrer"
-                className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl object-cover border border-orange-500/40 shrink-0"
+                className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg object-cover border border-orange-500/40 shrink-0"
               />
-              <p className="text-xs sm:text-sm font-medium text-orange-400">
-                India &amp; Jammu &amp; Kashmir · Daily IST Custom Rooms · ₹ INR Payouts
+              <p className="text-[10px] sm:text-[11px] font-medium text-orange-400 truncate">
+                India &amp; J&amp;K · Daily IST Custom Rooms · ₹ INR Payouts
               </p>
             </div>
-            <h1 className="font-display text-3xl sm:text-5xl lg:text-6xl font-extrabold text-white leading-[1.04] [text-wrap:balance]">
+            <h1 className="font-display text-[20px] sm:text-3xl font-bold text-white leading-[1.08] [text-wrap:balance]">
               {SEO_PAGES['/'].h1}
             </h1>
-            <p className="text-sm sm:text-base text-zinc-300 max-w-2xl leading-relaxed">
-              Independent Free Fire India custom room platform hosting daily Solo, Duo, Squad, and
-              Per-Kill lobbies in IST. Fast ₹ INR wallet payouts, moderator-verified results, and
-              strict Level 30+ mobile-only fair play.
+            <p className="text-[11px] sm:text-xs text-zinc-300 max-w-2xl leading-snug line-clamp-2">
+              Daily Solo, Duo, Squad, Lone Wolf &amp; Clash Squad lobbies in IST with ₹ INR wallet
+              payouts, verified results, and Level 30+ mobile-only fair play.
             </p>
-            <div className="flex flex-wrap items-center gap-3 pt-2">
+            <div className="flex flex-wrap items-center gap-2 pt-0.5">
               <button
                 type="button"
                 onClick={() => {
@@ -214,15 +212,15 @@ export function HomePage({
                     onNavigate('/free-fire-india-tournaments');
                   }
                 }}
-                className="w-full sm:w-auto min-h-[48px] px-6 bg-gradient-to-r from-red-600 to-orange-500 text-white font-semibold text-sm rounded-xl inline-flex items-center justify-center gap-2 hover:opacity-95 active:scale-[0.99] transition-all whitespace-nowrap"
+                className="h-[34px] px-3.5 bg-gradient-to-r from-red-600 to-orange-500 text-white font-semibold text-[12px] rounded-lg inline-flex items-center justify-center gap-1.5 hover:opacity-95 active:scale-[0.99] transition-all whitespace-nowrap"
               >
-                <span>Join Today&apos;s Match</span>
-                <ArrowRight className="w-4 h-4 shrink-0" />
+                <span>Join Match</span>
+                <ArrowRight className="w-3.5 h-3.5 shrink-0" />
               </button>
               <HomeLink
                 href="/how-to-join"
                 onNavigate={onNavigate}
-                className="w-full sm:w-auto min-h-[48px] px-6 bg-zinc-900/90 border border-zinc-700 text-zinc-100 font-semibold text-sm rounded-xl hover:bg-zinc-800 hover:border-zinc-600 transition-colors inline-flex items-center justify-center whitespace-nowrap"
+                className="h-[34px] px-3.5 bg-zinc-900/90 border border-zinc-700 text-zinc-100 font-medium text-[12px] rounded-lg hover:bg-zinc-800 hover:border-zinc-600 transition-colors inline-flex items-center justify-center whitespace-nowrap"
               >
                 How It Works
               </HomeLink>
@@ -231,50 +229,91 @@ export function HomePage({
         </div>
       </section>
 
-      {/* Why JK ESPORTS Trust Bar */}
-      <section
-        aria-label="Why players trust JK ESPORTS"
-        className="rounded-2xl bg-[#141418] border border-zinc-800/90 grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-zinc-800/80"
+      {/* Compact Horizontal Category Chips (Crawlable Internal Links) */}
+      <nav
+        aria-label="Quick tournament categories"
+        className="flex items-center gap-1.5 overflow-x-auto jk-scrollbar-none"
       >
         {[
-          {
-            icon: ShieldCheck,
-            title: 'Fair Play & Anti-Cheat',
-            detail: 'Level 30+ mobile-only UID checks. Zero emulators or panels.',
-          },
-          {
-            icon: Wallet,
-            title: 'Transparent ₹ Payouts',
-            detail: 'Clear entry fees, ledger history, UPI payouts from ₹101.',
-          },
-          {
-            icon: Trophy,
-            title: 'Verified Results',
-            detail: 'Moderator-audited kills and winners. Zero fake statistics.',
-          },
-          {
-            icon: MessageCircle,
-            title: 'Fast Support',
-            detail: 'Daily IST help desk on WhatsApp, Telegram & email.',
-          },
-        ].map((item, idx) => {
-          const Icon = item.icon;
+          { href: '/solo-tournaments', label: 'Solo', icon: Users },
+          { href: '/duo-tournaments', label: 'Duo', icon: Users },
+          { href: '/squad-tournaments', label: 'Squad', icon: Trophy },
+          { href: '/per-kill-matches', label: 'Per Kill', icon: Crosshair },
+          { href: '/tournament-results', label: 'Results', icon: Award },
+          { href: '/leaderboard', label: 'Leaderboard', icon: Flame },
+        ].map((cat) => {
+          const Icon = cat.icon;
           return (
-            <div
-              key={item.title}
-              className={`p-4 sm:p-5 flex items-start gap-3 min-w-0 ${
-                idx % 2 === 1 ? 'border-l border-zinc-800/80 lg:border-l-0' : ''
-              }`}
+            <HomeLink
+              key={cat.href}
+              href={cat.href}
+              onNavigate={onNavigate}
+              className="h-8 px-2.5 rounded-lg bg-[#141418] border border-zinc-800 hover:border-orange-500/50 text-[11px] font-medium text-zinc-200 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
             >
-              <Icon className="w-5 h-5 text-orange-400 shrink-0 mt-0.5" />
-              <div className="min-w-0 space-y-0.5">
-                <p className="text-xs sm:text-sm font-semibold text-white">{item.title}</p>
-                <p className="text-[11px] sm:text-xs text-zinc-400 leading-snug">{item.detail}</p>
-              </div>
-            </div>
+              <Icon className="w-3.5 h-3.5 text-orange-400 shrink-0" />
+              {cat.label}
+            </HomeLink>
           );
         })}
-      </section>
+      </nav>
+
+      {/* Compact Onboarding Strip */}
+      {!profile ? (
+        <section className="px-3 py-2 rounded-[11px] bg-gradient-to-r from-zinc-900 via-[#141418] to-orange-950/25 border border-orange-500/30 flex items-center justify-between gap-2 min-w-0">
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold text-orange-400 truncate">
+              New Player? Start in 60s
+            </p>
+            <p className="text-[10px] text-zinc-300 truncate">
+              Sign in → Save Level 30+ FF UID → Join any room.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setAuthModalOpen(true)}
+            className="h-8 px-3 bg-gradient-to-r from-red-600 to-orange-500 text-white font-semibold text-[11px] rounded-lg whitespace-nowrap shrink-0"
+          >
+            Sign In Free
+          </button>
+        </section>
+      ) : !profile.profileCompleted ? (
+        <section className="px-3 py-2 rounded-[11px] bg-amber-950/30 border border-amber-700/50 flex items-center justify-between gap-2 min-w-0">
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold text-amber-400 truncate">
+              Complete Profile to Join
+            </p>
+            <p className="text-[10px] text-zinc-300 truncate">
+              Save your FF UID &amp; 10-digit WhatsApp number.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('/profile')}
+            className="h-8 px-3 bg-orange-500 text-zinc-950 font-semibold text-[11px] rounded-lg whitespace-nowrap shrink-0"
+          >
+            Complete
+          </button>
+        </section>
+      ) : profile.walletBalance < 30 ? (
+        <section className="px-3 py-2 rounded-[11px] bg-zinc-900/80 border border-orange-500/30 flex items-center justify-between gap-2 min-w-0">
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold text-orange-400 truncate">
+              Low Balance:{' '}
+              <InrAmount amount={profile.walletBalance} className="font-bold text-white" />
+            </p>
+            <p className="text-[10px] text-zinc-300 truncate">
+              Add funds via UPI to join ₹30+ rooms.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('/wallet')}
+            className="h-8 px-3 bg-gradient-to-r from-red-600 to-orange-500 text-white font-semibold text-[11px] rounded-lg whitespace-nowrap shrink-0"
+          >
+            Open Wallet
+          </button>
+        </section>
+      ) : null}
 
       {profile && profile.role !== 'admin' && (
         <LevelProgressCard
@@ -285,167 +324,29 @@ export function HomePage({
         />
       )}
 
-      {/* Easy Guided Next-Step Bar for Players */}
-      {!profile ? (
-        <section className="p-5 rounded-2xl bg-gradient-to-r from-zinc-900 via-[#141418] to-orange-950/30 border border-orange-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <p className="text-xs font-semibold uppercase tracking-wider text-orange-400">
-              New Player? Start in 60 Seconds
-            </p>
-            <p className="text-sm text-zinc-200">
-              1. Sign in with Google → 2. Save your Free Fire UID (Level 30+) → 3. Tap Join on any Free Fire India
-              room below.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setAuthModalOpen(true)}
-            className="min-h-[44px] px-5 bg-gradient-to-r from-red-600 to-orange-500 text-white font-semibold text-xs rounded-xl whitespace-nowrap shrink-0"
-          >
-            Sign In / Register Free
-          </button>
-        </section>
-      ) : !profile.profileCompleted ? (
-        <section className="p-5 rounded-2xl bg-amber-950/30 border border-amber-700/50 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <p className="text-xs font-semibold uppercase tracking-wider text-amber-400">
-              Step 1 of 2 · Complete Profile
-            </p>
-            <p className="text-sm text-zinc-200">
-              Save your numeric Free Fire UID and 10-digit mobile number to unlock match joining.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('/profile')}
-            className="min-h-[44px] px-5 bg-orange-500 text-zinc-950 font-semibold text-xs rounded-xl whitespace-nowrap shrink-0"
-          >
-            Complete Profile Now
-          </button>
-        </section>
-      ) : profile.walletBalance < 30 ? (
-        <section className="p-5 rounded-2xl bg-zinc-900/80 border border-orange-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <p className="text-xs font-semibold uppercase tracking-wider text-orange-400">
-              Step 2 · Wallet Balance Required
-            </p>
-            <p className="text-sm text-zinc-200">
-              Your wallet has{' '}
-              <InrAmount amount={profile.walletBalance} className="font-bold text-white" />. Rooms
-              require ₹30 or ₹60 wallet balance to join; view your wallet, referrals, or UPI payouts anytime.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('/wallet')}
-            className="min-h-[44px] px-5 bg-gradient-to-r from-red-600 to-orange-500 text-white font-semibold text-xs rounded-xl whitespace-nowrap shrink-0"
-          >
-            Open Wallet (₹)
-          </button>
-        </section>
-      ) : null}
-
-      {/* Dedicated Tournament Categories Quick Navigation (Crawlable Internal Links) */}
-      <section className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-end justify-between gap-2">
-          <div>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
-              Free Fire India Custom Room Categories
-            </h2>
-            <p className="text-sm text-zinc-400 mt-1">
-              Apne gaming style ke hisaab se Solo, Duo, Squad ya Per-Kill category chunein.
-            </p>
-          </div>
-          <HomeLink
-            href="/how-to-join"
-            onNavigate={onNavigate}
-            className="text-xs font-semibold text-orange-400 hover:text-orange-300 inline-flex items-center gap-1"
-          >
-            First time playing? Read How to Join <ArrowRight className="w-3.5 h-3.5" />
-          </HomeLink>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {[
-            {
-              href: '/solo-tournaments',
-              title: 'Solo Tournaments',
-              desc: '48-player individual custom rooms · Morning IST schedule · Per Kill & Top 1/2/3.',
-              icon: Users,
-            },
-            {
-              href: '/duo-tournaments',
-              title: 'Duo Tournaments',
-              desc: '24 two-player teams · Afternoon IST slots · Book 1 or 2 slots per player.',
-              icon: Users,
-            },
-            {
-              href: '/squad-tournaments',
-              title: 'Squad Tournaments',
-              desc: '12 four-player squads · Evening & night IST lobbies · Up to ₹2,000 Top 1 prize.',
-              icon: Trophy,
-            },
-            {
-              href: '/per-kill-matches',
-              title: 'Per Kill Matches',
-              desc: 'Earn ₹20 or ₹40 per verified elimination · Instant payout per confirmed kill.',
-              icon: Crosshair,
-            },
-          ].map((cat) => {
-            const Icon = cat.icon;
-            return (
-              <HomeLink
-                key={cat.href}
-                href={cat.href}
-                onNavigate={onNavigate}
-                className="p-5 rounded-2xl bg-[#141418] border border-zinc-800 hover:border-orange-500/50 transition-colors flex flex-col justify-between gap-3 group"
-              >
-                <div className="space-y-2.5">
-                  <div className="w-10 h-10 rounded-xl bg-orange-500/15 text-orange-400 flex items-center justify-center">
-                    <Icon className="w-5 h-5" />
-                  </div>
-                  <h3 className="font-display text-xl font-bold text-white group-hover:text-orange-300 transition-colors">
-                    {cat.title}
-                  </h3>
-                  <p className="text-xs text-zinc-400 leading-relaxed">{cat.desc}</p>
-                </div>
-                <span className="text-xs font-semibold text-orange-400 inline-flex items-center gap-1">
-                  Open Rooms <ArrowRight className="w-3.5 h-3.5" />
-                </span>
-              </HomeLink>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Live & Upcoming Free Fire India Tournaments Summary + BURMUNDA CLASSIC */}
-      <section id="live-custom-rooms" className="space-y-5 scroll-mt-20">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div>
-            <div className="flex flex-wrap items-center gap-2 mb-1.5 text-xs font-semibold">
-              <span className="px-2.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-emerald-300">
-                {liveMatches.length > 0
-                  ? `${liveMatches.length} Live Tournament${liveMatches.length > 1 ? 's' : ''}`
-                  : 'Live Lobbies Tracked in IST'}
+      {/* Live & Upcoming Custom Rooms */}
+      <section id="live-custom-rooms" className="space-y-2.5 scroll-mt-14">
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 mb-0.5 text-[10px] font-semibold">
+              <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 whitespace-nowrap">
+                {liveMatches.length > 0 ? `${liveMatches.length} Live` : 'IST Live'}
               </span>
-              <span className="px-2.5 py-0.5 rounded-md bg-orange-500/15 border border-orange-500/35 text-orange-300">
-                {upcomingMatches.length} Upcoming Match{upcomingMatches.length === 1 ? '' : 'es'}
+              <span className="px-1.5 py-0.5 rounded bg-orange-500/15 border border-orange-500/30 text-orange-300 whitespace-nowrap">
+                {upcomingMatches.length} Upcoming
               </span>
             </div>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
-              Upcoming &amp; Live Free Fire India Tournaments
+            <h2 className="font-display text-[17px] sm:text-xl font-bold text-white leading-tight truncate">
+              Upcoming &amp; Live Tournaments
             </h2>
-            <p className="text-sm text-zinc-400 mt-1">
-              Bermuda Classic (Per Kill &amp; Top Prize), Lone Wolf (1v1/2v2) &amp; Clash Squad Headshot Only (4v4)
-            </p>
           </div>
           <HomeLink
             href="/free-fire-india-tournaments"
             onNavigate={onNavigate}
-            className="min-h-[44px] px-3 text-sm font-semibold text-orange-400 hover:text-orange-300 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+            className="h-8 px-2 text-[11px] font-semibold text-orange-400 hover:text-orange-300 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
           >
-            All Tournaments
-            <ArrowRight className="w-4 h-4" />
+            All Matches
+            <ArrowRight className="w-3.5 h-3.5" />
           </HomeLink>
         </div>
 
@@ -460,16 +361,16 @@ export function HomePage({
         )}
 
         {liveMatches.length > 0 && (
-          <div className="p-4 sm:p-5 rounded-2xl bg-emerald-950/25 border border-emerald-600/40 space-y-4">
+          <div className="p-2.5 sm:p-3 rounded-[11px] bg-emerald-950/25 border border-emerald-600/40 space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="font-display text-xl font-bold text-emerald-300">
-                Live Custom Rooms Running Now
+              <h3 className="font-display text-[14px] font-bold text-emerald-300">
+                Live Custom Rooms Now
               </h3>
-              <span className="text-xs text-emerald-200 font-mono-num">
+              <span className="text-[10px] text-emerald-200 font-mono-num">
                 {liveMatches.length} Active
               </span>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 sm:gap-2">
               {liveMatches.map((m) => (
                 <MatchCard
                   key={`live-${m.id}`}
@@ -485,56 +386,35 @@ export function HomePage({
         )}
 
         {loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
             {[1, 2, 3].map((i) => (
               <div
                 key={i}
-                className="h-80 rounded-2xl bg-[#141418] border border-zinc-800 animate-pulse"
+                className="h-44 rounded-[11px] bg-[#141418] border border-zinc-800 animate-pulse"
               />
             ))}
           </div>
-        ) : burmundaMatches.length === 0 && otherMatches.length === 0 ? (
-          <div className="p-8 rounded-2xl bg-[#141418] border border-zinc-800 text-center space-y-3">
-            <Flame className="w-8 h-8 text-orange-500 mx-auto" />
-            <h3 className="font-display text-xl font-bold text-white">
+        ) : burmundaMatches.length === 0 ? (
+          <div className="p-5 rounded-[11px] bg-[#141418] border border-zinc-800 text-center space-y-1.5">
+            <Flame className="w-6 h-6 text-orange-500 mx-auto" />
+            <h3 className="font-display text-base font-bold text-white">
               Today&apos;s Schedule Preparing
             </h3>
-            <p className="text-sm text-zinc-400 max-w-md mx-auto">
-              Burmunda Classic rooms are published by our admin team. Check back shortly or view
-              Results.
+            <p className="text-[11px] text-zinc-400 max-w-md mx-auto">
+              Custom rooms are published by our admin team. Check back shortly or view Results.
             </p>
           </div>
         ) : (
-          <div className="space-y-8">
-            <BurmundaClassicSection
-              matches={burmundaMatches}
-              joinedMap={joinedMap}
-              onJoinClick={onJoinClick}
-              onViewRoomClick={() => onNavigate('/my-matches')}
-            />
-
-            {otherMatches.length > 0 && (
-              <div className="space-y-4">
-                <h3 className="font-display text-2xl font-bold text-white">Other Tournaments</h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                  {otherMatches.map((m) => (
-                    <MatchCard
-                      key={m.id}
-                      match={m}
-                      isJoined={joinedMatchIds.has(m.id)}
-                      joinedBooking={joinedMap.get(m.id)}
-                      onJoinClick={onJoinClick}
-                      onViewRoomClick={() => onNavigate('/my-matches')}
-                    />
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
+          <BurmundaClassicSection
+            matches={burmundaMatches}
+            joinedMap={joinedMap}
+            onJoinClick={onJoinClick}
+            onViewRoomClick={() => onNavigate('/my-matches')}
+          />
         )}
       </section>
 
-      {/* Match IST Timetable */}
+      {/* Compact IST Timetable */}
       <TimetableSection
         matches={visibleMatches}
         joinedMap={joinedMap}
@@ -542,367 +422,276 @@ export function HomePage({
         onViewRoomClick={() => onNavigate('/my-matches')}
       />
 
-      {/* Refer & Earn ₹50 Banner */}
-      <section className="p-5 sm:p-6 rounded-2xl bg-gradient-to-r from-[#141418] via-[#1a1314] to-orange-950/30 border border-orange-500/35 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-start gap-3.5">
-          <div className="w-11 h-11 rounded-xl bg-orange-500/15 border border-orange-500/30 text-orange-400 flex items-center justify-center shrink-0">
-            <Gift className="w-5 h-5" />
+      {/* Compact Refer + Championship 2-Column Row */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+        <section className="p-2.5 sm:p-3 rounded-[11px] bg-gradient-to-r from-[#141418] to-orange-950/25 border border-orange-500/30 flex items-center justify-between gap-2.5 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-orange-500/15 border border-orange-500/30 text-orange-400 flex items-center justify-center shrink-0">
+              <Gift className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="font-display text-[14px] sm:text-[15px] font-bold text-white leading-tight truncate">
+                Refer &amp; Earn ₹{REFERRAL_REWARD_INR}
+              </h2>
+              <p className="text-[10px] text-zinc-400 truncate">
+                Friend deposits ₹{REFERRAL_MIN_DEPOSIT}+ &amp; plays {REFERRAL_MIN_MATCHES} matches
+              </p>
+            </div>
           </div>
-          <div className="space-y-1">
-            <h2 className="font-display text-2xl font-bold text-white">
-              Refer &amp; Earn ₹{REFERRAL_REWARD_INR} per Valid Referral
-            </h2>
-            <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
-              Share your referral code. When a friend deposits ₹{REFERRAL_MIN_DEPOSIT}+ and joins{' '}
-              {REFERRAL_MIN_MATCHES} matches, ₹{REFERRAL_REWARD_INR} auto-credits directly to your
-              wallet.
-            </p>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => (profile ? onNavigate('/wallet') : setAuthModalOpen(true))}
-          className="min-h-[44px] px-5 bg-gradient-to-r from-red-600 to-orange-500 text-white font-semibold text-xs rounded-xl whitespace-nowrap shrink-0"
-        >
-          {profile ? 'Get Referral Code' : 'Sign In & Earn'}
-        </button>
-      </section>
+          <button
+            type="button"
+            onClick={() => (profile ? onNavigate('/wallet') : setAuthModalOpen(true))}
+            className="h-8 px-2.5 bg-gradient-to-r from-red-600 to-orange-500 text-white font-semibold text-[11px] rounded-lg whitespace-nowrap shrink-0"
+          >
+            {profile ? 'Invite' : 'Sign In'}
+          </button>
+        </section>
 
-      {/* Three-Month Gaming Championship – Gaming Phone Prize Showcase */}
-      <section className="p-5 sm:p-6 rounded-2xl jk-card-gold grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
-        <div className="lg:col-span-4">
-          <div className="relative rounded-xl overflow-hidden border border-amber-500/35 bg-[#09090B] aspect-[16/10]">
+        <section className="p-2.5 sm:p-3 rounded-[11px] jk-card-gold flex items-center justify-between gap-2.5 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             <img
               src={championshipPhoneImg}
-              alt={champBanner?.config.prizeName || 'Flagship Gaming Smartphone Grand Prize'}
-              width={1376}
-              height={768}
+              alt={champBanner?.config.prizeName || 'Gaming Phone Prize'}
+              width={96}
+              height={64}
               loading="lazy"
               decoding="async"
-              className="w-full h-full object-cover"
+              className="w-12 h-10 rounded-lg object-cover border border-amber-500/35 shrink-0"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
-            <span className="absolute bottom-2.5 left-2.5 px-2.5 py-1 rounded-md bg-amber-500 text-zinc-950 text-[11px] font-bold inline-flex items-center gap-1">
-              <Smartphone className="w-3.5 h-3.5" />
-              {champBanner?.config.prizeValueInr
-                ? `Worth ₹${champBanner.config.prizeValueInr.toLocaleString('en-IN')}`
-                : 'Gaming Phone Prize'}
-            </span>
-          </div>
-        </div>
-        <div className="lg:col-span-8 space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="px-2.5 py-1 rounded-md bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[11px] font-bold uppercase tracking-wider">
-              3-Month Mega Championship
-            </span>
-            {champBanner && (
-              <span className="px-2.5 py-1 rounded-md bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-semibold inline-flex items-center gap-1">
-                <Clock className="w-3 h-3" />
-                {champBanner.config.isFrozen
-                  ? 'Season Frozen for Audit'
-                  : `${champBanner.daysRemaining} Days Left`}
-              </span>
-            )}
-          </div>
-          <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-white">
-            {champBanner?.config.title || '3-Month Gaming Phone Championship'}
-          </h2>
-          <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
-            Top the 90-day verified kills table to win a brand-new{' '}
-            <strong className="text-amber-300">
-              {champBanner?.config.prizeName || 'Flagship Gaming Smartphone'}
-            </strong>
-            . {champBanner?.leader ? (
-              <span>
-                Current #1 Leader:{' '}
-                <strong className="text-white">{champBanner.leader.displayName}</strong> (
-                <span className="font-mono-num text-amber-300">
-                  {champBanner.leader.verifiedKills} kills
+            <div className="min-w-0">
+              <div className="flex items-center gap-1 text-[10px] text-amber-300 font-semibold">
+                <Smartphone className="w-3 h-3 shrink-0" />
+                <span className="truncate">
+                  {champBanner?.config.isFrozen
+                    ? 'Audit Frozen'
+                    : champBanner
+                    ? `${champBanner.daysRemaining}d left`
+                    : '90-Day Season'}
                 </span>
-                ).
-              </span>
-            ) : (
-              'Every verified kill and match completion counts toward the live season standings.'
-            )}
-          </p>
-          <div className="pt-1 flex flex-wrap gap-3">
-            <HomeLink
-              href="/leaderboard"
-              onNavigate={onNavigate}
-              className="min-h-[44px] px-5 bg-gradient-to-r from-amber-500 to-orange-500 text-zinc-950 font-bold text-xs rounded-xl inline-flex items-center gap-2"
-            >
-              View Championship Standings
-              <ArrowRight className="w-4 h-4" />
-            </HomeLink>
-          </div>
-        </div>
-      </section>
-
-      {/* How It Works (3 Steps) */}
-      <section className="space-y-5">
-        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-end justify-between gap-2">
-          <div>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
-              How JK ESPORTS Works
-            </h2>
-            <p className="text-sm text-zinc-400 mt-1">
-              Three simple steps from Google sign-in to Booyah winnings
-            </p>
+              </div>
+              <h2 className="font-display text-[14px] sm:text-[15px] font-bold text-white leading-tight truncate">
+                {champBanner?.config.title || 'Gaming Phone Championship'}
+              </h2>
+              {champBanner?.leader && (
+                <p className="text-[10px] text-zinc-400 truncate">
+                  #1 {champBanner.leader.displayName} · {champBanner.leader.verifiedKills} kills
+                </p>
+              )}
+            </div>
           </div>
           <HomeLink
-            href="/how-to-join"
+            href="/leaderboard"
             onNavigate={onNavigate}
-            className="text-xs font-semibold text-orange-400 hover:text-orange-300 inline-flex items-center gap-1"
+            className="h-8 px-2.5 bg-gradient-to-r from-amber-500 to-orange-500 text-zinc-950 font-semibold text-[11px] rounded-lg inline-flex items-center gap-1 whitespace-nowrap shrink-0"
           >
-            Full Step-by-Step Guide <ArrowRight className="w-3.5 h-3.5" />
+            Standings
           </HomeLink>
-        </div>
+        </section>
+      </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="p-5 rounded-2xl bg-[#141418] border border-zinc-800 space-y-3">
-            <div className="w-10 h-10 rounded-xl bg-orange-500/15 text-orange-400 flex items-center justify-center">
-              <Wallet className="w-5 h-5" />
+      {/* Compact Trust Strip (2x2 mobile, 4-col desktop) */}
+      <section
+        aria-label="Why players trust JK ESPORTS"
+        className="rounded-[11px] bg-[#141418] border border-zinc-800/90 grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-zinc-800/80"
+      >
+        {[
+          {
+            icon: ShieldCheck,
+            title: 'Level 30+ Anti-Cheat',
+            detail: 'Mobile-only UID verification.',
+          },
+          {
+            icon: Wallet,
+            title: '₹ INR UPI Payouts',
+            detail: 'Withdraw winnings from ₹101.',
+          },
+          {
+            icon: Trophy,
+            title: 'Verified Results',
+            detail: 'Moderator-audited kills.',
+          },
+          {
+            icon: MessageCircle,
+            title: 'IST Help Desk',
+            detail: 'Daily WhatsApp & Telegram.',
+          },
+        ].map((item, idx) => {
+          const Icon = item.icon;
+          return (
+            <div
+              key={item.title}
+              className={`p-2 sm:p-2.5 flex items-center gap-2 min-w-0 ${
+                idx % 2 === 1 ? 'border-l border-zinc-800/80 lg:border-l-0' : ''
+              }`}
+            >
+              <Icon className="w-4 h-4 text-orange-400 shrink-0" />
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold text-white truncate">{item.title}</p>
+                <p className="text-[10px] text-zinc-400 truncate">{item.detail}</p>
+              </div>
             </div>
-            <h3 className="font-display text-xl font-bold text-white">01. Setup Profile &amp; UID</h3>
-            <p className="text-sm text-zinc-400 leading-relaxed">
-              Sign in with Google, save your Level 30+ Free Fire UID, and track your ₹ INR wallet
-              balance and referral rewards in one place.
-            </p>
-          </div>
-
-          <div className="p-5 rounded-2xl bg-[#141418] border border-zinc-800 space-y-3">
-            <div className="w-10 h-10 rounded-xl bg-red-500/15 text-red-400 flex items-center justify-center">
-              <ShieldCheck className="w-5 h-5" />
-            </div>
-            <h3 className="font-display text-xl font-bold text-white">02. Join Match</h3>
-            <p className="text-sm text-zinc-400 leading-relaxed">
-              Pick Solo, Duo, or Squad on Bermuda Classic. Room ID &amp; Password unlock 10 minutes
-              before match time for joined players.
-            </p>
-          </div>
-
-          <div className="p-5 rounded-2xl bg-[#141418] border border-zinc-800 space-y-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
-              <Trophy className="w-5 h-5" />
-            </div>
-            <h3 className="font-display text-xl font-bold text-white">03. Win &amp; Withdraw</h3>
-            <p className="text-sm text-zinc-400 leading-relaxed">
-              Prizes credit straight to your wallet after result verification. Withdraw anytime
-              from ₹101 directly to your UPI ID.
-            </p>
-          </div>
-        </div>
+          );
+        })}
       </section>
 
-      {/* Tournament Prize Distribution & Rules Summary */}
-      <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div className="p-6 rounded-2xl bg-[#141418] border border-zinc-800 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-display text-2xl font-bold text-white">
-              Tournament Prize Distribution (₹ INR)
-            </h2>
-            <HomeLink
-              href="/blog/how-tournament-prize-distribution-works"
-              onNavigate={onNavigate}
-              className="text-xs font-semibold text-orange-400 hover:underline py-1"
-            >
-              Prize Guide
-            </HomeLink>
-          </div>
-          <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-            Every custom room separates <strong>Per-Kill payouts</strong> from{' '}
-            <strong>Top 1, Top 2 &amp; Top 3 position prizes</strong> so payouts stay transparent:
-          </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-            <div className="p-3.5 rounded-xl bg-zinc-900/90 border border-zinc-800 space-y-1">
-              <p className="font-semibold text-orange-300">Per-Kill Competitions</p>
-              <p className="text-zinc-300">₹30 Entry → ₹20 per verified kill</p>
-              <p className="text-zinc-300">₹60 Entry → ₹40 per verified kill</p>
-            </div>
-            <div className="p-3.5 rounded-xl bg-zinc-900/90 border border-zinc-800 space-y-1">
-              <p className="font-semibold text-amber-300">Top 1 / 2 / 3 Rank Pools</p>
-              <p className="text-zinc-300">Solo: Up to ₹1,400 / ₹400 / ₹200</p>
-              <p className="text-zinc-300">Duo: Up to ₹1,600/₹400 · Squad: ₹2,000</p>
-            </div>
-          </div>
-        </div>
-
-        <div className="p-5 sm:p-6 rounded-2xl bg-[#141418] border border-zinc-800 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-display text-2xl font-bold text-white">
-              Tournament Rules &amp; Fair Play
-            </h2>
-            <HomeLink
-              href="/terms-and-conditions"
-              onNavigate={onNavigate}
-              className="text-xs font-semibold text-orange-400 hover:underline"
-            >
-              Full Rulebook
-            </HomeLink>
-          </div>
-          <ul className="space-y-2 text-xs sm:text-sm text-zinc-300 list-disc pl-5">
-            <li>
-              <strong>Level 30+ Required:</strong> Accounts below Free Fire Level 30 or with
-              mismatched UIDs are removed before match launch without refund.
-            </li>
-            <li>
-              <strong>Zero-Tolerance Anti-Cheat:</strong> Hacks, headshot panels, emulator bypasses,
-              or Solo teaming result in permanent disqualification.
-            </li>
-            <li>
-              <strong>10-Min Room Unlock &amp; Refunds:</strong> Room credentials unlock 10 mins
-              before IST start; cancelled rooms refund 100% automatically to your wallet.
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      {/* Recent Winners & Leaderboard Preview */}
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
-              Verified Tournament Results &amp; Leaderboard
-            </h2>
-            <p className="text-sm text-zinc-400 mt-1">
-              Real ₹ INR payouts from completed Free Fire India custom rooms — zero simulated stats
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
+      {/* Compact Recent Winners */}
+      <section className="rounded-[11px] bg-[#141418] border border-zinc-800 p-2.5 sm:p-3 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-display text-[15px] font-bold text-white truncate">
+            Recent Verified Winners
+          </h2>
+          <div className="flex items-center gap-1.5 shrink-0">
             <HomeLink
               href="/tournament-results"
               onNavigate={onNavigate}
-              className="min-h-[44px] px-4 rounded-xl bg-[#141418] border border-zinc-800 text-xs font-semibold text-zinc-200 hover:border-orange-500/50 inline-flex items-center gap-1.5"
+              className="text-[11px] font-semibold text-orange-400 hover:underline"
             >
-              Results <ArrowRight className="w-3.5 h-3.5" />
+              Results
             </HomeLink>
+            <span className="text-zinc-700">·</span>
             <HomeLink
               href="/leaderboard"
               onNavigate={onNavigate}
-              className="min-h-[44px] px-4 rounded-xl bg-[#141418] border border-zinc-800 text-xs font-semibold text-orange-400 hover:border-orange-500/50 inline-flex items-center gap-1.5"
+              className="text-[11px] font-semibold text-zinc-300 hover:text-orange-400"
             >
-              <Award className="w-3.5 h-3.5" /> Leaderboard
+              Leaderboard
             </HomeLink>
           </div>
         </div>
 
         {winners.length === 0 ? (
-          <div className="p-6 rounded-2xl bg-[#141418] border border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <p className="text-sm font-semibold text-white">No completed match winners published yet</p>
-              <p className="text-xs sm:text-sm text-zinc-400">
-                Real verified results appear here automatically after today&apos;s custom rooms finish.
-              </p>
-            </div>
-            <HomeLink
-              href="/tournament-results"
-              onNavigate={onNavigate}
-              className="min-h-[44px] px-4 rounded-xl bg-zinc-900 border border-zinc-700 text-xs font-semibold text-zinc-200 hover:border-orange-500/50 inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
-            >
-              View Results Archive <ArrowRight className="w-3.5 h-3.5" />
-            </HomeLink>
-          </div>
+          <p className="text-[11px] text-zinc-400">
+            Verified winners appear here automatically after completed custom rooms.
+          </p>
         ) : (
-          <div className="rounded-2xl bg-[#141418] border border-zinc-800 overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs sm:text-sm">
-                <thead className="bg-zinc-900/90 text-zinc-400 border-b border-zinc-800">
-                  <tr>
-                    <th className="py-3 px-4 font-semibold whitespace-nowrap">Match ID</th>
-                    <th className="py-3 px-4 font-semibold whitespace-nowrap">Date</th>
-                    <th className="py-3 px-4 font-semibold whitespace-nowrap">Mode</th>
-                    <th className="py-3 px-4 font-semibold whitespace-nowrap">Winner</th>
-                    <th className="py-3 px-4 font-semibold whitespace-nowrap">Kills</th>
-                    <th className="py-3 px-4 font-semibold text-right whitespace-nowrap">Prize</th>
+          <div className="overflow-x-auto rounded-lg border border-zinc-800/80">
+            <table className="w-full text-left text-[11px]">
+              <thead className="bg-zinc-900/90 text-zinc-400 border-b border-zinc-800 text-[10px]">
+                <tr>
+                  <th className="py-1.5 px-2 font-semibold whitespace-nowrap">Winner</th>
+                  <th className="py-1.5 px-2 font-semibold whitespace-nowrap">Mode</th>
+                  <th className="py-1.5 px-2 font-semibold whitespace-nowrap hidden sm:table-cell">Date</th>
+                  <th className="py-1.5 px-2 font-semibold text-right whitespace-nowrap">Prize</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-800/70">
+                {winners.slice(0, 5).map((w) => (
+                  <tr key={w.id}>
+                    <td className="py-1.5 px-2 font-medium text-white truncate max-w-[160px]">
+                      #{w.position} {w.playerName}
+                    </td>
+                    <td className="py-1.5 px-2 text-zinc-300 whitespace-nowrap">{w.matchType}</td>
+                    <td className="py-1.5 px-2 text-zinc-400 whitespace-nowrap hidden sm:table-cell">
+                      {w.createdAt?.toDate ? formatIstDateTime(w.createdAt.toDate()) : '—'}
+                    </td>
+                    <td className="py-1.5 px-2 text-right whitespace-nowrap">
+                      <InrAmount
+                        amount={w.prizeAmount}
+                        className="font-semibold text-emerald-400 tabular-nums"
+                      />
+                    </td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-zinc-800/80">
-                  {winners.slice(0, 6).map((w) => (
-                    <tr key={w.id} className="hover:bg-zinc-900/40 transition-colors">
-                      <td className="py-3 px-4 font-mono-num text-xs text-zinc-400 whitespace-nowrap">
-                        #{w.matchId.slice(0, 8).toUpperCase()}
-                      </td>
-                      <td className="py-3 px-4 text-xs text-zinc-400 whitespace-nowrap">
-                        {w.createdAt?.toDate ? formatIstDateTime(w.createdAt.toDate()) : '—'}
-                      </td>
-                      <td className="py-3 px-4 text-xs text-zinc-200 whitespace-nowrap">
-                        {w.matchType}
-                      </td>
-                      <td className="py-3 px-4 font-semibold text-white whitespace-nowrap">
-                        #{w.position} {w.playerName}
-                      </td>
-                      <td className="py-3 px-4 font-mono-num text-xs text-zinc-400 whitespace-nowrap">
-                        Verified
-                      </td>
-                      <td className="py-3 px-4 text-right whitespace-nowrap">
-                        <InrAmount
-                          amount={w.prizeAmount}
-                          className="font-bold text-emerald-400 tabular-nums"
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
       </section>
 
-      {/* Guides & Pro Strategy Blog Preview */}
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
-              Latest Free Fire India Esports Guides
-            </h2>
-            <p className="text-sm text-zinc-400 mt-1">
-              Rules, custom room timings, Solo/Duo/Squad strategy, J&amp;K community aur Hinglish help guides
+      {/* Expandable Rules, Prize Info & How It Works (keeps DOM crawlable, drastically cuts mobile scroll) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+        <details className="group rounded-[11px] bg-[#141418] border border-zinc-800 overflow-hidden">
+          <summary className="px-3 py-2 flex items-center justify-between gap-2 cursor-pointer list-none select-none [&::-webkit-details-marker]:hidden">
+            <span className="font-display text-[14px] font-bold text-white flex items-center gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              How It Works, Rules &amp; Prizes
+            </span>
+            <ChevronDown className="w-4 h-4 text-zinc-400 shrink-0 transition-transform group-open:rotate-180" />
+          </summary>
+          <div className="px-3 pb-3 pt-1 border-t border-zinc-800/80 space-y-2 text-[11px] text-zinc-300 leading-snug">
+            <p>
+              <strong className="text-white">3 Steps:</strong> 1. Sign in with Google &amp; save Level 30+ FF UID · 2. Join any open room · 3. Room ID unlocks 10 mins before IST start; winnings from ₹101 withdraw to UPI.
             </p>
+            <div className="grid grid-cols-2 gap-1.5 text-[10px]">
+              <div className="p-2 rounded-lg bg-zinc-900 border border-zinc-800">
+                <p className="font-semibold text-orange-300">Per Kill Rooms</p>
+                <p className="text-zinc-400">₹30 → ₹20/kill · ₹60 → ₹40/kill</p>
+              </div>
+              <div className="p-2 rounded-lg bg-zinc-900 border border-zinc-800">
+                <p className="font-semibold text-amber-300">Top / Winner</p>
+                <p className="text-zinc-400">Up to ₹2,000 Top Prize · CS ₹750</p>
+              </div>
+            </div>
+            <p className="text-zinc-400">
+              No emulators, hacks, panels, or teaming. Cancelled rooms refund 100% automatically to your wallet.
+            </p>
+            <div className="flex flex-wrap gap-3 text-[11px]">
+              <HomeLink href="/how-to-join" onNavigate={onNavigate} className="text-orange-400 font-semibold hover:underline">
+                How to Join
+              </HomeLink>
+              <HomeLink href="/terms-and-conditions" onNavigate={onNavigate} className="text-zinc-300 hover:text-orange-400">
+                Full Rulebook
+              </HomeLink>
+              <HomeLink href="/blog/how-tournament-prize-distribution-works" onNavigate={onNavigate} className="text-zinc-300 hover:text-orange-400">
+                Prize Guide
+              </HomeLink>
+            </div>
           </div>
-          <HomeLink
-            href="/blog"
-            onNavigate={onNavigate}
-            className="min-h-[44px] px-1 text-xs font-semibold text-orange-400 hover:text-orange-300 inline-flex items-center gap-1 whitespace-nowrap"
-          >
-            <BookOpen className="w-3.5 h-3.5" /> All {BLOG_ARTICLES_META.length} Guides
-          </HomeLink>
-        </div>
+        </details>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {BLOG_ARTICLES_META.slice(0, 6).map((post) => (
+        <details className="group rounded-[11px] bg-[#141418] border border-zinc-800 overflow-hidden">
+          <summary className="px-3 py-2 flex items-center justify-between gap-2 cursor-pointer list-none select-none [&::-webkit-details-marker]:hidden">
+            <span className="font-display text-[14px] font-bold text-white flex items-center gap-1.5">
+              <BookOpen className="w-3.5 h-3.5 text-orange-400 shrink-0" />
+              Esports Guides ({BLOG_ARTICLES_META.length})
+            </span>
+            <ChevronDown className="w-4 h-4 text-zinc-400 shrink-0 transition-transform group-open:rotate-180" />
+          </summary>
+          <div className="px-3 pb-3 pt-1.5 border-t border-zinc-800/80 space-y-1.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              {BLOG_ARTICLES_META.slice(0, 6).map((post) => (
+                <HomeLink
+                  key={post.slug}
+                  href={post.path}
+                  onNavigate={onNavigate}
+                  className="p-2 rounded-lg bg-zinc-900/80 border border-zinc-800 hover:border-orange-500/40 transition-colors min-w-0"
+                >
+                  <span className="text-[10px] font-medium text-orange-400 block truncate">
+                    {post.category}
+                  </span>
+                  <span className="text-[11px] font-semibold text-white line-clamp-1">
+                    {post.title}
+                  </span>
+                </HomeLink>
+              ))}
+            </div>
             <HomeLink
-              key={post.slug}
-              href={post.path}
+              href="/blog"
               onNavigate={onNavigate}
-              className="p-5 rounded-2xl bg-[#141418] border border-zinc-800 hover:border-orange-500/40 transition-colors space-y-2"
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-orange-400 hover:underline pt-0.5"
             >
-              <span className="text-[11px] font-semibold text-orange-400">{post.category}</span>
-              <h3 className="font-display text-lg font-bold text-white">{post.title}</h3>
-              <p className="text-xs text-zinc-400 line-clamp-2 leading-relaxed">{post.description}</p>
+              View All {BLOG_ARTICLES_META.length} Guides <ArrowRight className="w-3 h-3" />
             </HomeLink>
-          ))}
-        </div>
-      </section>
+          </div>
+        </details>
+      </div>
 
-      {/* Homepage FAQ Accordion */}
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <HelpCircle className="w-5 h-5 text-orange-400 shrink-0" />
-            <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
-              Frequently Asked Questions
-            </h2>
+      {/* Compact Collapsible FAQ Accordion */}
+      <section className="rounded-[11px] bg-[#141418] border border-zinc-800 overflow-hidden">
+        <div className="px-3 py-2 border-b border-zinc-800/80 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <HelpCircle className="w-3.5 h-3.5 text-orange-400 shrink-0" />
+            <h2 className="font-display text-[14px] font-bold text-white">FAQs</h2>
           </div>
           <HomeLink
             href="/rules"
             onNavigate={onNavigate}
-            className="text-xs font-semibold text-orange-400 hover:text-orange-300 inline-flex items-center gap-1"
+            className="text-[11px] font-semibold text-orange-400 hover:underline"
           >
-            Full Rules &amp; Fair Play <ArrowRight className="w-3.5 h-3.5" />
+            Rules →
           </HomeLink>
         </div>
-        <div className="rounded-2xl bg-[#141418] border border-zinc-800 divide-y divide-zinc-800/80 overflow-hidden">
+        <div className="divide-y divide-zinc-800/70">
           {homeFaqs.map((item, idx) => {
             const isOpen = openFaqIdx === idx;
             const panelId = `home-faq-panel-${idx}`;
@@ -913,20 +702,20 @@ export function HomePage({
                   aria-expanded={isOpen}
                   aria-controls={panelId}
                   onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
-                  className="w-full min-h-[56px] px-4 sm:px-6 py-4 flex items-center justify-between gap-4 text-left hover:bg-zinc-900/40 transition-colors"
+                  className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-zinc-900/40 transition-colors"
                 >
-                  <h3 className="text-sm sm:text-base font-semibold text-white">{item.q}</h3>
+                  <span className="text-[11px] sm:text-xs font-medium text-zinc-100 leading-snug">
+                    {item.q}
+                  </span>
                   <ChevronDown
-                    className={`w-4 h-4 text-orange-400 shrink-0 transition-transform duration-200 ${
+                    className={`w-3.5 h-3.5 text-orange-400 shrink-0 transition-transform duration-150 ${
                       isOpen ? 'rotate-180' : ''
                     }`}
                   />
                 </button>
                 {isOpen && (
-                  <div id={panelId} className="px-4 sm:px-6 pb-5 pt-0.5">
-                    <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed max-w-3xl">
-                      {item.a}
-                    </p>
+                  <div id={panelId} className="px-3 pb-2.5">
+                    <p className="text-[11px] text-zinc-400 leading-snug">{item.a}</p>
                   </div>
                 )}
               </div>
@@ -935,151 +724,59 @@ export function HomePage({
         </div>
       </section>
 
-      {/* Crawl-Friendly SEO Footer with All Trust & Hub Links */}
-      <footer className="pt-8 border-t border-zinc-800/80 space-y-6 text-xs text-zinc-400">
-        <div className="p-4 rounded-xl bg-[#141418] border border-zinc-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="space-y-1">
-            <p className="text-xs font-semibold text-zinc-200">
-              Serving Jammu &amp; Kashmir &amp; Nationwide Free Fire India Players
-            </p>
-            <p className="text-[11px] text-zinc-400">
-              From Srinagar, Jammu, Baramulla &amp; Anantnag to players across every Indian state —
-              fair IST custom rooms with genuine results.
-            </p>
+      {/* Compact Crawl-Friendly SEO Footer */}
+      <footer className="pt-3 border-t border-zinc-800/80 space-y-2.5 text-[11px] text-zinc-400">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <img
+              src={ASSETS.brandLogo}
+              alt="JK ESPORTS Logo"
+              width={22}
+              height={22}
+              loading="lazy"
+              decoding="async"
+              referrerPolicy="no-referrer"
+              className="w-5 h-5 rounded object-cover border border-orange-500/30 shrink-0"
+            />
+            <span className="font-display text-sm font-bold text-white tracking-wide">
+              JK ESPORTS
+            </span>
+            <span className="text-zinc-500 truncate text-[10px]">
+              · Free Fire India Custom Rooms (J&amp;K &amp; India)
+            </span>
           </div>
-          <HomeLink
-            href="/blog/jammu-and-kashmir-free-fire-esports-community"
-            onNavigate={onNavigate}
-            className="text-xs font-semibold text-orange-400 hover:underline whitespace-nowrap shrink-0"
+          <a
+            href={settings.whatsappUrl || WHATSAPP_SUPPORT_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-emerald-400 hover:text-emerald-300 font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0"
           >
-            J&amp;K Esports Community →
-          </HomeLink>
+            <MessageCircle className="w-3.5 h-3.5" />
+            WhatsApp Support
+          </a>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-          <div className="space-y-2.5 md:col-span-2">
-            <div className="flex items-center gap-2.5">
-              <img
-                src={ASSETS.brandLogo}
-                alt="JK ESPORTS Logo"
-                width={28}
-                height={28}
-                loading="lazy"
-                decoding="async"
-                referrerPolicy="no-referrer"
-                className="w-7 h-7 rounded-md object-cover border border-orange-500/30 shrink-0"
-              />
-              <span className="font-display text-lg font-bold text-white tracking-wide">
-                JK ESPORTS
-              </span>
-            </div>
-            <p className="text-xs text-zinc-400 leading-relaxed max-w-lg">
-              Free Fire India Custom Room Tournaments in IST · Daily Solo, Duo &amp; Squad matches
-              with Per-Kill and Top 1/2/3 prize formats. 100% ₹ INR payouts.
-            </p>
-            <p className="text-[11px] text-zinc-500 leading-relaxed max-w-lg">
-              {OFFICIAL_NON_AFFILIATION_NOTICE}
-            </p>
-          </div>
-
-          <div className="space-y-2">
-            <p className="font-semibold text-zinc-200">Tournaments</p>
-            <ul className="space-y-1">
-              <li>
-                <HomeLink href="/free-fire-india-tournaments" onNavigate={onNavigate} className="inline-flex items-center py-1 hover:text-orange-400">
-                  Free Fire India Tournaments
-                </HomeLink>
-              </li>
-              <li>
-                <HomeLink href="/solo-tournaments" onNavigate={onNavigate} className="inline-flex items-center py-1 hover:text-orange-400">
-                  Solo Tournaments
-                </HomeLink>
-              </li>
-              <li>
-                <HomeLink href="/duo-tournaments" onNavigate={onNavigate} className="inline-flex items-center py-1 hover:text-orange-400">
-                  Duo Tournaments
-                </HomeLink>
-              </li>
-              <li>
-                <HomeLink href="/squad-tournaments" onNavigate={onNavigate} className="inline-flex items-center py-1 hover:text-orange-400">
-                  Squad Tournaments
-                </HomeLink>
-              </li>
-              <li>
-                <HomeLink href="/per-kill-matches" onNavigate={onNavigate} className="inline-flex items-center py-1 hover:text-orange-400">
-                  Per Kill Matches
-                </HomeLink>
-              </li>
-              <li>
-                <HomeLink href="/tournament-results" onNavigate={onNavigate} className="inline-flex items-center py-1 hover:text-orange-400">
-                  Tournament Results
-                </HomeLink>
-              </li>
-              <li>
-                <HomeLink href="/leaderboard" onNavigate={onNavigate} className="inline-flex items-center py-1 hover:text-orange-400">
-                  Leaderboard
-                </HomeLink>
-              </li>
-            </ul>
-          </div>
-
-          <div className="space-y-2">
-            <p className="font-semibold text-zinc-200">Guides &amp; Policies</p>
-            <ul className="space-y-1">
-              <li>
-                <HomeLink href="/how-to-join" onNavigate={onNavigate} className="inline-flex items-center py-1 hover:text-orange-400">
-                  How to Join
-                </HomeLink>
-              </li>
-              <li>
-                <HomeLink href="/blog" onNavigate={onNavigate} className="inline-flex items-center py-1 hover:text-orange-400">
-                  Esports Blog
-                </HomeLink>
-              </li>
-              <li>
-                <HomeLink href="/about-us" onNavigate={onNavigate} className="inline-flex items-center py-1 hover:text-orange-400">
-                  About Us
-                </HomeLink>
-              </li>
-              <li>
-                <HomeLink href="/contact-us" onNavigate={onNavigate} className="inline-flex items-center py-1 hover:text-orange-400">
-                  Contact Us
-                </HomeLink>
-              </li>
-              <li>
-                <HomeLink href="/rules" onNavigate={onNavigate} className="inline-flex items-center py-1 hover:text-orange-400">
-                  Rules &amp; Fair Play
-                </HomeLink>
-              </li>
-              <li>
-                <HomeLink href="/terms-and-conditions" onNavigate={onNavigate} className="inline-flex items-center py-1 hover:text-orange-400">
-                  Terms &amp; Conditions
-                </HomeLink>
-              </li>
-              <li>
-                <HomeLink href="/privacy-policy" onNavigate={onNavigate} className="inline-flex items-center py-1 hover:text-orange-400">
-                  Privacy Policy
-                </HomeLink>
-              </li>
-              <li>
-                <HomeLink href="/refund-policy" onNavigate={onNavigate} className="inline-flex items-center py-1 hover:text-orange-400">
-                  Refund Policy
-                </HomeLink>
-              </li>
-              <li>
-                <a
-                  href={settings.whatsappUrl || WHATSAPP_SUPPORT_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-emerald-400 hover:text-emerald-300 font-medium inline-flex items-center gap-1 py-1"
-                >
-                  <MessageCircle className="w-3.5 h-3.5" />
-                  WhatsApp Support
-                </a>
-              </li>
-            </ul>
-          </div>
+        <div className="flex flex-wrap gap-x-3 gap-y-1 text-[10px]">
+          <HomeLink href="/free-fire-india-tournaments" onNavigate={onNavigate} className="hover:text-orange-400">Tournaments</HomeLink>
+          <HomeLink href="/solo-tournaments" onNavigate={onNavigate} className="hover:text-orange-400">Solo</HomeLink>
+          <HomeLink href="/duo-tournaments" onNavigate={onNavigate} className="hover:text-orange-400">Duo</HomeLink>
+          <HomeLink href="/squad-tournaments" onNavigate={onNavigate} className="hover:text-orange-400">Squad</HomeLink>
+          <HomeLink href="/per-kill-matches" onNavigate={onNavigate} className="hover:text-orange-400">Per Kill</HomeLink>
+          <HomeLink href="/tournament-results" onNavigate={onNavigate} className="hover:text-orange-400">Results</HomeLink>
+          <HomeLink href="/leaderboard" onNavigate={onNavigate} className="hover:text-orange-400">Leaderboard</HomeLink>
+          <HomeLink href="/how-to-join" onNavigate={onNavigate} className="hover:text-orange-400">How to Join</HomeLink>
+          <HomeLink href="/blog" onNavigate={onNavigate} className="hover:text-orange-400">Blog</HomeLink>
+          <HomeLink href="/about-us" onNavigate={onNavigate} className="hover:text-orange-400">About</HomeLink>
+          <HomeLink href="/contact-us" onNavigate={onNavigate} className="hover:text-orange-400">Contact</HomeLink>
+          <HomeLink href="/rules" onNavigate={onNavigate} className="hover:text-orange-400">Rules</HomeLink>
+          <HomeLink href="/terms-and-conditions" onNavigate={onNavigate} className="hover:text-orange-400">Terms</HomeLink>
+          <HomeLink href="/privacy-policy" onNavigate={onNavigate} className="hover:text-orange-400">Privacy</HomeLink>
+          <HomeLink href="/refund-policy" onNavigate={onNavigate} className="hover:text-orange-400">Refunds</HomeLink>
         </div>
+
+        <p className="text-[10px] text-zinc-500 leading-snug">
+          {OFFICIAL_NON_AFFILIATION_NOTICE}
+        </p>
       </footer>
     </div>
   );

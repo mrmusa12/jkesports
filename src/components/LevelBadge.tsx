@@ -49,36 +49,30 @@ export function LevelProgressCard({
 
   return (
     <div
-      className={`rounded-2xl jk-card-surface ${
-        compact ? 'p-4' : 'p-5'
-      } space-y-3`}
+      className={`rounded-[11px] jk-card-surface ${
+        compact ? 'p-2.5' : 'p-3'
+      } space-y-1.5`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
-          <LevelBadge level={progress.currentTier.name} size={compact ? 'sm' : 'md'} />
-          <div>
-            <p className="text-xs font-semibold text-white">
-              Player Rank Progression
-            </p>
-            <p className="text-[11px] text-zinc-400 font-mono-num">
-              {verifiedMatches} Verified Matches · {verifiedKills} Verified Kills
-            </p>
-          </div>
+        <div className="flex items-center gap-2 min-w-0">
+          <LevelBadge level={progress.currentTier.name} size="xs" />
+          <p className="text-[11px] text-zinc-300 font-mono-num truncate">
+            {verifiedMatches} Matches · {verifiedKills} Kills
+          </p>
         </div>
 
         {progress.nextTier ? (
-          <p className="text-[11px] font-medium text-amber-300 font-mono-num">
-            {progress.matchesToNext} match{progress.matchesToNext === 1 ? '' : 'es'} to{' '}
-            {progress.nextTier.name}
+          <p className="text-[10px] font-medium text-amber-300 font-mono-num whitespace-nowrap">
+            {progress.matchesToNext} to {progress.nextTier.name}
           </p>
         ) : (
-          <span className="text-[11px] font-semibold text-amber-300">
-            Max Rank Unlocked
+          <span className="text-[10px] font-semibold text-amber-300 whitespace-nowrap">
+            Max Rank
           </span>
         )}
       </div>
 
-      <div className="h-2 rounded-full bg-zinc-900 border border-zinc-800 overflow-hidden">
+      <div className="h-1.5 rounded-full bg-zinc-900 border border-zinc-800 overflow-hidden">
         <div
           className="h-full rounded-full bg-gradient-to-r from-amber-500 via-violet-500 to-blue-500 transition-[width] duration-300"
           style={{ width: `${progress.progressPercent}%` }}
@@ -86,17 +80,16 @@ export function LevelProgressCard({
       </div>
 
       {!compact && (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-zinc-400">
           <span>
-            Current: {progress.currentTier.name} ({progress.currentTier.minMatches}+)
+            {progress.currentTier.name} ({progress.currentTier.minMatches}+)
           </span>
           {progress.nextTier ? (
             <span>
-              Next Tier: <strong className="text-zinc-200">{progress.nextTier.name}</strong> (
-              {progress.nextTier.minMatches} matches)
+              Next: <strong className="text-zinc-200">{progress.nextTier.name}</strong> ({progress.nextTier.minMatches})
             </span>
           ) : (
-            <span>Grand Master Tier Reached (100+ matches)</span>
+            <span>Grand Master (100+ matches)</span>
           )}
         </div>
       )}

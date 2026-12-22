@@ -133,11 +133,11 @@ function updateMetaTag(selector: string, attr: 'name' | 'property', key: string,
 
 function RouteFallback() {
   return (
-    <div className="py-12 space-y-4">
-      <div className="h-32 rounded-2xl bg-[#141418] border border-zinc-800 animate-pulse" />
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="h-48 rounded-2xl bg-[#141418] border border-zinc-800 animate-pulse" />
-        <div className="h-48 rounded-2xl bg-[#141418] border border-zinc-800 animate-pulse" />
+    <div className="py-4 space-y-2.5">
+      <div className="h-20 rounded-[11px] bg-[#141418] border border-zinc-800 animate-pulse" />
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+        <div className="h-28 rounded-[11px] bg-[#141418] border border-zinc-800 animate-pulse" />
+        <div className="h-28 rounded-[11px] bg-[#141418] border border-zinc-800 animate-pulse" />
       </div>
     </div>
   );
@@ -602,7 +602,7 @@ function ArenaShell() {
 
       {/* Sticky Top Bar */}
       <header className="sticky top-0 z-30 pt-safe bg-[#09090B]/95 backdrop-blur-md border-b border-zinc-800/80">
-        <div className="max-w-7xl mx-auto h-14 md:h-16 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 min-w-0">
+        <div className="max-w-7xl mx-auto h-12 md:h-[52px] px-2.5 sm:px-4 flex items-center justify-between gap-2 min-w-0">
           {/* Zone 1: Brand Emblem & Wordmark */}
           <a
             href="/"
@@ -611,19 +611,19 @@ function ArenaShell() {
               e.preventDefault();
               navigate('/');
             }}
-            className="font-display text-lg sm:text-2xl font-extrabold tracking-wide text-white whitespace-nowrap shrink-0 flex items-center gap-2"
+            className="font-display text-[17px] sm:text-xl font-bold tracking-wide text-white whitespace-nowrap shrink-0 flex items-center gap-1.5"
           >
             <img
               src={ASSETS.brandLogo}
               alt="JK ESPORTS Free Fire India Emblem"
-              width={36}
-              height={36}
+              width={28}
+              height={28}
               loading="eager"
               decoding="async"
               referrerPolicy="no-referrer"
-              className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg object-cover border border-orange-500/40 shadow-sm shadow-orange-500/20 shrink-0"
+              className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg object-cover border border-orange-500/40 shrink-0"
             />
-            <span className="flex items-center gap-0.5 sm:gap-1">
+            <span className="flex items-center gap-0.5">
               <span className="text-orange-500">JK</span>
               <span className="max-[359px]:hidden">ESPORTS</span>
             </span>
@@ -632,7 +632,7 @@ function ArenaShell() {
           {/* Zone 2: Desktop Single-Line Crawlable Nav Links */}
           <nav
             aria-label="Main navigation"
-            className="hidden lg:flex items-center gap-5 text-sm font-medium text-zinc-400"
+            className="hidden lg:flex items-center gap-4 text-xs font-medium text-zinc-400"
           >
             {navItems.map((item) => {
               const isActive = item.matchKeys.includes(routeKey);
@@ -658,16 +658,16 @@ function ArenaShell() {
           </nav>
 
           {/* Zone 3: Actions */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             <a
               href={settings.whatsappUrl || WHATSAPP_SUPPORT_URL}
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Contact Support on WhatsApp"
               title="Contact Support (+91 91497 99368)"
-              className="min-h-[40px] min-w-[40px] px-2 sm:px-3 rounded-xl bg-emerald-950/50 border border-emerald-700/40 text-emerald-300 hover:bg-emerald-900/50 text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+              className="h-8 w-8 sm:w-auto sm:px-2.5 rounded-lg bg-emerald-950/50 border border-emerald-700/40 text-emerald-300 hover:bg-emerald-900/50 text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0 transition-colors"
             >
-              <MessageCircle className="w-4 h-4 text-emerald-400 shrink-0" />
+              <MessageCircle className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
               <span className="hidden xl:inline">Support</span>
             </a>
 
@@ -675,7 +675,7 @@ function ArenaShell() {
               <button
                 type="button"
                 onClick={() => navigate('/my-matches')}
-                className={`hidden md:inline-flex min-h-[40px] px-3 rounded-xl border text-xs font-semibold items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                className={`hidden md:inline-flex h-8 px-2.5 rounded-lg border text-xs font-semibold items-center gap-1.5 whitespace-nowrap shrink-0 ${
                   routeKey === 'my-matches'
                     ? 'bg-zinc-800 border-orange-500/50 text-white'
                     : 'bg-[#141418] border-zinc-800 text-zinc-300 hover:text-white'
@@ -691,11 +691,11 @@ function ArenaShell() {
                 type="button"
                 onClick={() => setNotifOpen(true)}
                 aria-label="Open notifications"
-                className="relative min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-[#141418] border border-zinc-800 text-zinc-300 hover:text-white shrink-0"
+                className="relative h-8 w-8 flex items-center justify-center rounded-lg bg-[#141418] border border-zinc-800 text-zinc-300 hover:text-white shrink-0"
               >
-                <Bell className="w-4 h-4" />
+                <Bell className="w-3.5 h-3.5" />
                 {unreadCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-[10px] font-bold text-white flex items-center justify-center">
+                  <span className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-red-600 text-[9px] font-bold text-white flex items-center justify-center">
                     {unreadCount > 99 ? '99+' : unreadCount}
                   </span>
                 )}
@@ -708,7 +708,7 @@ function ArenaShell() {
                 type="button"
                 onClick={() => navigate('/admin')}
                 aria-label="Open Admin Console"
-                className="min-h-[40px] px-2.5 sm:px-3 rounded-xl bg-zinc-900 border border-orange-500/40 text-orange-300 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 hover:bg-zinc-800"
+                className="h-8 px-2 sm:px-2.5 rounded-lg bg-zinc-900 border border-orange-500/40 text-orange-300 text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 hover:bg-zinc-800"
               >
                 <Shield className="w-3.5 h-3.5 shrink-0" />
                 <span className="hidden sm:inline">Admin</span>
@@ -720,16 +720,16 @@ function ArenaShell() {
                 type="button"
                 onClick={() => navigate('/wallet')}
                 aria-label="Open wallet"
-                className="min-h-[40px] px-2.5 sm:px-3.5 rounded-xl bg-gradient-to-r from-red-600 to-orange-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                className="h-8 px-2.5 sm:px-3 rounded-lg bg-gradient-to-r from-red-600 to-orange-500 text-white text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0"
               >
                 <Wallet className="w-3.5 h-3.5 hidden sm:inline shrink-0" />
-                <InrAmount amount={profile.walletBalance} className="text-white font-bold" />
+                <InrAmount amount={profile.walletBalance} className="text-white font-bold tabular-nums" />
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => setAuthModalOpen(true)}
-                className="min-h-[40px] px-3.5 sm:px-4 rounded-xl bg-gradient-to-r from-red-600 to-orange-500 text-white text-xs font-semibold whitespace-nowrap shrink-0 hover:opacity-95"
+                className="h-8 px-3 rounded-lg bg-gradient-to-r from-red-600 to-orange-500 text-white text-xs font-semibold whitespace-nowrap shrink-0 hover:opacity-95"
               >
                 Sign In
               </button>
@@ -739,7 +739,7 @@ function ArenaShell() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 w-full min-w-0 max-w-7xl mx-auto px-3 sm:px-6 pt-4 sm:pt-6 pb-24 md:pb-10">
+      <main className="flex-1 w-full min-w-0 max-w-7xl mx-auto px-2 sm:px-4 pt-2 sm:pt-3 pb-[66px] md:pb-6">
         <Suspense fallback={<RouteFallback />}>{renderMainRoute()}</Suspense>
       </main>
 
@@ -748,7 +748,7 @@ function ArenaShell() {
         aria-label="Mobile navigation"
         className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#09090B]/95 backdrop-blur-md border-t border-zinc-800 pb-safe"
       >
-        <div className="grid grid-cols-5 h-16 items-stretch">
+        <div className="grid grid-cols-5 h-[52px] items-stretch">
           {[
             { href: '/', label: 'Home', icon: Home, activeKeys: ['home'] },
             {
@@ -784,15 +784,15 @@ function ArenaShell() {
                   navigate(item.href);
                 }}
                 aria-current={active ? 'page' : undefined}
-                className={`relative min-h-[48px] flex flex-col items-center justify-center gap-0.5 px-1 transition-colors ${
+                className={`relative flex flex-col items-center justify-center gap-0.5 px-1 transition-colors ${
                   active ? 'text-orange-400' : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
                 {active && (
-                  <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 rounded-full bg-orange-500" />
+                  <span className="absolute top-0 left-1/2 -translate-x-1/2 w-7 h-0.5 rounded-full bg-orange-500" />
                 )}
-                <Icon className="w-5 h-5 shrink-0" />
-                <span className="text-[10px] font-semibold tracking-tight whitespace-nowrap">
+                <Icon className="w-[17px] h-[17px] shrink-0" />
+                <span className="text-[10px] leading-none font-medium tracking-tight whitespace-nowrap">
                   {item.label}
                 </span>
               </a>
@@ -832,7 +832,7 @@ function ArenaShell() {
       {latestLiveNotification && (
         <div
           role="status"
-          className="fixed top-16 right-4 z-50 w-[min(360px,calc(100vw-2rem))] rounded-2xl jk-card-gold p-4 shadow-2xl animate-jk-in"
+          className="fixed top-14 right-3 z-50 w-[min(340px,calc(100vw-1.5rem))] rounded-[11px] jk-card-gold p-2.5 shadow-2xl animate-jk-in"
         >
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-start gap-2.5 min-w-0">

@@ -66,27 +66,30 @@ export function MatchesPage({
   );
 
   return (
-    <div className="space-y-6 pb-8">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-3xl font-bold text-white">TOURNAMENT MATCHES</h1>
-          <p className="text-sm text-zinc-400 mt-1">
-            Bermuda Classic (Per Kill &amp; Top Prize) · Lone Wolf (1v1/2v2) · Clash Squad Headshot Only (4v4)
+    <div className="space-y-2.5 pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h1 className="font-display text-[20px] sm:text-2xl font-bold text-white leading-tight">
+            Tournament Matches
+          </h1>
+          <p className="text-[11px] text-zinc-400 truncate">
+            Bermuda Classic · Lone Wolf (1v1/2v2) · Clash Squad (4v4)
           </p>
         </div>
 
-        <div className="w-full sm:w-auto grid grid-cols-3 sm:flex items-center gap-1 p-1 bg-[#141418] border border-zinc-800 rounded-xl">
+        <div className="w-full sm:w-auto grid grid-cols-3 sm:flex items-center gap-1 p-0.5 bg-[#141418] border border-zinc-800 rounded-lg shrink-0">
           {(
             [
-              { id: 'upcoming', label: 'All Open' },
-              { id: 'today', label: 'Today (IST)' },
+              { id: 'upcoming', label: 'Open' },
+              { id: 'today', label: 'Today' },
               { id: 'results', label: 'Results' },
             ] as const
           ).map((t) => (
             <button
               key={t.id}
+              type="button"
               onClick={() => setTab(t.id)}
-              className={`min-h-[44px] px-2 sm:px-4 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+              className={`h-8 px-2.5 text-[11px] font-semibold rounded-md transition-colors whitespace-nowrap ${
                 tab === t.id
                   ? 'bg-gradient-to-r from-red-600 to-orange-500 text-white'
                   : 'text-zinc-400 hover:text-zinc-100'
@@ -106,16 +109,17 @@ export function MatchesPage({
         onNavigate={onNavigate}
       />
 
-      {/* Mode & Match Type Filters */}
-      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 max-w-full">
+      {/* Compact Horizontal Mode & Type Filter Chips */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+        <div className="flex items-center gap-1 overflow-x-auto jk-scrollbar-none max-w-full">
           {(['All', 'Solo', 'Duo', 'Squad', '1v1', '2v2', '4v4'] as const).map((mode) => (
             <button
               key={mode}
+              type="button"
               onClick={() => setModeFilter(mode)}
-              className={`min-h-[44px] px-4 text-xs font-semibold rounded-xl border transition-colors whitespace-nowrap shrink-0 ${
+              className={`h-[30px] px-2.5 text-[11px] font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
                 modeFilter === mode
-                  ? 'bg-zinc-100 text-zinc-950 border-zinc-100'
+                  ? 'bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold'
                   : 'bg-[#141418] border-zinc-800 text-zinc-300 hover:border-zinc-700'
               }`}
             >
@@ -124,21 +128,22 @@ export function MatchesPage({
           ))}
         </div>
 
-        <div className="w-full sm:w-auto flex items-center gap-1 p-1 bg-[#141418] border border-zinc-800 rounded-xl overflow-x-auto max-w-full">
+        <div className="flex items-center gap-1 overflow-x-auto jk-scrollbar-none max-w-full shrink-0">
           {(
             [
               { id: 'All', label: 'All Types' },
               { id: 'per_kill', label: 'Per Kill' },
-              { id: 'top_prize', label: 'Top Prize / Winner' },
+              { id: 'top_prize', label: 'Top Prize' },
             ] as const
           ).map((rf) => (
             <button
               key={rf.id}
+              type="button"
               onClick={() => setRewardFilter(rf.id)}
-              className={`flex-1 sm:flex-initial min-h-[44px] px-3 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+              className={`h-[30px] px-2.5 text-[11px] font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
                 rewardFilter === rf.id
-                  ? 'bg-orange-500 text-zinc-950'
-                  : 'text-zinc-400 hover:text-white'
+                  ? 'bg-orange-500 text-zinc-950 border-orange-500 font-semibold'
+                  : 'bg-[#141418] border-zinc-800 text-zinc-400 hover:text-white'
               }`}
             >
               {rf.label}
@@ -148,17 +153,17 @@ export function MatchesPage({
       </div>
 
       {!hasMatchesForFilter ? (
-        <div className="p-10 rounded-2xl bg-[#141418] border border-zinc-800 text-center space-y-3">
-          <Calendar className="w-8 h-8 text-zinc-500 mx-auto" />
-          <h3 className="font-display text-xl font-bold text-white">
+        <div className="p-6 rounded-[11px] bg-[#141418] border border-zinc-800 text-center space-y-2">
+          <Calendar className="w-6 h-6 text-zinc-500 mx-auto" />
+          <h3 className="font-display text-base font-bold text-white">
             No {tab} matches found
           </h3>
-          <p className="text-sm text-zinc-400">
-            Try switching tabs or filters, or check back soon for newly scheduled rooms.
+          <p className="text-[11px] text-zinc-400">
+            Try switching tabs or filters, or check back soon for scheduled rooms.
           </p>
         </div>
       ) : (
-        <div className="space-y-8">
+        <div className="space-y-2.5">
           <BurmundaClassicSection
             matches={sectionedMatches}
             joinedMap={joinedMap}

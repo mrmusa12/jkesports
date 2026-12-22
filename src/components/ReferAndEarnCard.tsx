@@ -78,36 +78,31 @@ export function ReferAndEarnCard() {
   };
 
   return (
-    <section className="p-5 sm:p-6 rounded-2xl bg-[#141418] border border-orange-500/30 space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-red-600/30 to-orange-500/30 border border-orange-500/40 text-orange-400 flex items-center justify-center shrink-0">
-            <Gift className="w-5 h-5" />
+    <section className="p-3 rounded-[11px] bg-[#141418] border border-orange-500/30 space-y-2.5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="flex items-start gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-red-600/30 to-orange-500/30 border border-orange-500/40 text-orange-400 flex items-center justify-center shrink-0">
+            <Gift className="w-4 h-4" />
           </div>
-          <div>
-            <h2 className="font-display text-2xl font-bold text-white">
-              Refer &amp; Earn ₹{REFERRAL_REWARD_INR} per Valid Referral
+          <div className="min-w-0">
+            <h2 className="font-display text-[15px] font-bold text-white leading-tight">
+              Refer &amp; Earn ₹{REFERRAL_REWARD_INR}
             </h2>
-            <p className="text-xs text-zinc-300 mt-0.5 leading-relaxed">
-              Invite friends to JK ESPORTS. When they deposit{' '}
-              <span className="font-semibold text-white">₹{REFERRAL_MIN_DEPOSIT}+</span> and join{' '}
-              <span className="font-semibold text-white">{REFERRAL_MIN_MATCHES} matches</span>,{' '}
-              <span className="font-semibold text-emerald-400">
-                ₹{REFERRAL_REWARD_INR}
-              </span>{' '}
-              is auto-credited straight to your wallet!
+            <p className="text-[10px] text-zinc-300 leading-snug">
+              Friend deposits ₹{REFERRAL_MIN_DEPOSIT}+ &amp; plays {REFERRAL_MIN_MATCHES} matches →{' '}
+              <span className="font-semibold text-emerald-400">₹{REFERRAL_REWARD_INR}</span> credited.
             </p>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:flex items-center gap-2.5 sm:gap-3 shrink-0 w-full sm:w-auto">
-          <div className="px-3.5 py-2 rounded-xl bg-zinc-900 border border-zinc-800 sm:text-right">
-            <p className="text-[11px] text-zinc-400">Valid Referrals</p>
-            <p className="font-mono-num text-base font-bold text-white">{validCount}</p>
+        <div className="grid grid-cols-2 sm:flex items-center gap-1.5 shrink-0">
+          <div className="px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800 sm:text-right">
+            <p className="text-[9px] text-zinc-400">Valid</p>
+            <p className="font-mono-num text-[12px] font-bold text-white leading-tight">{validCount}</p>
           </div>
-          <div className="px-3.5 py-2 rounded-xl bg-zinc-900 border border-zinc-800 sm:text-right">
-            <p className="text-[11px] text-zinc-400">Referral Earned</p>
-            <p className="text-base font-bold text-emerald-400">
+          <div className="px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800 sm:text-right">
+            <p className="text-[9px] text-zinc-400">Earned</p>
+            <p className="text-[12px] font-bold text-emerald-400 leading-tight">
               <InrAmount amount={totalEarned} />
             </p>
           </div>
@@ -115,136 +110,127 @@ export function ReferAndEarnCard() {
       </div>
 
       {/* Share Referral Code & Link */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <div className="p-3.5 rounded-xl bg-zinc-900 border border-zinc-800 flex flex-wrap items-center justify-between gap-2">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5">
+        <div className="px-2.5 py-2 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <p className="text-[11px] text-zinc-400">Your Referral Code</p>
-            <p className="font-mono-num text-lg font-extrabold text-orange-400 tracking-wider break-all">
+            <p className="text-[9px] text-zinc-400">Your Code</p>
+            <p className="font-mono-num text-[14px] font-bold text-orange-400 tracking-wider truncate">
               {referralCode || '—'}
             </p>
           </div>
           <button
             type="button"
             onClick={() => copyText('code', referralCode)}
-            className="min-h-[44px] px-3.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold text-white inline-flex items-center gap-1.5 shrink-0"
+            className="h-8 px-2.5 rounded-md bg-zinc-800 hover:bg-zinc-700 text-[11px] font-semibold text-white inline-flex items-center gap-1 shrink-0"
           >
-            <Copy className="w-3.5 h-3.5" />
-            {copied === 'code' ? 'Copied' : 'Copy Code'}
+            <Copy className="w-3 h-3" />
+            {copied === 'code' ? 'Copied' : 'Copy'}
           </button>
         </div>
 
-        <div className="p-3.5 rounded-xl bg-zinc-900 border border-zinc-800 flex flex-wrap items-center justify-between gap-2">
+        <div className="px-2.5 py-2 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => copyText('link', shareUrl)}
-            className="flex-1 min-h-[44px] px-3.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold text-zinc-100 inline-flex items-center justify-center gap-1.5"
+            className="flex-1 h-8 px-2.5 rounded-md bg-zinc-800 hover:bg-zinc-700 text-[11px] font-semibold text-zinc-100 inline-flex items-center justify-center gap-1 whitespace-nowrap"
           >
-            <Copy className="w-3.5 h-3.5" />
-            {copied === 'link' ? 'Link Copied' : 'Copy Invite Link'}
+            <Copy className="w-3 h-3" />
+            {copied === 'link' ? 'Copied' : 'Copy Link'}
           </button>
           <a
             href={whatsappShareUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex-1 min-h-[44px] px-3.5 rounded-lg bg-gradient-to-r from-red-600 to-orange-500 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+            className="flex-1 h-8 px-2.5 rounded-md bg-gradient-to-r from-red-600 to-orange-500 text-white text-[11px] font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap"
           >
-            <Share2 className="w-3.5 h-3.5" />
-            Share WhatsApp
+            <Share2 className="w-3 h-3" />
+            WhatsApp
           </a>
         </div>
       </div>
 
       {/* Optional Apply Friend's Code if not yet linked */}
       {!referredByCode ? (
-        <form
-          onSubmit={handleApplyFriendCode}
-          className="p-4 rounded-xl bg-zinc-900/70 border border-zinc-800 space-y-2.5"
-        >
-          <p className="text-xs font-semibold text-zinc-200">
-            Have a friend&apos;s Referral Code? Apply it below
+        <form onSubmit={handleApplyFriendCode} className="p-2.5 rounded-lg bg-zinc-900/70 border border-zinc-800 space-y-1.5">
+          <p className="text-[11px] font-medium text-zinc-200">
+            Have a friend&apos;s code?
           </p>
-          <div className="flex flex-col sm:flex-row gap-2">
+          <div className="flex gap-1.5">
             <input
               type="text"
               required
               maxLength={16}
               value={friendCodeInput}
               onChange={(e) => setFriendCodeInput(e.target.value.toUpperCase())}
-              placeholder="Enter code (e.g. JK84F2A9)"
-              className="flex-1 min-h-[44px] px-3.5 bg-[#141418] border border-zinc-700 rounded-xl text-base sm:text-sm text-white font-mono-num uppercase"
+              placeholder="e.g. JK84F2A9"
+              className="flex-1 min-w-0 h-8 px-2.5 bg-[#141418] border border-zinc-700 rounded-lg text-[12px] text-white font-mono-num uppercase"
             />
             <button
               type="submit"
               disabled={applying}
-              className="min-h-[44px] px-5 bg-orange-500 text-zinc-950 font-semibold text-xs rounded-xl whitespace-nowrap"
+              className="h-8 px-3 bg-orange-500 text-zinc-950 font-semibold text-[11px] rounded-lg whitespace-nowrap shrink-0"
             >
-              {applying ? 'Applying...' : 'Apply Code'}
+              {applying ? '...' : 'Apply'}
             </button>
           </div>
           {applyFeedback && (
-            <p
-              className={`text-xs ${
-                applyFeedback.type === 'ok' ? 'text-emerald-400' : 'text-red-400'
-              }`}
-            >
+            <p className={`text-[10px] ${applyFeedback.type === 'ok' ? 'text-emerald-400' : 'text-red-400'}`}>
               {applyFeedback.text}
             </p>
           )}
         </form>
       ) : (
-        <p className="text-xs text-zinc-400">
-          Joined using Referral Code:{' '}
+        <p className="text-[10px] text-zinc-400">
+          Joined via code:{' '}
           <span className="font-mono-num font-bold text-orange-400">{referredByCode}</span>
         </p>
       )}
 
       {/* Referral Progress List */}
-      <div className="space-y-2.5">
-        <div className="flex items-center gap-2 text-xs font-semibold text-zinc-300">
-          <Users className="w-4 h-4 text-orange-400" />
+      <div className="space-y-1.5">
+        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-zinc-300">
+          <Users className="w-3.5 h-3.5 text-orange-400" />
           <span>Invited Players ({referrals.length})</span>
         </div>
 
         {referrals.length === 0 ? (
-          <p className="text-xs text-zinc-500 py-2">
-            No referrals yet. Share your code above to earn ₹{REFERRAL_REWARD_INR} per valid friend.
+          <p className="text-[10px] text-zinc-500">
+            No referrals yet. Share your code above to start earning.
           </p>
         ) : (
-          <div className="space-y-2">
+          <div className="divide-y divide-zinc-800/70 rounded-lg border border-zinc-800 bg-zinc-900/60 overflow-hidden">
             {referrals.map((r) => {
               const depDone = r.depositedAmount >= REFERRAL_MIN_DEPOSIT;
               const matchDone = r.matchesJoined >= REFERRAL_MIN_MATCHES;
               return (
                 <div
                   key={r.id}
-                  className="p-3.5 rounded-xl bg-zinc-900 border border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                  className="px-2.5 py-1.5 flex items-center justify-between gap-2"
                 >
-                  <div className="space-y-1">
-                    <p className="text-sm font-semibold text-white">{r.referredName}</p>
-                    <div className="flex flex-wrap items-center gap-3 text-[11px]">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold text-white truncate">{r.referredName}</p>
+                    <div className="flex flex-wrap items-center gap-2 text-[10px]">
                       <span className={depDone ? 'text-emerald-400' : 'text-zinc-400'}>
-                        Deposit: ₹{Math.min(r.depositedAmount, REFERRAL_MIN_DEPOSIT)}/₹
-                        {REFERRAL_MIN_DEPOSIT} {depDone ? '✓' : ''}
+                        Dep: ₹{Math.min(r.depositedAmount, REFERRAL_MIN_DEPOSIT)}/{REFERRAL_MIN_DEPOSIT}
                       </span>
                       <span className={matchDone ? 'text-emerald-400' : 'text-zinc-400'}>
-                        Matches Joined: {Math.min(r.matchesJoined, REFERRAL_MIN_MATCHES)}/
-                        {REFERRAL_MIN_MATCHES} {matchDone ? '✓' : ''}
+                        Matches: {Math.min(r.matchesJoined, REFERRAL_MIN_MATCHES)}/{REFERRAL_MIN_MATCHES}
                       </span>
                     </div>
                   </div>
                   {r.status === 'credited' ? (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-semibold shrink-0 self-start sm:self-center">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      Credited +₹{r.rewardAmount}
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[10px] font-semibold shrink-0">
+                      <CheckCircle2 className="w-3 h-3" />
+                      +₹{r.rewardAmount}
                     </span>
                   ) : r.status === 'flagged' || r.status === 'revoked' ? (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-red-500/15 border border-red-500/30 text-red-300 text-xs font-semibold shrink-0 self-start sm:self-center">
-                      {r.status === 'revoked' ? 'Revoked' : 'Flagged for Review'}
+                    <span className="inline-flex items-center px-2 py-0.5 rounded bg-red-500/15 border border-red-500/30 text-red-300 text-[10px] font-semibold shrink-0">
+                      {r.status === 'revoked' ? 'Revoked' : 'Flagged'}
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-orange-500/15 border border-orange-500/30 text-orange-300 text-xs font-semibold shrink-0 self-start sm:self-center">
-                      <Clock className="w-3.5 h-3.5" />
-                      Pending Conditions
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-orange-500/15 border border-orange-500/30 text-orange-300 text-[10px] font-semibold shrink-0">
+                      <Clock className="w-3 h-3" />
+                      Pending
                     </span>
                   )}
                 </div>

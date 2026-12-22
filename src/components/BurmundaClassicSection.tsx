@@ -27,10 +27,10 @@ const MODE_ORDER: Record<MatchType, number> = {
 };
 
 function SectionIcon({ id }: { id: ActiveMatchSectionId }) {
-  if (id === 'bermuda_per_kill') return <Crosshair className="w-4 h-4" />;
-  if (id === 'bermuda_top_prize') return <Trophy className="w-4 h-4" />;
-  if (id === 'lone_wolf') return <Swords className="w-4 h-4" />;
-  return <Flame className="w-4 h-4" />;
+  if (id === 'bermuda_per_kill') return <Crosshair className="w-3.5 h-3.5" />;
+  if (id === 'bermuda_top_prize') return <Trophy className="w-3.5 h-3.5" />;
+  if (id === 'lone_wolf') return <Swords className="w-3.5 h-3.5" />;
+  return <Flame className="w-3.5 h-3.5" />;
 }
 
 export function BurmundaClassicSection({
@@ -65,39 +65,40 @@ export function BurmundaClassicSection({
     return null;
   }
 
-  const showSectionTabs = modeFilter === 'All' && rewardFilter === 'All' && sectionsWithMatches.length > 1;
+  const showSectionTabs =
+    modeFilter === 'All' && rewardFilter === 'All' && sectionsWithMatches.length > 1;
   const renderedSections =
     showSectionTabs && sectionTab !== 'all'
       ? sectionsWithMatches.filter((s) => s.meta.id === sectionTab)
       : sectionsWithMatches;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-2.5">
       {showSectionTabs && (
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        <div className="flex items-center gap-1.5 overflow-x-auto jk-scrollbar-none -mx-0.5 px-0.5">
           <button
             type="button"
             onClick={() => setSectionTab('all')}
-            className={`min-h-[44px] px-4 rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 ${
+            className={`h-8 px-2.5 rounded-lg text-[11px] font-semibold border transition-colors whitespace-nowrap shrink-0 ${
               sectionTab === 'all'
                 ? 'bg-gradient-to-r from-red-600 to-orange-500 text-white border-transparent'
                 : 'bg-[#141418] border-zinc-800 text-zinc-300 hover:border-zinc-700'
             }`}
           >
-            All 4 Sections ({visibleMatches.length})
+            All ({visibleMatches.length})
           </button>
           {sectionsWithMatches.map(({ meta, items }) => (
             <button
               key={meta.id}
               type="button"
               onClick={() => setSectionTab(meta.id)}
-              className={`min-h-[44px] px-4 rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 ${
+              className={`h-8 px-2.5 rounded-lg text-[11px] font-semibold border transition-colors whitespace-nowrap shrink-0 ${
                 sectionTab === meta.id
                   ? 'bg-gradient-to-r from-red-600 to-orange-500 text-white border-transparent'
                   : 'bg-[#141418] border-zinc-800 text-zinc-300 hover:border-zinc-700'
               }`}
             >
-              {meta.title} ({items.length})
+              {meta.title.replace('BERMUDA CLASSIC: ', '').replace(': HEADSHOT ONLY', '')} ({items.length})
             </button>
           ))}
         </div>
@@ -106,12 +107,12 @@ export function BurmundaClassicSection({
       {renderedSections.map(({ meta, items }) => (
         <section
           key={meta.id}
-          className="p-4 sm:p-6 rounded-2xl bg-[#111115] border border-zinc-800/90 space-y-5"
+          className="p-2.5 sm:p-3 rounded-[11px] bg-[#111115] border border-zinc-800/90 space-y-2"
         >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-zinc-800">
-            <div className="flex items-start gap-2.5">
+          <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-zinc-800/80 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
               <div
-                className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${
+                className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${
                   meta.id === 'bermuda_per_kill'
                     ? 'bg-orange-500/15 border-orange-500/35 text-orange-400'
                     : meta.id === 'bermuda_top_prize'
@@ -123,29 +124,25 @@ export function BurmundaClassicSection({
               >
                 <SectionIcon id={meta.id} />
               </div>
-              <div>
-                <h3 className="font-display text-xl sm:text-2xl font-bold text-white uppercase tracking-wide">
+              <div className="min-w-0">
+                <h3 className="font-display text-[14px] sm:text-[15px] font-bold text-white uppercase tracking-wide truncate leading-tight">
                   {meta.title}
                 </h3>
-                <p className="text-xs text-zinc-400 mt-0.5">{meta.subtitle}</p>
+                <p className="text-[10px] text-zinc-400 truncate leading-tight">
+                  {meta.note || meta.subtitle}
+                </p>
               </div>
             </div>
-            <span className="text-xs font-semibold text-orange-300 bg-orange-500/10 border border-orange-500/30 rounded-lg px-3 py-1.5 self-start sm:self-auto whitespace-nowrap">
-              {meta.badge} · {items.length} Match{items.length > 1 ? 'es' : ''}
+            <span className="text-[10px] font-semibold text-orange-300 bg-orange-500/10 border border-orange-500/25 rounded-md px-2 py-0.5 whitespace-nowrap shrink-0">
+              {items.length} Match{items.length > 1 ? 'es' : ''}
             </span>
           </div>
-
-          {meta.note && (
-            <p className="text-xs text-zinc-300 bg-zinc-900/75 border border-zinc-800 rounded-xl px-3.5 py-2.5">
-              {meta.note}
-            </p>
-          )}
 
           <div
             className={
               items.length === 1
-                ? 'grid grid-cols-1 md:grid-cols-2 gap-4'
-                : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4'
+                ? 'grid grid-cols-1 sm:grid-cols-2 gap-1.5 sm:gap-2'
+                : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 sm:gap-2'
             }
           >
             {items.map((m) => (
