@@ -45,21 +45,21 @@ export function TimetableSection({
             </div>
             <div>
               <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
-                JK ESPORTS – 12 Matches Timetable (IST)
+                JK ESPORTS – Daily Matches Timetable (IST)
               </h2>
               <p className="text-xs sm:text-sm text-zinc-400 mt-0.5">
                 Start: <span className="text-zinc-200 font-semibold">{startStr}</span> · End:{' '}
-                <span className="text-zinc-200 font-semibold">{endStr}</span> · 4 Solo, 4 Duo &amp; 4 Squad · 90-min intervals · Sequential one-at-a-time unlock
+                <span className="text-zinc-200 font-semibold">{endStr}</span> · Bermuda Classic, Lone Wolf &amp; Clash Squad · Sequential unlock
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
             <span className="px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-orange-300">
-              Total: 12 Matches
+              Total: {slots.length} Matches
             </span>
             <span className="px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-200">
-              4 Solo · 4 Duo · 4 Squad
+              4 Categories
             </span>
             <span className="px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-emerald-300 inline-flex items-center gap-1">
               <Clock className="w-3 h-3" />
@@ -101,8 +101,12 @@ export function TimetableSection({
                           slot.matchType === 'Solo'
                             ? 'bg-orange-500/15 text-orange-300'
                             : slot.matchType === 'Duo'
+                            ? 'bg-amber-500/15 text-amber-300'
+                            : slot.matchType === 'Squad'
                             ? 'bg-red-500/15 text-red-300'
-                            : 'bg-amber-500/15 text-amber-300'
+                            : slot.matchType === '1v1' || slot.matchType === '2v2'
+                            ? 'bg-cyan-500/15 text-cyan-300'
+                            : 'bg-rose-500/15 text-rose-300'
                         }`}
                       >
                         {slot.matchType}
@@ -123,16 +127,22 @@ export function TimetableSection({
                         <span>
                           {match.rewardType === 'per_kill'
                             ? `Per Kill (₹${match.perKillReward}/kill)`
-                            : `Top Prize (₹${match.prizePool})`}
+                            : match.prizeMode === 'winner_per_player' && match.winnerPerPlayer
+                            ? `Winner ₹${match.winnerPerPlayer}/player`
+                            : match.prizeMode === 'team_winner'
+                            ? `Winning Squad ₹${match.prizePool}`
+                            : `Top Prize ₹${match.prizePool}`}
                           {' · '}
-                          <span className="font-mono-num text-orange-400">₹{match.entryFee}</span>
+                          <span className="font-mono-num text-orange-400">
+                            ₹{match.entryFee}/player
+                          </span>
                           {' · '}
                           <span className="text-zinc-400">
                             {match.slotsFilled}/{match.maxSlots} slots
                           </span>
                         </span>
                       ) : (
-                        'Burmunda Classic'
+                        'Scheduled Match'
                       )}
                     </td>
                     <td className="py-3 px-4 text-right">

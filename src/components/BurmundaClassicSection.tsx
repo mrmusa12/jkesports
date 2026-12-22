@@ -1,6 +1,10 @@
 import { useState } from 'react';
-import { Crosshair, Trophy, Users } from 'lucide-react';
-import { BURMUNDA_MODES, MODE_TEAM_RULES } from '../lib/burmundaConfig';
+import { Crosshair, Flame, Swords, Trophy } from 'lucide-react';
+import {
+  TOURNAMENT_SECTIONS,
+  getTournamentSectionId,
+  type ActiveMatchSectionId,
+} from '../lib/burmundaConfig';
 import type { MatchParticipant, MatchType, RewardType, TournamentMatch } from '../types';
 import { MatchCard } from './MatchCard';
 
@@ -13,6 +17,22 @@ interface BurmundaClassicSectionProps {
   onViewRoomClick: () => void;
 }
 
+const MODE_ORDER: Record<MatchType, number> = {
+  Solo: 1,
+  Duo: 2,
+  Squad: 3,
+  '1v1': 4,
+  '2v2': 5,
+  '4v4': 6,
+};
+
+function SectionIcon({ id }: { id: ActiveMatchSectionId }) {
+  if (id === 'bermuda_per_kill') return <Crosshair className="w-4 h-4" />;
+  if (id === 'bermuda_top_prize') return <Trophy className="w-4 h-4" />;
+  if (id === 'lone_wolf') return <Swords className="w-4 h-4" />;
+  return <Flame className="w-4 h-4" />;
+}
+
 export function BurmundaClassicSection({
   matches,
   joinedMap,
@@ -21,147 +41,123 @@ export function BurmundaClassicSection({
   onJoinClick,
   onViewRoomClick,
 }: BurmundaClassicSectionProps) {
-  const [quickMode, setQuickMode] = useState<'All' | MatchType>('Solo');
-  const effectiveModeFilter = modeFilter !== 'All' ? modeFilter : quickMode;
-  const activeModes = effectiveModeFilter === 'All' ? BURMUNDA_MODES : [effectiveModeFilter];
+  const [sectionTab, setSectionTab] = useState<'all' | ActiveMatchSectionId>('all');
 
-  const groupedModes = activeModes
-    .map((mode) => {
-      const modeMatches = matches.filter((m) => m.matchType === mode);
-      const perKillMatches =
-        rewardFilter === 'top_prize'
-          ? []
-          : modeMatches
-              .filter((m) => m.rewardType === 'per_kill')
-              .sort((a, b) => a.entryFee - b.entryFee);
-      const topPrizeMatches =
-        rewardFilter === 'per_kill'
-          ? []
-          : modeMatches
-              .filter((m) => m.rewardType === 'top_prize')
-              .sort((a, b) => a.entryFee - b.entryFee);
+  const visibleMatches = matches.filter((m) => {
+    if (m.isHidden) return false;
+    if (modeFilter !== 'All' && m.matchType !== modeFilter) return false;
+    if (rewardFilter !== 'All' && m.rewardType !== rewardFilter) return false;
+    return true;
+  });
 
-      return {
-        mode,
-        teamInfo: MODE_TEAM_RULES[mode],
-        perKillMatches,
-        topPrizeMatches,
-        hasAny: perKillMatches.length > 0 || topPrizeMatches.length > 0,
-      };
-    })
-    .filter((g) => g.hasAny);
+  const sectionsWithMatches = TOURNAMENT_SECTIONS.map((sec) => {
+    const items = visibleMatches
+      .filter((m) => getTournamentSectionId(m) === sec.id)
+      .sort((a, b) => {
+        const modeDiff = (MODE_ORDER[a.matchType] || 99) - (MODE_ORDER[b.matchType] || 99);
+        if (modeDiff !== 0) return modeDiff;
+        return a.entryFee - b.entryFee;
+      });
+    return { meta: sec, items };
+  }).filter((s) => s.items.length > 0);
 
-  if (groupedModes.length === 0) {
+  if (sectionsWithMatches.length === 0) {
     return null;
   }
 
+  const showSectionTabs = modeFilter === 'All' && rewardFilter === 'All' && sectionsWithMatches.length > 1;
+  const renderedSections =
+    showSectionTabs && sectionTab !== 'all'
+      ? sectionsWithMatches.filter((s) => s.meta.id === sectionTab)
+      : sectionsWithMatches;
+
   return (
     <div className="space-y-6">
-      {modeFilter === 'All' && (
+      {showSectionTabs && (
         <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          {(['Solo', 'Duo', 'Squad', 'All'] as const).map((m) => (
+          <button
+            type="button"
+            onClick={() => setSectionTab('all')}
+            className={`min-h-[44px] px-4 rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 ${
+              sectionTab === 'all'
+                ? 'bg-gradient-to-r from-red-600 to-orange-500 text-white border-transparent'
+                : 'bg-[#141418] border-zinc-800 text-zinc-300 hover:border-zinc-700'
+            }`}
+          >
+            All 4 Sections ({visibleMatches.length})
+          </button>
+          {sectionsWithMatches.map(({ meta, items }) => (
             <button
-              key={m}
+              key={meta.id}
               type="button"
-              onClick={() => setQuickMode(m)}
+              onClick={() => setSectionTab(meta.id)}
               className={`min-h-[44px] px-4 rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 ${
-                quickMode === m
+                sectionTab === meta.id
                   ? 'bg-gradient-to-r from-red-600 to-orange-500 text-white border-transparent'
                   : 'bg-[#141418] border-zinc-800 text-zinc-300 hover:border-zinc-700'
               }`}
             >
-              {m === 'All' ? 'Show All Modes' : `${m} Match`}
+              {meta.title} ({items.length})
             </button>
           ))}
         </div>
       )}
 
-      {groupedModes.map((group) => (
+      {renderedSections.map(({ meta, items }) => (
         <section
-          key={group.mode}
-          className="p-4 sm:p-6 rounded-2xl bg-[#111115] border border-zinc-800/90 space-y-6"
+          key={meta.id}
+          className="p-4 sm:p-6 rounded-2xl bg-[#111115] border border-zinc-800/90 space-y-5"
         >
-          {/* Mode Heading: Solo / Duo / Squad */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-zinc-800">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-red-600/25 to-orange-500/20 border border-orange-500/30 flex items-center justify-center text-orange-400">
-                <Users className="w-4 h-4" />
+            <div className="flex items-start gap-2.5">
+              <div
+                className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${
+                  meta.id === 'bermuda_per_kill'
+                    ? 'bg-orange-500/15 border-orange-500/35 text-orange-400'
+                    : meta.id === 'bermuda_top_prize'
+                    ? 'bg-amber-500/15 border-amber-500/35 text-amber-300'
+                    : meta.id === 'lone_wolf'
+                    ? 'bg-cyan-500/15 border-cyan-500/35 text-cyan-300'
+                    : 'bg-red-500/15 border-red-500/35 text-red-400'
+                }`}
+              >
+                <SectionIcon id={meta.id} />
               </div>
               <div>
-                <h3 className="font-display text-2xl font-bold text-white uppercase tracking-wide">
-                  {group.mode} Match
+                <h3 className="font-display text-xl sm:text-2xl font-bold text-white uppercase tracking-wide">
+                  {meta.title}
                 </h3>
-                <p className="text-xs text-zinc-400">
-                  {group.teamInfo.teamCountLabel} · Max {group.teamInfo.maxSlotsPerUser} slot
-                  {group.teamInfo.maxSlotsPerUser > 1 ? 's' : ''} per booking
-                </p>
+                <p className="text-xs text-zinc-400 mt-0.5">{meta.subtitle}</p>
               </div>
             </div>
-            <span className="text-xs font-medium text-orange-300 bg-orange-500/10 border border-orange-500/30 rounded-lg px-3 py-1.5 self-start sm:self-auto">
-              BURMUNDA CLASSIC
+            <span className="text-xs font-semibold text-orange-300 bg-orange-500/10 border border-orange-500/30 rounded-lg px-3 py-1.5 self-start sm:self-auto whitespace-nowrap">
+              {meta.badge} · {items.length} Match{items.length > 1 ? 'es' : ''}
             </span>
           </div>
 
-          <div className="space-y-6">
-            {/* A. PER KILL MATCH */}
-            {group.perKillMatches.length > 0 && (
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Crosshair className="w-4 h-4 text-orange-400" />
-                    <h4 className="font-display text-lg font-bold text-white tracking-wide">
-                      TYPE B · PER KILL MATCHES
-                    </h4>
-                  </div>
-                  <p className="text-xs text-zinc-400">
-                    Final reward = Verified kills × Per-kill rate (Top 1/2/3 rank prizes not applied)
-                  </p>
-                </div>
+          {meta.note && (
+            <p className="text-xs text-zinc-300 bg-zinc-900/75 border border-zinc-800 rounded-xl px-3.5 py-2.5">
+              {meta.note}
+            </p>
+          )}
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {group.perKillMatches.map((m) => (
-                    <MatchCard
-                      key={m.id}
-                      match={m}
-                      isJoined={joinedMap.has(m.id)}
-                      joinedBooking={joinedMap.get(m.id)}
-                      onJoinClick={onJoinClick}
-                      onViewRoomClick={onViewRoomClick}
-                    />
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* B. TOP PRIZE MATCH */}
-            {group.topPrizeMatches.length > 0 && (
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Trophy className="w-4 h-4 text-amber-400" />
-                    <h4 className="font-display text-lg font-bold text-white tracking-wide">
-                      TYPE A · TOP 1, TOP 2 &amp; TOP 3 PRIZE MATCHES
-                    </h4>
-                  </div>
-                  <p className="text-xs text-zinc-400">
-                    Fixed rank prizes for {group.mode === 'Solo' ? 'individual winners' : 'winning teams'} — kill bonuses not combined
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {group.topPrizeMatches.map((m) => (
-                    <MatchCard
-                      key={m.id}
-                      match={m}
-                      isJoined={joinedMap.has(m.id)}
-                      joinedBooking={joinedMap.get(m.id)}
-                      onJoinClick={onJoinClick}
-                      onViewRoomClick={onViewRoomClick}
-                    />
-                  ))}
-                </div>
-              </div>
-            )}
+          <div
+            className={
+              items.length === 1
+                ? 'grid grid-cols-1 md:grid-cols-2 gap-4'
+                : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4'
+            }
+          >
+            {items.map((m) => (
+              <MatchCard
+                key={m.id}
+                match={m}
+                isJoined={joinedMap.has(m.id)}
+                joinedBooking={joinedMap.get(m.id)}
+                onJoinClick={onJoinClick}
+                onViewRoomClick={onViewRoomClick}
+              />
+            ))}
           </div>
         </section>
       ))}

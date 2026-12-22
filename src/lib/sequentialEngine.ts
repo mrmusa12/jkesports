@@ -22,6 +22,7 @@ export interface SequentialMatchLike {
   sequenceOrder?: number;
   cycleNumber?: number;
   recoveryResolved?: boolean;
+  isHidden?: boolean;
   startedAtMs?: number;
   completedAtMs?: number;
   unlockedAtMs?: number;
@@ -33,8 +34,13 @@ export interface SequentialMatchLike {
 export interface SequencePresetBlueprint {
   id: string;
   title: string;
+  tournamentGroup?: string;
+  mapName?: string;
   matchType: MatchType;
   rewardType: RewardType;
+  prizeMode?: 'per_kill' | 'top_prize' | 'winner_per_player' | 'team_winner';
+  winnerPerPlayer?: number;
+  rulesNote?: string;
   entryFee: number;
   perKillReward: number;
   fixedPrizes: Record<number, number>;
@@ -158,12 +164,14 @@ export function reconcileSequentialLocks<T extends SequentialMatchLike>(
     const preferred = byId.get(options.preferMatchId);
     if (
       preferred &&
+      !preferred.isHidden &&
       !isMatchFinishedStatus(preferred) &&
       preferred.status === 'upcoming' &&
       preferred.slotsFilled < preferred.maxSlots
     ) {
       for (const item of ordered) {
         const cur = byId.get(item.id)!;
+        if (cur.isHidden) continue;
         if (cur.id === preferred.id) {
           cur.registrationStatus = 'open';
           cur.unlockedAtMs = cur.unlockedAtMs || now;
@@ -184,6 +192,7 @@ export function reconcileSequentialLocks<T extends SequentialMatchLike>(
 
   for (const item of ordered) {
     const cur = byId.get(item.id)!;
+    if (cur.isHidden) continue;
     if (cur.registrationStatus === 'open') {
       if (!openWinnerId && cur.status === 'upcoming') {
         openWinnerId = cur.id;
@@ -199,9 +208,9 @@ export function reconcileSequentialLocks<T extends SequentialMatchLike>(
   }
 
   // Auto-unlock ONLY when queue is completely idle (no open, full, live, paused, closed, or unrecovered cancelled match).
-  // Prioritizes earliest eligible Solo match on clean initial start.
+  // Prioritizes earliest eligible non-hidden Solo match on clean initial start.
   if (!openWinnerId && !queueHolderId && allowAutoUnlock) {
-    const normalizedOrdered = ordered.map((m) => byId.get(m.id)!);
+    const normalizedOrdered = ordered.map((m) => byId.get(m.id)!).filter((m) => !m.isHidden);
     const hasAnyNonUpcoming = normalizedOrdered.some((m) => m.status !== 'upcoming' || m.slotsFilled > 0);
     let targetCandidate: T | undefined;
     if (!hasAnyNonUpcoming) {
@@ -248,6 +257,7 @@ export function findNextEligibleMatchId<T extends SequentialMatchLike>(
     for (let i = afterIdx + 1; i < ordered.length; i++) {
       const cand = ordered[i];
       if (
+        !cand.isHidden &&
         cand.status === 'upcoming' &&
         !isMatchFinishedStatus(cand) &&
         cand.slotsFilled < cand.maxSlots &&
@@ -261,6 +271,7 @@ export function findNextEligibleMatchId<T extends SequentialMatchLike>(
   for (const cand of ordered) {
     if (
       cand.id !== afterMatchId &&
+      !cand.isHidden &&
       cand.status === 'upcoming' &&
       !isMatchFinishedStatus(cand) &&
       cand.slotsFilled < cand.maxSlots &&
@@ -283,9 +294,12 @@ export function buildNextSequenceCycleRecords<T extends SequentialMatchLike & Re
   presets: SequencePresetBlueprint[]
 ): Array<
   SequentialMatchLike & {
-    tournamentGroup: 'burmunda_classic';
+    tournamentGroup: string;
     matchType: MatchType;
     rewardType: RewardType;
+    prizeMode?: 'per_kill' | 'top_prize' | 'winner_per_player' | 'team_winner';
+    winnerPerPlayer?: number;
+    rulesNote?: string;
     mapName: string;
     entryFee: number;
     perKillReward: number;
@@ -312,18 +326,21 @@ export function buildNextSequenceCycleRecords<T extends SequentialMatchLike & Re
   );
   const nextCycle = maxCycle + 1;
   const lastSchedMs = ordered.reduce((max, m) => Math.max(max, m.scheduledAtMs || now), now);
-  const baseStartMs = Math.max(now + 15 * 60 * 1000, lastSchedMs + 90 * 60 * 1000);
+  const baseStartMs = Math.max(now + 15 * 60 * 1000, lastSchedMs + 60 * 60 * 1000);
 
   return presets.map((preset, idx) => {
     const seqOrder = maxSeq + idx + 1;
-    const schedMs = baseStartMs + idx * 90 * 60 * 1000;
+    const schedMs = baseStartMs + idx * 60 * 60 * 1000;
     return {
       id: `${preset.id}_c${nextCycle}`,
       title: `${preset.title} · Cycle ${nextCycle}`,
-      tournamentGroup: 'burmunda_classic',
+      tournamentGroup: preset.tournamentGroup || 'bermuda_per_kill',
       matchType: preset.matchType,
       rewardType: preset.rewardType,
-      mapName: 'Burmunda Classic',
+      prizeMode: preset.prizeMode,
+      winnerPerPlayer: preset.winnerPerPlayer,
+      rulesNote: preset.rulesNote,
+      mapName: preset.mapName || 'Bermuda Classic',
       scheduledAtMs: schedMs,
       unlockAtMs: schedMs - 10 * 60 * 1000,
       extraWindowEndMs: schedMs + EXTRA_JOINING_WINDOW_MS,
@@ -397,15 +414,17 @@ export function getTournamentSequenceOverview(matches: TournamentMatch[]): {
   upcomingQueue: TournamentMatch[];
   pendingRecoveryMatch: TournamentMatch | null;
 } {
-  const ordered = [...matches].sort((a, b) => {
-    const aHasSeq = typeof a.sequenceOrder === 'number' && Number.isFinite(a.sequenceOrder);
-    const bHasSeq = typeof b.sequenceOrder === 'number' && Number.isFinite(b.sequenceOrder);
-    if (aHasSeq && bHasSeq && a.sequenceOrder !== b.sequenceOrder) {
-      return (a.sequenceOrder as number) - (b.sequenceOrder as number);
-    }
-    if (aHasSeq !== bHasSeq) return aHasSeq ? -1 : 1;
-    return a.scheduledAt.toMillis() - b.scheduledAt.toMillis();
-  });
+  const ordered = matches
+    .filter((m) => !m.isHidden)
+    .sort((a, b) => {
+      const aHasSeq = typeof a.sequenceOrder === 'number' && Number.isFinite(a.sequenceOrder);
+      const bHasSeq = typeof b.sequenceOrder === 'number' && Number.isFinite(b.sequenceOrder);
+      if (aHasSeq && bHasSeq && a.sequenceOrder !== b.sequenceOrder) {
+        return (a.sequenceOrder as number) - (b.sequenceOrder as number);
+      }
+      if (aHasSeq !== bHasSeq) return aHasSeq ? -1 : 1;
+      return a.scheduledAt.toMillis() - b.scheduledAt.toMillis();
+    });
 
   const pendingRecoveryMatch =
     ordered.find((m) => m.status === 'cancelled' && m.recoveryResolved !== true) || null;

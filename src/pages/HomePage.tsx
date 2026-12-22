@@ -26,7 +26,6 @@ import {
   REFERRAL_REWARD_INR,
   WHATSAPP_SUPPORT_URL,
 } from '../lib/constants';
-import { isBurmundaClassicMatch } from '../lib/burmundaConfig';
 import { BLOG_ARTICLES_META, SEO_PAGES } from '../lib/seoConfig';
 import { getChampionshipData } from '../services/localDatabase';
 import type {
@@ -123,15 +122,12 @@ export function HomePage({
     return map;
   }, [joinedMatches]);
 
-  const activeMatches = matches.filter((m) => m.status === 'upcoming' || m.status === 'live');
-  const liveMatches = matches.filter((m) => m.status === 'live');
-  const upcomingMatches = matches.filter((m) => m.status === 'upcoming');
-  const burmundaMatches = activeMatches.filter((m) =>
-    isBurmundaClassicMatch(m.mapName, m.tournamentGroup)
-  );
-  const otherMatches = activeMatches.filter(
-    (m) => !isBurmundaClassicMatch(m.mapName, m.tournamentGroup)
-  );
+  const visibleMatches = matches.filter((m) => !m.isHidden);
+  const activeMatches = visibleMatches.filter((m) => m.status === 'upcoming' || m.status === 'live');
+  const liveMatches = visibleMatches.filter((m) => m.status === 'live');
+  const upcomingMatches = visibleMatches.filter((m) => m.status === 'upcoming');
+  const burmundaMatches = activeMatches;
+  const otherMatches: TournamentMatch[] = [];
 
   const homeFaqs = [
     {
@@ -437,10 +433,10 @@ export function HomePage({
               </span>
             </div>
             <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
-              Upcoming &amp; Live Free Fire India Tournaments (BURMUNDA CLASSIC)
+              Upcoming &amp; Live Free Fire India Tournaments
             </h2>
             <p className="text-sm text-zinc-400 mt-1">
-              Solo, Duo &amp; Squad · Per Kill Match &amp; Top Prize Match · Level 30+ accounts only
+              Bermuda Classic (Per Kill &amp; Top Prize), Lone Wolf (1v1/2v2) &amp; Clash Squad Headshot Only (4v4)
             </p>
           </div>
           <HomeLink
@@ -455,7 +451,7 @@ export function HomePage({
 
         {!loading && (
           <LiveSequenceBanner
-            matches={matches}
+            matches={visibleMatches}
             joinedMatchIds={joinedMatchIds}
             joinedMatches={joinedMatches}
             onJoinClick={onJoinClick}
@@ -538,9 +534,9 @@ export function HomePage({
         )}
       </section>
 
-      {/* 12-Match IST Timetable */}
+      {/* Match IST Timetable */}
       <TimetableSection
-        matches={matches}
+        matches={visibleMatches}
         joinedMap={joinedMap}
         onJoinClick={onJoinClick}
         onViewRoomClick={() => onNavigate('/my-matches')}

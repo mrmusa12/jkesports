@@ -2,30 +2,34 @@ import type { MatchType, TimetableSlot } from '../types/index.ts';
 
 export const TOURNAMENT_START_MINUTES_IST = 6 * 60; // 6:00 AM IST (360)
 export const TOURNAMENT_END_MINUTES_IST = 23 * 60; // 11:00 PM IST (1380)
-export const REQUIRED_TOTAL_MATCHES = 12;
-export const REQUIRED_PER_MODE_COUNT = 4; // 4 Solo, 4 Duo, 4 Squad
-export const REQUIRED_START_INTERVAL_MINUTES = 90;
+export const REQUIRED_TOTAL_MATCHES = 17;
+export const REQUIRED_START_INTERVAL_MINUTES = 60;
 export const MAX_MATCH_DURATION_MINUTES = 60;
-export const MIN_COMPLETION_GAP_MINUTES = 30;
+export const MIN_COMPLETION_GAP_MINUTES = 10;
 const IST_OFFSET_MS = 330 * 60 * 1000;
 
 export const DEFAULT_TIMETABLE_SLOTS: TimetableSlot[] = [
-  // Cycle 1: Solo -> Duo -> Squad (6:00 AM, 7:30 AM, 9:00 AM IST)
-  { slotNumber: 1, matchId: 'bc_solo_kill_30', matchType: 'Solo', startMinutesIst: 360, durationMinutes: 60, gapAfterMinutes: 30 },
-  { slotNumber: 2, matchId: 'bc_duo_kill_30', matchType: 'Duo', startMinutesIst: 450, durationMinutes: 60, gapAfterMinutes: 30 },
-  { slotNumber: 3, matchId: 'bc_squad_kill_30', matchType: 'Squad', startMinutesIst: 540, durationMinutes: 60, gapAfterMinutes: 30 },
-  // Cycle 2: Solo -> Duo -> Squad (10:30 AM, 12:00 PM, 1:30 PM IST)
-  { slotNumber: 4, matchId: 'bc_solo_kill_60', matchType: 'Solo', startMinutesIst: 630, durationMinutes: 60, gapAfterMinutes: 30 },
-  { slotNumber: 5, matchId: 'bc_duo_kill_60', matchType: 'Duo', startMinutesIst: 720, durationMinutes: 60, gapAfterMinutes: 30 },
-  { slotNumber: 6, matchId: 'bc_squad_kill_60', matchType: 'Squad', startMinutesIst: 810, durationMinutes: 60, gapAfterMinutes: 30 },
-  // Cycle 3: Solo -> Duo -> Squad (3:00 PM, 4:30 PM, 6:00 PM IST)
-  { slotNumber: 7, matchId: 'bc_solo_top_30', matchType: 'Solo', startMinutesIst: 900, durationMinutes: 60, gapAfterMinutes: 30 },
-  { slotNumber: 8, matchId: 'bc_duo_top_30', matchType: 'Duo', startMinutesIst: 990, durationMinutes: 60, gapAfterMinutes: 30 },
-  { slotNumber: 9, matchId: 'bc_squad_top_30', matchType: 'Squad', startMinutesIst: 1080, durationMinutes: 60, gapAfterMinutes: 30 },
-  // Cycle 4: Solo -> Duo -> Squad (7:30 PM, 9:00 PM, 10:30 PM IST)
-  { slotNumber: 10, matchId: 'bc_solo_top_60', matchType: 'Solo', startMinutesIst: 1170, durationMinutes: 60, gapAfterMinutes: 30 },
-  { slotNumber: 11, matchId: 'bc_duo_top_60', matchType: 'Duo', startMinutesIst: 1260, durationMinutes: 60, gapAfterMinutes: 30 },
-  { slotNumber: 12, matchId: 'bc_squad_top_60', matchType: 'Squad', startMinutesIst: 1350, durationMinutes: 30, gapAfterMinutes: 0 },
+  // 1. Bermuda Classic: Per Kill (6:00 AM – 11:45 AM IST)
+  { slotNumber: 1, matchId: 'bm_solo_kill_30', matchType: 'Solo', startMinutesIst: 360, durationMinutes: 45, gapAfterMinutes: 15 },
+  { slotNumber: 2, matchId: 'bm_solo_kill_60', matchType: 'Solo', startMinutesIst: 420, durationMinutes: 45, gapAfterMinutes: 15 },
+  { slotNumber: 3, matchId: 'bm_duo_kill_30', matchType: 'Duo', startMinutesIst: 480, durationMinutes: 45, gapAfterMinutes: 15 },
+  { slotNumber: 4, matchId: 'bm_duo_kill_60', matchType: 'Duo', startMinutesIst: 540, durationMinutes: 45, gapAfterMinutes: 15 },
+  { slotNumber: 5, matchId: 'bm_squad_kill_30', matchType: 'Squad', startMinutesIst: 600, durationMinutes: 45, gapAfterMinutes: 15 },
+  { slotNumber: 6, matchId: 'bm_squad_kill_60', matchType: 'Squad', startMinutesIst: 660, durationMinutes: 45, gapAfterMinutes: 15 },
+  // 2. Bermuda Classic: Top Prize (12:00 PM – 5:45 PM IST)
+  { slotNumber: 7, matchId: 'bm_solo_top_30', matchType: 'Solo', startMinutesIst: 720, durationMinutes: 45, gapAfterMinutes: 15 },
+  { slotNumber: 8, matchId: 'bm_solo_top_60', matchType: 'Solo', startMinutesIst: 780, durationMinutes: 45, gapAfterMinutes: 15 },
+  { slotNumber: 9, matchId: 'bm_duo_top_30', matchType: 'Duo', startMinutesIst: 840, durationMinutes: 45, gapAfterMinutes: 15 },
+  { slotNumber: 10, matchId: 'bm_duo_top_60', matchType: 'Duo', startMinutesIst: 900, durationMinutes: 45, gapAfterMinutes: 15 },
+  { slotNumber: 11, matchId: 'bm_squad_top_30', matchType: 'Squad', startMinutesIst: 960, durationMinutes: 45, gapAfterMinutes: 15 },
+  { slotNumber: 12, matchId: 'bm_squad_top_60', matchType: 'Squad', startMinutesIst: 1020, durationMinutes: 45, gapAfterMinutes: 15 },
+  // 3. Lone Wolf (6:00 PM – 9:45 PM IST)
+  { slotNumber: 13, matchId: 'lw_1v1_30', matchType: '1v1', startMinutesIst: 1080, durationMinutes: 45, gapAfterMinutes: 15 },
+  { slotNumber: 14, matchId: 'lw_1v1_60', matchType: '1v1', startMinutesIst: 1140, durationMinutes: 45, gapAfterMinutes: 15 },
+  { slotNumber: 15, matchId: 'lw_2v2_30', matchType: '2v2', startMinutesIst: 1200, durationMinutes: 45, gapAfterMinutes: 15 },
+  { slotNumber: 16, matchId: 'lw_2v2_60', matchType: '2v2', startMinutesIst: 1260, durationMinutes: 45, gapAfterMinutes: 15 },
+  // 4. Clash Squad: Headshot Only (10:00 PM – 10:45 PM IST)
+  { slotNumber: 17, matchId: 'cs_hs_4v4_120', matchType: '4v4', startMinutesIst: 1320, durationMinutes: 45, gapAfterMinutes: 0 },
 ];
 
 export function formatMinutesAsIst12h(minutesFromMidnight: number): string {
@@ -63,14 +67,23 @@ export function getIstDayEpochMs(referenceMs: number, minutesFromMidnightIst: nu
 }
 
 export function validateTimetableSlots(slots: TimetableSlot[]): string | null {
-  if (slots.length !== REQUIRED_TOTAL_MATCHES) {
-    return `Timetable must have exactly ${REQUIRED_TOTAL_MATCHES} matches.`;
+  if (slots.length === 0) {
+    return 'Timetable must contain at least 1 match slot.';
   }
 
-  const counts: Record<MatchType, number> = { Solo: 0, Duo: 0, Squad: 0 };
+  const counts: Record<MatchType, number> = {
+    Solo: 0,
+    Duo: 0,
+    Squad: 0,
+    '1v1': 0,
+    '2v2': 0,
+    '4v4': 0,
+  };
   for (let i = 0; i < slots.length; i++) {
     const slot = slots[i];
-    counts[slot.matchType] += 1;
+    if (slot.matchType in counts) {
+      counts[slot.matchType] += 1;
+    }
 
     if (!Number.isFinite(slot.startMinutesIst) || slot.startMinutesIst < TOURNAMENT_START_MINUTES_IST) {
       return `Match ${i + 1} cannot start before 6:00 AM IST.`;
@@ -90,23 +103,11 @@ export function validateTimetableSlots(slots: TimetableSlot[]): string | null {
 
     if (i > 0) {
       const prev = slots[i - 1];
-      const startGap = slot.startMinutesIst - prev.startMinutesIst;
-      if (startGap !== REQUIRED_START_INTERVAL_MINUTES) {
-        return `Gap between Match ${i} and Match ${i + 1} must be exactly ${REQUIRED_START_INTERVAL_MINUTES} minutes (found ${startGap} min).`;
-      }
       const restGap = slot.startMinutesIst - (prev.startMinutesIst + prev.durationMinutes);
-      if (restGap < MIN_COMPLETION_GAP_MINUTES) {
-        return `Keep at least ${MIN_COMPLETION_GAP_MINUTES} minutes between Match ${i} completion and Match ${i + 1} start.`;
+      if (restGap < 0) {
+        return `Match ${i + 1} overlaps with Match ${i}.`;
       }
     }
-  }
-
-  if (
-    counts.Solo !== REQUIRED_PER_MODE_COUNT ||
-    counts.Duo !== REQUIRED_PER_MODE_COUNT ||
-    counts.Squad !== REQUIRED_PER_MODE_COUNT
-  ) {
-    return `Timetable must contain exactly 4 Solo, 4 Duo, and 4 Squad matches (currently ${counts.Solo} Solo, ${counts.Duo} Duo, ${counts.Squad} Squad).`;
   }
 
   return null;

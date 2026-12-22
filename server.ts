@@ -7,10 +7,10 @@ import { fileURLToPath } from 'node:url';
 import compression from 'compression';
 import express, { type Request, type Response } from 'express';
 import {
+  ACTIVE_PRESET_IDS,
   BURMUNDA_PRESETS,
   calculateBookingFee,
   formatPrizeBreakdown,
-  isBurmundaClassicMatch,
   MODE_TEAM_RULES,
 } from './src/lib/burmundaConfig.ts';
 import {
@@ -54,7 +54,13 @@ import {
   validateDepositAmount,
   type DepositSettlementState,
 } from './src/lib/upiDepositConfig.ts';
-import type { MatchType, RewardType, TimetableSlot } from './src/types/index.ts';
+import type {
+  MatchType,
+  PrizeDisplayMode,
+  RewardType,
+  TimetableSlot,
+  TournamentGroup,
+} from './src/types/index.ts';
 
 const SERVER_ROOT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const HOST = '0.0.0.0';
@@ -205,9 +211,12 @@ interface LoginRateRecord {
 
 export interface ServerStoredMatch extends SequentialMatchLike {
   title: string;
-  tournamentGroup: 'burmunda_classic' | 'other';
+  tournamentGroup: TournamentGroup;
   matchType: MatchType;
   rewardType: RewardType;
+  prizeMode?: PrizeDisplayMode;
+  winnerPerPlayer?: number;
+  rulesNote?: string;
   mapName: string;
   entryFee: number;
   perKillReward: number;
@@ -221,6 +230,7 @@ export interface ServerStoredMatch extends SequentialMatchLike {
   hasRoomCredentials: boolean;
   winnersSummary: string;
   isSpecialEvent: boolean;
+  archivedReason?: string;
   customImageUrl?: string;
 }
 
@@ -537,14 +547,17 @@ function buildInitialServerMatches(
   const slotByMatchId = new Map(timetable.map((s) => [s.matchId, s]));
   const raw: ServerStoredMatch[] = BURMUNDA_PRESETS.map((preset, idx) => {
     const slot = slotByMatchId.get(preset.id) || timetable[idx] || DEFAULT_TIMETABLE_SLOTS[idx];
-    const schedMs = getIstDayEpochMs(now, slot.startMinutesIst);
+    const schedMs = slot ? getIstDayEpochMs(now, slot.startMinutesIst) : now + idx * 3600_000;
     return {
       id: preset.id,
       title: preset.title,
-      tournamentGroup: 'burmunda_classic',
-      matchType: slot.matchType || preset.matchType,
+      tournamentGroup: preset.tournamentGroup,
+      matchType: preset.matchType,
       rewardType: preset.rewardType,
-      mapName: 'Burmunda Classic',
+      prizeMode: preset.prizeMode,
+      winnerPerPlayer: preset.winnerPerPlayer,
+      rulesNote: preset.rulesNote,
+      mapName: preset.mapName,
       scheduledAtMs: schedMs,
       unlockAtMs: schedMs - 10 * 60 * 1000,
       extraWindowEndMs: schedMs + EXTRA_JOINING_WINDOW_MS,
@@ -580,67 +593,75 @@ function readTournamentState(): ServerTournamentState {
   try {
     if (fs.existsSync(TOURNAMENT_FILE)) {
       const parsed = JSON.parse(fs.readFileSync(TOURNAMENT_FILE, 'utf8')) as ServerTournamentState;
+      const participants = Array.isArray(parsed.participants) ? parsed.participants : [];
       if (Array.isArray(parsed.matches) && parsed.matches.length > 0) {
-        const presetIndexById = new Map(BURMUNDA_PRESETS.map((p, idx) => [p.id, idx]));
-        const allUntouchedDefaults =
-          parsed.matches.length === BURMUNDA_PRESETS.length &&
-          parsed.matches.every(
-            (m) =>
-              presetIndexById.has(m.id) &&
-              m.status === 'upcoming' &&
-              (m.slotsFilled || 0) === 0 &&
-              (typeof m.sequenceOrder !== 'number' ||
-                parsed.version !== 2)
-          );
-
-        if (allUntouchedDefaults) {
+        if ((parsed.version || 0) < 3) {
+          const bookedIds = new Set(participants.map((p) => p.matchId));
+          const preservedLegacy: ServerStoredMatch[] = [];
+          for (const m of parsed.matches) {
+            if (ACTIVE_PRESET_IDS.has(m.id)) {
+              preservedLegacy.push(m);
+              continue;
+            }
+            const hasActivity =
+              bookedIds.has(m.id) ||
+              (m.slotsFilled || 0) > 0 ||
+              (m.totalCollected || 0) > 0 ||
+              (m.totalPayout || 0) > 0 ||
+              m.status === 'live' ||
+              m.status === 'completed';
+            if (hasActivity) {
+              preservedLegacy.push({
+                ...m,
+                isHidden: true,
+                archivedReason:
+                  'Archived legacy match — bookings and payment history preserved.',
+                updatedAtMs: now,
+              });
+            }
+          }
+          const seededNew = buildInitialServerMatches(now, DEFAULT_TIMETABLE_SLOTS);
+          const existingNewIds = new Set(preservedLegacy.map((m) => m.id));
           const upgraded: ServerTournamentState = {
-            version: 2,
-            matches: buildInitialServerMatches(now, DEFAULT_TIMETABLE_SLOTS),
-            participants: Array.isArray(parsed.participants) ? parsed.participants : [],
+            version: 3,
+            matches: reconcileSequentialLocks(
+              [
+                ...preservedLegacy,
+                ...seededNew.filter((sm) => !existingNewIds.has(sm.id)),
+              ],
+              { now }
+            ),
+            participants,
             updatedAtMs: now,
           };
           writeTournamentState(upgraded);
           return upgraded;
         }
 
+        const presetById = new Map(BURMUNDA_PRESETS.map((p, idx) => [p.id, { preset: p, idx }]));
         const normalizedMatches = parsed.matches.map((m, idx) => {
-          const presetIdx = presetIndexById.get(m.id);
+          const matchPreset = presetById.get(m.id);
           const inferredSeq =
             typeof m.sequenceOrder === 'number' && Number.isFinite(m.sequenceOrder)
               ? m.sequenceOrder
-              : presetIdx !== undefined
-              ? presetIdx + 1
+              : matchPreset !== undefined
+              ? matchPreset.idx + 1
               : idx + 1;
           const inferredCycle =
             typeof m.cycleNumber === 'number' && Number.isFinite(m.cycleNumber)
               ? m.cycleNumber
               : 1;
-
-          let nextMatch: ServerStoredMatch = {
+          return {
             ...m,
             sequenceOrder: inferredSeq,
             cycleNumber: inferredCycle,
           };
-
-          if (m.tournamentGroup === 'burmunda_classic') {
-            const preset = BURMUNDA_PRESETS.find((p) => p.id === m.id);
-            if (preset && m.prizeBreakdown !== preset.prizeBreakdown) {
-              nextMatch = { ...nextMatch, prizeBreakdown: preset.prizeBreakdown };
-            }
-          } else if (m.prizeBreakdown && (/\bk\d/i.test(m.prizeBreakdown) || m.prizeBreakdown.includes('₭'))) {
-            nextMatch = {
-              ...nextMatch,
-              prizeBreakdown: formatPrizeBreakdown(m.rewardType, m.perKillReward, m.fixedPrizes),
-            };
-          }
-          return nextMatch;
         });
 
         return {
-          version: parsed.version || 2,
+          version: 3,
           matches: reconcileSequentialLocks(normalizedMatches, { now }),
-          participants: Array.isArray(parsed.participants) ? parsed.participants : [],
+          participants,
           updatedAtMs: parsed.updatedAtMs || now,
         };
       }
@@ -649,7 +670,7 @@ function readTournamentState(): ServerTournamentState {
     // Re-seed safely if file unreadable
   }
   const initial: ServerTournamentState = {
-    version: 2,
+    version: 3,
     matches: buildInitialServerMatches(now),
     participants: [],
     updatedAtMs: now,
@@ -4059,13 +4080,18 @@ async function startServer() {
     });
   });
 
-  app.get('/api/tournaments', async (_req, res) => {
+  app.get('/api/tournaments', async (req, res) => {
+    const wantsHidden = req.query.includeHidden === '1';
+    const authHeader = req.headers.authorization || '';
+    const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const isAdminReq = wantsHidden && Boolean(bearer && verifyAdminToken(bearer));
     const state = await withTournamentLock(() => {
       const cur = readTournamentState();
       return cur;
     });
+    const list = isAdminReq ? state.matches : state.matches.filter((m) => !m.isHidden);
     res.json({
-      matches: sortChronologicalIds(state.matches),
+      matches: sortChronologicalIds(list),
       serverTimeMs: Date.now(),
     });
   });
@@ -4479,14 +4505,33 @@ async function startServer() {
       const now = Date.now();
       const state = readTournamentState();
       const id = typeof input.id === 'string' && input.id.trim() ? input.id.trim() : '';
-      const matchType: MatchType =
-        input.matchType === 'Duo' || input.matchType === 'Squad' ? input.matchType : 'Solo';
+      const rawMode = String(input.matchType || 'Solo');
+      const validModes: MatchType[] = ['Solo', 'Duo', 'Squad', '1v1', '2v2', '4v4'];
+      const matchType: MatchType = validModes.includes(rawMode as MatchType)
+        ? (rawMode as MatchType)
+        : 'Solo';
       const rewardType: RewardType = input.rewardType === 'per_kill' ? 'per_kill' : 'top_prize';
       const teamRules = MODE_TEAM_RULES[matchType];
       const schedMs = Number(input.scheduledAtMs) || now + 3600_000;
-      const isBurmunda =
-        input.tournamentGroup === 'burmunda_classic' ||
-        isBurmundaClassicMatch(String(input.mapName || ''), input.tournamentGroup);
+      const validGroups: TournamentGroup[] = [
+        'bermuda_per_kill',
+        'bermuda_top_prize',
+        'lone_wolf',
+        'clash_squad_headshot',
+        'burmunda_classic',
+        'other',
+      ];
+      const resolvedGroup: TournamentGroup = validGroups.includes(
+        input.tournamentGroup as TournamentGroup
+      )
+        ? (input.tournamentGroup as TournamentGroup)
+        : matchType === '1v1' || matchType === '2v2'
+        ? 'lone_wolf'
+        : matchType === '4v4'
+        ? 'clash_squad_headshot'
+        : rewardType === 'per_kill'
+        ? 'bermuda_per_kill'
+        : 'bermuda_top_prize';
 
       const resolvedFee = Math.max(0, Math.round(Number(input.entryFee) || 0));
       const resolvedMaxSlots = Math.max(2, Math.round(Number(input.maxSlots) || teamRules.maxSlots));
@@ -4520,12 +4565,12 @@ async function startServer() {
         state.matches[existingIdx] = {
           ...state.matches[existingIdx],
           title: String(input.title || state.matches[existingIdx].title).trim(),
-          tournamentGroup: isBurmunda ? 'burmunda_classic' : 'other',
+          tournamentGroup: resolvedGroup,
           matchType,
           rewardType,
-          mapName: isBurmunda
-            ? 'Burmunda Classic'
-            : String(input.mapName || 'Bermuda').trim(),
+          mapName: String(
+            input.mapName || state.matches[existingIdx].mapName || 'Bermuda Classic'
+          ).trim(),
           scheduledAtMs: schedMs,
           unlockAtMs: schedMs - 10 * 60 * 1000,
           extraWindowEndMs: schedMs + EXTRA_JOINING_WINDOW_MS,
@@ -4549,12 +4594,10 @@ async function startServer() {
         state.matches.push({
           id: savedId,
           title: String(input.title || 'New Tournament').trim(),
-          tournamentGroup: isBurmunda ? 'burmunda_classic' : 'other',
+          tournamentGroup: resolvedGroup,
           matchType,
           rewardType,
-          mapName: isBurmunda
-            ? 'Burmunda Classic'
-            : String(input.mapName || 'Bermuda').trim(),
+          mapName: String(input.mapName || 'Bermuda Classic').trim(),
           scheduledAtMs: schedMs,
           unlockAtMs: schedMs - 10 * 60 * 1000,
           extraWindowEndMs: schedMs + EXTRA_JOINING_WINDOW_MS,

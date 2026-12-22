@@ -33,7 +33,6 @@ import { MatchCard } from '../components/MatchCard';
 import { TimetableSection } from '../components/TimetableSection';
 import { useAuth } from '../context/AuthContext';
 import { BLOG_ARTICLES, getFullBlogArticle } from '../lib/blogContent';
-import { isBurmundaClassicMatch } from '../lib/burmundaConfig';
 import {
   formatIstDateTime,
   OFFICIAL_NON_AFFILIATION_NOTICE,
@@ -324,16 +323,10 @@ export function TournamentHubPage({
     return map;
   }, [joinedMatches]);
 
-  const activeMatches = matches.filter((m) => m.status === 'upcoming' || m.status === 'live');
-  const burmundaMatches = activeMatches.filter((m) =>
-    isBurmundaClassicMatch(m.mapName, m.tournamentGroup)
-  );
-  const otherMatches = activeMatches.filter(
-    (m) =>
-      !isBurmundaClassicMatch(m.mapName, m.tournamentGroup) &&
-      (info.fixedMode === 'All' || m.matchType === info.fixedMode) &&
-      (info.fixedReward === 'All' || m.rewardType === info.fixedReward)
-  );
+  const visibleMatches = matches.filter((m) => !m.isHidden);
+  const activeMatches = visibleMatches.filter((m) => m.status === 'upcoming' || m.status === 'live');
+  const burmundaMatches = activeMatches;
+  const otherMatches: TournamentMatch[] = [];
 
   const hasMatchingBurmunda = burmundaMatches.some(
     (m) =>
@@ -474,7 +467,7 @@ export function TournamentHubPage({
       </section>
 
       <TimetableSection
-        matches={matches}
+        matches={visibleMatches}
         joinedMap={joinedMap}
         onJoinClick={onJoinClick}
         onViewRoomClick={() => onNavigateUrl('/my-matches')}

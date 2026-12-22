@@ -29,6 +29,9 @@ export const SLOT_DEFAULTS: Record<MatchType, number> = {
   Solo: 48,
   Duo: 48,
   Squad: 48,
+  '1v1': 2,
+  '2v2': 4,
+  '4v4': 8,
 };
 
 export const DEPOSIT_AMOUNTS = [50, 100, 200, 500, 1000, 1999] as const;
@@ -49,9 +52,9 @@ export const DEFAULT_SETTINGS = {
   whatsappUrl: WHATSAPP_SUPPORT_URL,
   telegramUrl: 'https://t.me/jkesportsindia',
   supportEmail: 'support@jkesports.in',
-  dailyScheduleNote: 'Burmunda Classic (IST): Solo, Duo (2 players/team), Squad (4 players/team) — Per Kill (₹30→₹20/kill, ₹60→₹40/kill) & Top Prize matches.',
-  prizeTemplates: 'Solo Top: ₹700/₹200/₹100 (₹30) or ₹1,400/₹400/₹200 (₹60) | Duo Top: ₹800/₹200 (₹30) or ₹1,600/₹400 (₹60) | Squad Top: ₹1,100 (₹30) or ₹2,000 (₹60)',
-  heroNotice: 'BURMUNDA CLASSIC · Solo, Duo & Squad · Per Kill & Top Prize Rooms · 100% ₹ INR Payouts',
+  dailyScheduleNote: 'Bermuda Classic (Per Kill & Top Prize), Lone Wolf (1v1 & 2v2), and Clash Squad Headshot Only (4v4). Entry fees are per player.',
+  prizeTemplates: 'Bermuda Per Kill: ₹20/kill (₹30) or ₹40/kill (₹60) | Bermuda Top Prize: ₹1,000 (₹30) or ₹2,000 (₹60) | Lone Wolf: ₹50/player (₹30) or ₹100/player (₹60) | Clash Squad 4v4: ₹750 winning squad (₹120/player)',
+  heroNotice: 'BERMUDA CLASSIC · LONE WOLF · CLASH SQUAD HEADSHOT ONLY · 100% ₹ INR Payouts',
   modeArtwork: {} as NonNullable<PlatformSettings['modeArtwork']>,
 };
 
@@ -71,10 +74,13 @@ export const VALIDATION_LIMITS = {
 export function getDefaultModeImage(matchType: MatchType): string {
   switch (matchType) {
     case 'Solo':
+    case '1v1':
       return ASSETS.soloCard;
     case 'Duo':
+    case '2v2':
       return ASSETS.duoCard;
     case 'Squad':
+    case '4v4':
       return ASSETS.squadCard;
   }
 }

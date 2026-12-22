@@ -279,7 +279,7 @@ export function AdminPage({
   // Match Create / Edit / Room / Participants / Results
   const [matchFormOpen, setMatchFormOpen] = useState(false);
   const [editingMatchId, setEditingMatchId] = useState<string | undefined>(undefined);
-  const [mGroup, setMGroup] = useState<'burmunda_classic' | 'other'>('burmunda_classic');
+  const [mGroup, setMGroup] = useState<'bermuda_per_kill' | 'bermuda_top_prize' | 'lone_wolf' | 'clash_squad_headshot' | 'burmunda_classic' | 'other'>('bermuda_per_kill');
   const [mTitle, setMTitle] = useState('');
   const [mType, setMType] = useState<MatchType>('Solo');
   const [mRewardType, setMRewardType] = useState<RewardType>('per_kill');
@@ -294,11 +294,14 @@ export function AdminPage({
   const [mCustomImageUrl, setMCustomImageUrl] = useState('');
   const [mSpecial, setMSpecial] = useState(false);
 
-  // Mode Artwork Overrides (Solo, Duo, Squad)
+  // Mode Artwork Overrides (Solo, Duo, Squad, 1v1, 2v2, 4v4)
   const [artworkUrlDrafts, setArtworkUrlDrafts] = useState<Record<MatchType, string>>({
     Solo: settings.modeArtwork?.Solo || '',
     Duo: settings.modeArtwork?.Duo || '',
     Squad: settings.modeArtwork?.Squad || '',
+    '1v1': settings.modeArtwork?.['1v1'] || '',
+    '2v2': settings.modeArtwork?.['2v2'] || '',
+    '4v4': settings.modeArtwork?.['4v4'] || '',
   });
 
   const [activeMatchPanel, setActiveMatchPanel] = useState<{
@@ -438,6 +441,9 @@ export function AdminPage({
       Solo: settings.modeArtwork?.Solo || '',
       Duo: settings.modeArtwork?.Duo || '',
       Squad: settings.modeArtwork?.Squad || '',
+      '1v1': settings.modeArtwork?.['1v1'] || '',
+      '2v2': settings.modeArtwork?.['2v2'] || '',
+      '4v4': settings.modeArtwork?.['4v4'] || '',
     });
   }, [settings]);
 
@@ -636,7 +642,7 @@ export function AdminPage({
 
   const openCreateMatch = () => {
     setEditingMatchId(undefined);
-    setMGroup('burmunda_classic');
+    setMGroup('bermuda_per_kill');
     setMType('Solo');
     setMRewardType('per_kill');
     applyBurmundaPresetToForm('Solo', 'per_kill', 30);
@@ -655,7 +661,9 @@ export function AdminPage({
   const openEditMatch = (m: TournamentMatch) => {
     setEditingMatchId(m.id);
     const isBc = isBurmundaClassicMatch(m.mapName, m.tournamentGroup);
-    setMGroup(isBc ? 'burmunda_classic' : 'other');
+    setMGroup(
+      m.tournamentGroup || (isBc ? 'bermuda_per_kill' : 'other')
+    );
     setMTitle(m.title);
     setMType(m.matchType);
     setMRewardType(m.rewardType || 'top_prize');
@@ -3257,33 +3265,52 @@ export function AdminPage({
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setMGroup('burmunda_classic');
-                  const presetFee: BurmundaEntryFee = Number(mEntryFee) === 60 ? 60 : 30;
-                  applyBurmundaPresetToForm(mType, mRewardType, presetFee, Boolean(editingMatchId));
-                }}
-                className={`min-h-[40px] rounded-xl text-xs font-semibold border ${
-                  mGroup === 'burmunda_classic'
-                    ? 'bg-gradient-to-r from-red-600 to-orange-500 text-white border-transparent'
-                    : 'bg-zinc-900 border-zinc-800 text-zinc-300'
-                }`}
-              >
-                Burmunda Classic Official
-              </button>
-              <button
-                type="button"
-                onClick={() => setMGroup('other')}
-                className={`min-h-[40px] rounded-xl text-xs font-semibold border ${
-                  mGroup === 'other'
-                    ? 'bg-zinc-100 text-zinc-950 border-zinc-100'
-                    : 'bg-zinc-900 border-zinc-800 text-zinc-300'
-                }`}
-              >
-                Other Tournament
-              </button>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {(
+                [
+                  { id: 'bermuda_per_kill', label: 'Bermuda · Per Kill' },
+                  { id: 'bermuda_top_prize', label: 'Bermuda · Top Prize' },
+                  { id: 'lone_wolf', label: 'Lone Wolf (1v1/2v2)' },
+                  { id: 'clash_squad_headshot', label: 'CS Headshot Only (4v4)' },
+                  { id: 'other', label: 'Other Tournament' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    setMGroup(opt.id);
+                    if (opt.id === 'bermuda_per_kill') {
+                      setMRewardType('per_kill');
+                      setMMap('Bermuda Classic');
+                    } else if (opt.id === 'bermuda_top_prize') {
+                      setMRewardType('top_prize');
+                      setMMap('Bermuda Classic');
+                    } else if (opt.id === 'lone_wolf') {
+                      setMRewardType('top_prize');
+                      setMType('1v1');
+                      setMMaxSlots(String(SLOT_DEFAULTS['1v1']));
+                      setMMap('Iron Cage (Lone Wolf)');
+                    } else if (opt.id === 'clash_squad_headshot') {
+                      setMRewardType('top_prize');
+                      setMType('4v4');
+                      setMMaxSlots(String(SLOT_DEFAULTS['4v4']));
+                      setMEntryFee('120');
+                      setMTop1Prize('750');
+                      setMTop2Prize('0');
+                      setMTop3Prize('0');
+                      setMMap('Clash Squad Custom Room');
+                    }
+                  }}
+                  className={`min-h-[40px] px-2 rounded-xl text-[11px] font-semibold border ${
+                    mGroup === opt.id
+                      ? 'bg-gradient-to-r from-red-600 to-orange-500 text-white border-transparent'
+                      : 'bg-zinc-900 border-zinc-800 text-zinc-300'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -3311,9 +3338,12 @@ export function AdminPage({
                   }}
                   className="w-full min-h-[42px] px-3 bg-zinc-900 border border-zinc-800 rounded-xl text-sm text-white"
                 >
-                  <option value="Solo">Solo (1 player character)</option>
-                  <option value="Duo">Duo (2 player characters)</option>
-                  <option value="Squad">Squad (4 player characters)</option>
+                  <option value="Solo">Solo (1 player per team)</option>
+                  <option value="Duo">Duo (2 players per team)</option>
+                  <option value="Squad">Squad (4 players per team)</option>
+                  <option value="1v1">Lone Wolf 1v1 (2 players total)</option>
+                  <option value="2v2">Lone Wolf 2v2 (2 teams · 4 players)</option>
+                  <option value="4v4">Clash Squad 4v4 (2 squads · 8 players)</option>
                 </select>
               </div>
 
@@ -3363,13 +3393,13 @@ export function AdminPage({
                     Entry Fee (₹) {mType !== 'Solo' ? 'per player' : ''}
                   </label>
                   <div className="flex items-center gap-1.5">
-                    {([30, 60] as const).map((fee) => (
+                    {([30, 60, 120] as const).map((fee) => (
                       <button
                         key={fee}
                         type="button"
                         onClick={() => {
                           setMEntryFee(String(fee));
-                          if (mGroup === 'burmunda_classic') {
+                          if (mGroup !== 'other') {
                             applyBurmundaPresetToForm(mType, mRewardType, fee, true);
                           }
                         }}

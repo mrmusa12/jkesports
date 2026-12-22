@@ -1,26 +1,84 @@
-import type { BurmundaEntryFee, MatchType, RewardType } from '../types/index.ts';
+import type {
+  BurmundaEntryFee,
+  MatchType,
+  PrizeDisplayMode,
+  RewardType,
+  TournamentGroup,
+} from '../types/index.ts';
+
+export type ActiveMatchSectionId =
+  | 'bermuda_per_kill'
+  | 'bermuda_top_prize'
+  | 'lone_wolf'
+  | 'clash_squad_headshot';
+
+export interface TournamentSectionMeta {
+  id: ActiveMatchSectionId;
+  title: string;
+  subtitle: string;
+  badge: string;
+  note?: string;
+}
 
 export interface BurmundaPreset {
   key: string;
   id: string;
   title: string;
+  tournamentGroup: ActiveMatchSectionId;
+  mapName: string;
   matchType: MatchType;
   rewardType: RewardType;
+  prizeMode: PrizeDisplayMode;
   entryFee: BurmundaEntryFee;
   perKillReward: number;
+  winnerPerPlayer: number;
   fixedPrizes: Record<number, number>;
   allowedRanks: number[];
   prizePool: number;
   prizeBreakdown: string;
+  rulesNote?: string;
   playersPerTeam: number;
   maxSlotsPerUser: number;
   maxSlots: number;
   teamCountLabel: string;
 }
 
+export const TOURNAMENT_SECTIONS: TournamentSectionMeta[] = [
+  {
+    id: 'bermuda_per_kill',
+    title: 'BERMUDA CLASSIC: PER KILL',
+    subtitle: 'Solo, Duo & Squad · Entry ₹30 (₹20/kill) or ₹60 (₹40/kill)',
+    badge: 'Per Kill',
+    note: 'Entry fees are per player. Duo/Squad totals calculate automatically.',
+  },
+  {
+    id: 'bermuda_top_prize',
+    title: 'BERMUDA CLASSIC: TOP PRIZE',
+    subtitle: 'Solo, Duo & Squad · Entry ₹30 (₹1,000 top prize) or ₹60 (₹2,000 top prize)',
+    badge: 'Top Prize',
+    note: 'Prize goes to the 1st place player/team (shared in Duo/Squad).',
+  },
+  {
+    id: 'lone_wolf',
+    title: 'LONE WOLF',
+    subtitle: '1v1 & 2v2 · Entry ₹30 (winner ₹50/player) or ₹60 (winner ₹100/player)',
+    badge: '1v1 · 2v2',
+    note: 'Entry fees are per player. In 2v2, winning duo shares the combined team prize.',
+  },
+  {
+    id: 'clash_squad_headshot',
+    title: 'CLASH SQUAD: HEADSHOT ONLY',
+    subtitle: '4v4 Custom Room · Entry ₹120/player (₹480 squad) · Winning squad gets ₹750 total',
+    badge: 'Headshot Only',
+    note: 'Headshot only custom room rules apply. Winning squad splits ₹750 total (₹187.50/player).',
+  },
+];
+
+export const ACTIVE_MATCH_MODES: MatchType[] = ['Solo', 'Duo', 'Squad', '1v1', '2v2', '4v4'];
 export const BURMUNDA_MODES: MatchType[] = ['Solo', 'Duo', 'Squad'];
+export const LONE_WOLF_MODES: MatchType[] = ['1v1', '2v2'];
 export const BURMUNDA_REWARD_TYPES: RewardType[] = ['per_kill', 'top_prize'];
-export const BURMUNDA_ENTRY_FEES: BurmundaEntryFee[] = [30, 60];
+export const BURMUNDA_ENTRY_FEES: BurmundaEntryFee[] = [30, 60, 120];
 
 export const MODE_TEAM_RULES: Record<
   MatchType,
@@ -44,185 +102,408 @@ export const MODE_TEAM_RULES: Record<
     maxSlots: 48,
     teamCountLabel: '12 teams (48 slots) · 4 players per team',
   },
+  '1v1': {
+    playersPerTeam: 1,
+    maxSlotsPerUser: 1,
+    maxSlots: 2,
+    teamCountLabel: '2 players (1v1 duel) · 1 player per team',
+  },
+  '2v2': {
+    playersPerTeam: 2,
+    maxSlotsPerUser: 2,
+    maxSlots: 4,
+    teamCountLabel: '2 teams (4 slots) · 2 players per team',
+  },
+  '4v4': {
+    playersPerTeam: 4,
+    maxSlotsPerUser: 4,
+    maxSlots: 8,
+    teamCountLabel: '2 squads (8 slots) · 4 players per squad',
+  },
 };
 
+export function formatInrExact(amount: number): string {
+  const safe = Number.isFinite(amount) ? amount : 0;
+  const rounded = Math.round(safe * 100) / 100;
+  if (Number.isInteger(rounded)) {
+    return `₹${rounded.toLocaleString('en-IN')}`;
+  }
+  return `₹${rounded.toLocaleString('en-IN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+export function getTeamEntryTotal(entryFeePerPlayer: number, playersPerTeam: number): number {
+  const safeFee = Number.isFinite(entryFeePerPlayer) ? Math.max(0, entryFeePerPlayer) : 0;
+  const safePlayers = Number.isFinite(playersPerTeam) ? Math.max(1, Math.floor(playersPerTeam)) : 1;
+  return safeFee * safePlayers;
+}
+
+export function getPerPlayerPrizeShare(totalPrize: number, playersPerTeam: number): number {
+  const safeTotal = Number.isFinite(totalPrize) ? Math.max(0, totalPrize) : 0;
+  const safePlayers = Number.isFinite(playersPerTeam) ? Math.max(1, Math.floor(playersPerTeam)) : 1;
+  return Math.round((safeTotal / safePlayers) * 100) / 100;
+}
+
 export const BURMUNDA_PRESETS: BurmundaPreset[] = [
-  // CYCLE 1A: Solo -> Duo -> Squad (Per Kill ₹30)
+  // 1. BERMUDA CLASSIC: PER KILL (Solo, Duo, Squad × ₹30/₹60)
   {
-    key: 'Solo_per_kill_30',
-    id: 'bc_solo_kill_30',
-    title: 'Burmunda Classic Solo — Per Kill (₹30)',
+    key: 'bm_Solo_per_kill_30',
+    id: 'bm_solo_kill_30',
+    title: 'Bermuda Classic Solo — Per Kill (₹30)',
+    tournamentGroup: 'bermuda_per_kill',
+    mapName: 'Bermuda Classic',
     matchType: 'Solo',
     rewardType: 'per_kill',
+    prizeMode: 'per_kill',
     entryFee: 30,
     perKillReward: 20,
+    winnerPerPlayer: 0,
     fixedPrizes: {},
     allowedRanks: [],
     prizePool: 0,
-    prizeBreakdown: '₹20 per confirmed kill · e.g. 10 kills = ₹200',
+    prizeBreakdown: '₹20 per confirmed kill · Entry ₹30/player',
     ...MODE_TEAM_RULES.Solo,
   },
   {
-    key: 'Duo_per_kill_30',
-    id: 'bc_duo_kill_30',
-    title: 'Burmunda Classic Duo — Per Kill (₹30)',
-    matchType: 'Duo',
+    key: 'bm_Solo_per_kill_60',
+    id: 'bm_solo_kill_60',
+    title: 'Bermuda Classic Solo — Per Kill (₹60)',
+    tournamentGroup: 'bermuda_per_kill',
+    mapName: 'Bermuda Classic',
+    matchType: 'Solo',
     rewardType: 'per_kill',
-    entryFee: 30,
-    perKillReward: 20,
+    prizeMode: 'per_kill',
+    entryFee: 60,
+    perKillReward: 40,
+    winnerPerPlayer: 0,
     fixedPrizes: {},
     allowedRanks: [],
     prizePool: 0,
-    prizeBreakdown: '₹20 per confirmed kill · Entry ₹30/player (max 2 slots)',
+    prizeBreakdown: '₹40 per confirmed kill · Entry ₹60/player',
+    ...MODE_TEAM_RULES.Solo,
+  },
+  {
+    key: 'bm_Duo_per_kill_30',
+    id: 'bm_duo_kill_30',
+    title: 'Bermuda Classic Duo — Per Kill (₹30)',
+    tournamentGroup: 'bermuda_per_kill',
+    mapName: 'Bermuda Classic',
+    matchType: 'Duo',
+    rewardType: 'per_kill',
+    prizeMode: 'per_kill',
+    entryFee: 30,
+    perKillReward: 20,
+    winnerPerPlayer: 0,
+    fixedPrizes: {},
+    allowedRanks: [],
+    prizePool: 0,
+    prizeBreakdown: '₹20 per confirmed kill · Entry ₹30/player (₹60/duo)',
     ...MODE_TEAM_RULES.Duo,
   },
   {
-    key: 'Squad_per_kill_30',
-    id: 'bc_squad_kill_30',
-    title: 'Burmunda Classic Squad — Per Kill (₹30)',
-    matchType: 'Squad',
+    key: 'bm_Duo_per_kill_60',
+    id: 'bm_duo_kill_60',
+    title: 'Bermuda Classic Duo — Per Kill (₹60)',
+    tournamentGroup: 'bermuda_per_kill',
+    mapName: 'Bermuda Classic',
+    matchType: 'Duo',
     rewardType: 'per_kill',
-    entryFee: 30,
-    perKillReward: 20,
+    prizeMode: 'per_kill',
+    entryFee: 60,
+    perKillReward: 40,
+    winnerPerPlayer: 0,
     fixedPrizes: {},
     allowedRanks: [],
     prizePool: 0,
-    prizeBreakdown: '₹20 per confirmed kill · Entry ₹30/player (max 4 slots)',
+    prizeBreakdown: '₹40 per confirmed kill · Entry ₹60/player (₹120/duo)',
+    ...MODE_TEAM_RULES.Duo,
+  },
+  {
+    key: 'bm_Squad_per_kill_30',
+    id: 'bm_squad_kill_30',
+    title: 'Bermuda Classic Squad — Per Kill (₹30)',
+    tournamentGroup: 'bermuda_per_kill',
+    mapName: 'Bermuda Classic',
+    matchType: 'Squad',
+    rewardType: 'per_kill',
+    prizeMode: 'per_kill',
+    entryFee: 30,
+    perKillReward: 20,
+    winnerPerPlayer: 0,
+    fixedPrizes: {},
+    allowedRanks: [],
+    prizePool: 0,
+    prizeBreakdown: '₹20 per confirmed kill · Entry ₹30/player (₹120/squad)',
+    ...MODE_TEAM_RULES.Squad,
+  },
+  {
+    key: 'bm_Squad_per_kill_60',
+    id: 'bm_squad_kill_60',
+    title: 'Bermuda Classic Squad — Per Kill (₹60)',
+    tournamentGroup: 'bermuda_per_kill',
+    mapName: 'Bermuda Classic',
+    matchType: 'Squad',
+    rewardType: 'per_kill',
+    prizeMode: 'per_kill',
+    entryFee: 60,
+    perKillReward: 40,
+    winnerPerPlayer: 0,
+    fixedPrizes: {},
+    allowedRanks: [],
+    prizePool: 0,
+    prizeBreakdown: '₹40 per confirmed kill · Entry ₹60/player (₹240/squad)',
     ...MODE_TEAM_RULES.Squad,
   },
 
-  // CYCLE 1B: Solo -> Duo -> Squad (Per Kill ₹60)
+  // 2. BERMUDA CLASSIC: TOP PRIZE (Solo, Duo, Squad × ₹30/₹60 — 1st place only, shared in Duo/Squad)
   {
-    key: 'Solo_per_kill_60',
-    id: 'bc_solo_kill_60',
-    title: 'Burmunda Classic Solo — Per Kill (₹60)',
-    matchType: 'Solo',
-    rewardType: 'per_kill',
-    entryFee: 60,
-    perKillReward: 40,
-    fixedPrizes: {},
-    allowedRanks: [],
-    prizePool: 0,
-    prizeBreakdown: '₹40 per confirmed kill · e.g. 10 kills = ₹400',
-    ...MODE_TEAM_RULES.Solo,
-  },
-  {
-    key: 'Duo_per_kill_60',
-    id: 'bc_duo_kill_60',
-    title: 'Burmunda Classic Duo — Per Kill (₹60)',
-    matchType: 'Duo',
-    rewardType: 'per_kill',
-    entryFee: 60,
-    perKillReward: 40,
-    fixedPrizes: {},
-    allowedRanks: [],
-    prizePool: 0,
-    prizeBreakdown: '₹40 per confirmed kill · Entry ₹60/player (max 2 slots)',
-    ...MODE_TEAM_RULES.Duo,
-  },
-  {
-    key: 'Squad_per_kill_60',
-    id: 'bc_squad_kill_60',
-    title: 'Burmunda Classic Squad — Per Kill (₹60)',
-    matchType: 'Squad',
-    rewardType: 'per_kill',
-    entryFee: 60,
-    perKillReward: 40,
-    fixedPrizes: {},
-    allowedRanks: [],
-    prizePool: 0,
-    prizeBreakdown: '₹40 per confirmed kill · Entry ₹60/player (max 4 slots)',
-    ...MODE_TEAM_RULES.Squad,
-  },
-
-  // CYCLE 1C: Solo -> Duo -> Squad (Top Prize ₹30)
-  {
-    key: 'Solo_top_prize_30',
-    id: 'bc_solo_top_30',
-    title: 'Burmunda Classic Solo — Top Prize (₹30)',
+    key: 'bm_Solo_top_prize_30',
+    id: 'bm_solo_top_30',
+    title: 'Bermuda Classic Solo — Top Prize (₹30)',
+    tournamentGroup: 'bermuda_top_prize',
+    mapName: 'Bermuda Classic',
     matchType: 'Solo',
     rewardType: 'top_prize',
+    prizeMode: 'top_prize',
     entryFee: 30,
     perKillReward: 0,
-    fixedPrizes: { 1: 700, 2: 200, 3: 100 },
-    allowedRanks: [1, 2, 3],
-    prizePool: 1000,
-    prizeBreakdown: '1st: ₹700 · 2nd: ₹200 · 3rd: ₹100',
-    ...MODE_TEAM_RULES.Solo,
-  },
-  {
-    key: 'Duo_top_prize_30',
-    id: 'bc_duo_top_30',
-    title: 'Burmunda Classic Duo — Top Prize (₹30)',
-    matchType: 'Duo',
-    rewardType: 'top_prize',
-    entryFee: 30,
-    perKillReward: 0,
-    fixedPrizes: { 1: 800, 2: 200 },
-    allowedRanks: [1, 2],
-    prizePool: 1000,
-    prizeBreakdown: '1st: ₹800 · 2nd: ₹200 (No 3rd prize)',
-    ...MODE_TEAM_RULES.Duo,
-  },
-  {
-    key: 'Squad_top_prize_30',
-    id: 'bc_squad_top_30',
-    title: 'Burmunda Classic Squad — Top Prize (₹30)',
-    matchType: 'Squad',
-    rewardType: 'top_prize',
-    entryFee: 30,
-    perKillReward: 0,
-    fixedPrizes: { 1: 1100 },
+    winnerPerPlayer: 1000,
+    fixedPrizes: { 1: 1000 },
     allowedRanks: [1],
-    prizePool: 1100,
-    prizeBreakdown: '1st: ₹1,100 · No 2nd or 3rd prize',
-    ...MODE_TEAM_RULES.Squad,
-  },
-
-  // CYCLE 1D: Solo -> Duo -> Squad (Top Prize ₹60)
-  {
-    key: 'Solo_top_prize_60',
-    id: 'bc_solo_top_60',
-    title: 'Burmunda Classic Solo — Top Prize (₹60)',
-    matchType: 'Solo',
-    rewardType: 'top_prize',
-    entryFee: 60,
-    perKillReward: 0,
-    fixedPrizes: { 1: 1400, 2: 400, 3: 200 },
-    allowedRanks: [1, 2, 3],
-    prizePool: 2000,
-    prizeBreakdown: '1st: ₹1,400 · 2nd: ₹400 · 3rd: ₹200',
+    prizePool: 1000,
+    prizeBreakdown: '1st Place: ₹1,000',
+    rulesNote: 'Prize goes to the 1st place player.',
     ...MODE_TEAM_RULES.Solo,
   },
   {
-    key: 'Duo_top_prize_60',
-    id: 'bc_duo_top_60',
-    title: 'Burmunda Classic Duo — Top Prize (₹60)',
-    matchType: 'Duo',
+    key: 'bm_Solo_top_prize_60',
+    id: 'bm_solo_top_60',
+    title: 'Bermuda Classic Solo — Top Prize (₹60)',
+    tournamentGroup: 'bermuda_top_prize',
+    mapName: 'Bermuda Classic',
+    matchType: 'Solo',
     rewardType: 'top_prize',
+    prizeMode: 'top_prize',
     entryFee: 60,
     perKillReward: 0,
-    fixedPrizes: { 1: 1600, 2: 400 },
-    allowedRanks: [1, 2],
-    prizePool: 2000,
-    prizeBreakdown: '1st: ₹1,600 · 2nd: ₹400 (No 3rd prize)',
-    ...MODE_TEAM_RULES.Duo,
-  },
-  {
-    key: 'Squad_top_prize_60',
-    id: 'bc_squad_top_60',
-    title: 'Burmunda Classic Squad — Top Prize (₹60)',
-    matchType: 'Squad',
-    rewardType: 'top_prize',
-    entryFee: 60,
-    perKillReward: 0,
+    winnerPerPlayer: 2000,
     fixedPrizes: { 1: 2000 },
     allowedRanks: [1],
     prizePool: 2000,
-    prizeBreakdown: '1st: ₹2,000 · No 2nd or 3rd prize',
+    prizeBreakdown: '1st Place: ₹2,000',
+    rulesNote: 'Prize goes to the 1st place player.',
+    ...MODE_TEAM_RULES.Solo,
+  },
+  {
+    key: 'bm_Duo_top_prize_30',
+    id: 'bm_duo_top_30',
+    title: 'Bermuda Classic Duo — Top Prize (₹30)',
+    tournamentGroup: 'bermuda_top_prize',
+    mapName: 'Bermuda Classic',
+    matchType: 'Duo',
+    rewardType: 'top_prize',
+    prizeMode: 'top_prize',
+    entryFee: 30,
+    perKillReward: 0,
+    winnerPerPlayer: 500,
+    fixedPrizes: { 1: 1000 },
+    allowedRanks: [1],
+    prizePool: 1000,
+    prizeBreakdown: '1st Place Team: ₹1,000 total (₹500/player)',
+    rulesNote: 'Prize goes to the 1st place duo team (shared equally).',
+    ...MODE_TEAM_RULES.Duo,
+  },
+  {
+    key: 'bm_Duo_top_prize_60',
+    id: 'bm_duo_top_60',
+    title: 'Bermuda Classic Duo — Top Prize (₹60)',
+    tournamentGroup: 'bermuda_top_prize',
+    mapName: 'Bermuda Classic',
+    matchType: 'Duo',
+    rewardType: 'top_prize',
+    prizeMode: 'top_prize',
+    entryFee: 60,
+    perKillReward: 0,
+    winnerPerPlayer: 1000,
+    fixedPrizes: { 1: 2000 },
+    allowedRanks: [1],
+    prizePool: 2000,
+    prizeBreakdown: '1st Place Team: ₹2,000 total (₹1,000/player)',
+    rulesNote: 'Prize goes to the 1st place duo team (shared equally).',
+    ...MODE_TEAM_RULES.Duo,
+  },
+  {
+    key: 'bm_Squad_top_prize_30',
+    id: 'bm_squad_top_30',
+    title: 'Bermuda Classic Squad — Top Prize (₹30)',
+    tournamentGroup: 'bermuda_top_prize',
+    mapName: 'Bermuda Classic',
+    matchType: 'Squad',
+    rewardType: 'top_prize',
+    prizeMode: 'top_prize',
+    entryFee: 30,
+    perKillReward: 0,
+    winnerPerPlayer: 250,
+    fixedPrizes: { 1: 1000 },
+    allowedRanks: [1],
+    prizePool: 1000,
+    prizeBreakdown: '1st Place Squad: ₹1,000 total (₹250/player)',
+    rulesNote: 'Prize goes to the 1st place squad (shared equally).',
     ...MODE_TEAM_RULES.Squad,
   },
+  {
+    key: 'bm_Squad_top_prize_60',
+    id: 'bm_squad_top_60',
+    title: 'Bermuda Classic Squad — Top Prize (₹60)',
+    tournamentGroup: 'bermuda_top_prize',
+    mapName: 'Bermuda Classic',
+    matchType: 'Squad',
+    rewardType: 'top_prize',
+    prizeMode: 'top_prize',
+    entryFee: 60,
+    perKillReward: 0,
+    winnerPerPlayer: 500,
+    fixedPrizes: { 1: 2000 },
+    allowedRanks: [1],
+    prizePool: 2000,
+    prizeBreakdown: '1st Place Squad: ₹2,000 total (₹500/player)',
+    rulesNote: 'Prize goes to the 1st place squad (shared equally).',
+    ...MODE_TEAM_RULES.Squad,
+  },
+
+  // 3. LONE WOLF (1v1, 2v2 × ₹30/₹60)
+  {
+    key: 'lw_1v1_30',
+    id: 'lw_1v1_30',
+    title: 'Lone Wolf 1v1 (₹30)',
+    tournamentGroup: 'lone_wolf',
+    mapName: 'Iron Cage (Lone Wolf)',
+    matchType: '1v1',
+    rewardType: 'top_prize',
+    prizeMode: 'winner_per_player',
+    entryFee: 30,
+    perKillReward: 0,
+    winnerPerPlayer: 50,
+    fixedPrizes: { 1: 50 },
+    allowedRanks: [1],
+    prizePool: 50,
+    prizeBreakdown: 'Winner gets ₹50 per player (₹50 total)',
+    rulesNote: '1v1 custom room duel. Winner takes ₹50.',
+    ...MODE_TEAM_RULES['1v1'],
+  },
+  {
+    key: 'lw_1v1_60',
+    id: 'lw_1v1_60',
+    title: 'Lone Wolf 1v1 (₹60)',
+    tournamentGroup: 'lone_wolf',
+    mapName: 'Iron Cage (Lone Wolf)',
+    matchType: '1v1',
+    rewardType: 'top_prize',
+    prizeMode: 'winner_per_player',
+    entryFee: 60,
+    perKillReward: 0,
+    winnerPerPlayer: 100,
+    fixedPrizes: { 1: 100 },
+    allowedRanks: [1],
+    prizePool: 100,
+    prizeBreakdown: 'Winner gets ₹100 per player (₹100 total)',
+    rulesNote: '1v1 custom room duel. Winner takes ₹100.',
+    ...MODE_TEAM_RULES['1v1'],
+  },
+  {
+    key: 'lw_2v2_30',
+    id: 'lw_2v2_30',
+    title: 'Lone Wolf 2v2 (₹30)',
+    tournamentGroup: 'lone_wolf',
+    mapName: 'Iron Cage (Lone Wolf)',
+    matchType: '2v2',
+    rewardType: 'top_prize',
+    prizeMode: 'winner_per_player',
+    entryFee: 30,
+    perKillReward: 0,
+    winnerPerPlayer: 50,
+    fixedPrizes: { 1: 100 },
+    allowedRanks: [1],
+    prizePool: 100,
+    prizeBreakdown: 'Winner gets ₹50 per player (₹100 team total)',
+    rulesNote: '2v2 custom room. Entry ₹30/player (₹60/duo). Winning duo gets ₹100 total.',
+    ...MODE_TEAM_RULES['2v2'],
+  },
+  {
+    key: 'lw_2v2_60',
+    id: 'lw_2v2_60',
+    title: 'Lone Wolf 2v2 (₹60)',
+    tournamentGroup: 'lone_wolf',
+    mapName: 'Iron Cage (Lone Wolf)',
+    matchType: '2v2',
+    rewardType: 'top_prize',
+    prizeMode: 'winner_per_player',
+    entryFee: 60,
+    perKillReward: 0,
+    winnerPerPlayer: 100,
+    fixedPrizes: { 1: 200 },
+    allowedRanks: [1],
+    prizePool: 200,
+    prizeBreakdown: 'Winner gets ₹100 per player (₹200 team total)',
+    rulesNote: '2v2 custom room. Entry ₹60/player (₹120/duo). Winning duo gets ₹200 total.',
+    ...MODE_TEAM_RULES['2v2'],
+  },
+
+  // 4. CLASH SQUAD: HEADSHOT ONLY (4v4 custom room)
+  {
+    key: 'cs_hs_4v4_120',
+    id: 'cs_hs_4v4_120',
+    title: 'Clash Squad 4v4 — Headshot Only (₹120)',
+    tournamentGroup: 'clash_squad_headshot',
+    mapName: 'Clash Squad Custom Room',
+    matchType: '4v4',
+    rewardType: 'top_prize',
+    prizeMode: 'team_winner',
+    entryFee: 120,
+    perKillReward: 0,
+    winnerPerPlayer: 187.5,
+    fixedPrizes: { 1: 750 },
+    allowedRanks: [1],
+    prizePool: 750,
+    prizeBreakdown: 'Winning squad gets ₹750 total (₹187.50/player)',
+    rulesNote: 'Headshot Only 4v4 custom room. Entry ₹120/player (₹480 squad total).',
+    ...MODE_TEAM_RULES['4v4'],
+  },
 ];
+
+export const ACTIVE_PRESET_IDS = new Set(BURMUNDA_PRESETS.map((p) => p.id));
+
+export function getTournamentSectionId(match: {
+  tournamentGroup?: TournamentGroup | string;
+  rewardType?: RewardType;
+  matchType?: MatchType;
+  mapName?: string;
+}): ActiveMatchSectionId | 'other' {
+  const grp = match.tournamentGroup;
+  if (
+    grp === 'bermuda_per_kill' ||
+    grp === 'bermuda_top_prize' ||
+    grp === 'lone_wolf' ||
+    grp === 'clash_squad_headshot'
+  ) {
+    return grp;
+  }
+  if (match.matchType === '1v1' || match.matchType === '2v2') {
+    return 'lone_wolf';
+  }
+  if (match.matchType === '4v4') {
+    return 'clash_squad_headshot';
+  }
+  const cleanMap = (match.mapName || '').trim().toLowerCase();
+  if (cleanMap.includes('lone wolf')) return 'lone_wolf';
+  if (cleanMap.includes('clash squad')) return 'clash_squad_headshot';
+  if (grp === 'burmunda_classic' || cleanMap === 'burmunda classic' || cleanMap === 'bermuda classic') {
+    return match.rewardType === 'per_kill' ? 'bermuda_per_kill' : 'bermuda_top_prize';
+  }
+  return 'other';
+}
 
 export function getBurmundaPreset(
   matchType: MatchType,
@@ -232,15 +513,21 @@ export function getBurmundaPreset(
   const found = BURMUNDA_PRESETS.find(
     (p) => p.matchType === matchType && p.rewardType === rewardType && p.entryFee === entryFee
   );
-  if (!found) {
-    throw new Error(`Invalid Burmunda Classic config: ${matchType} / ${rewardType} / ₹${entryFee}`);
-  }
-  return found;
+  if (found) return found;
+  const fallbackByMode = BURMUNDA_PRESETS.find((p) => p.matchType === matchType);
+  if (fallbackByMode) return fallbackByMode;
+  return BURMUNDA_PRESETS[0];
 }
 
 export function isBurmundaClassicMatch(mapName: string, tournamentGroup?: string): boolean {
-  if (tournamentGroup === 'burmunda_classic') return true;
-  const clean = mapName.trim().toLowerCase();
+  if (
+    tournamentGroup === 'burmunda_classic' ||
+    tournamentGroup === 'bermuda_per_kill' ||
+    tournamentGroup === 'bermuda_top_prize'
+  ) {
+    return true;
+  }
+  const clean = (mapName || '').trim().toLowerCase();
   return clean === 'burmunda classic' || clean === 'bermuda classic';
 }
 
@@ -263,14 +550,14 @@ export function formatPrizeBreakdown(
 ): string {
   if (rewardType === 'per_kill') {
     const rate = Math.max(0, Math.round(perKillReward));
-    return `₹${rate} per confirmed kill · e.g. 10 kills = ₹${(rate * 10).toLocaleString('en-IN')}`;
+    return `₹${rate} per confirmed kill`;
   }
   const t1 = Math.max(0, Math.round(fixedPrizes?.[1] ?? 0));
   const t2 = Math.max(0, Math.round(fixedPrizes?.[2] ?? 0));
   const t3 = Math.max(0, Math.round(fixedPrizes?.[3] ?? 0));
   const parts: string[] = [];
-  if (t1 > 0) parts.push(`Top 1: ₹${t1.toLocaleString('en-IN')}`);
-  if (t2 > 0) parts.push(`Top 2: ₹${t2.toLocaleString('en-IN')}`);
-  if (t3 > 0) parts.push(`Top 3: ₹${t3.toLocaleString('en-IN')}`);
-  return parts.length > 0 ? parts.join(' · ') : 'Position-Based Top Prizes';
+  if (t1 > 0) parts.push(`1st Place: ₹${t1.toLocaleString('en-IN')}`);
+  if (t2 > 0) parts.push(`2nd Place: ₹${t2.toLocaleString('en-IN')}`);
+  if (t3 > 0) parts.push(`3rd Place: ₹${t3.toLocaleString('en-IN')}`);
+  return parts.length > 0 ? parts.join(' · ') : 'Winner Prize';
 }

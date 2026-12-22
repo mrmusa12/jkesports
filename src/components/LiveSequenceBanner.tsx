@@ -125,7 +125,7 @@ export function LiveSequenceBanner({
               Live Tournament Queue
             </h2>
             <p className="text-xs text-zinc-400">
-              Automatic sequential rotation: Solo → Duo → Squad · One open room at a time
+              Bermuda Classic · Lone Wolf (1v1/2v2) · Clash Squad Headshot Only (4v4)
             </p>
           </div>
         </div>
@@ -306,7 +306,7 @@ export function LiveSequenceBanner({
                 Next Match in Sequence
               </span>
               <p className="text-sm text-zinc-300">
-                Next Solo → Duo → Squad cycle auto-generates upon match completion.
+                Next match cycle auto-generates upon completion.
               </p>
             </div>
           )}

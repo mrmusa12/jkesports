@@ -1,10 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Calendar } from 'lucide-react';
 import type { MatchParticipant, MatchType, RewardType, TournamentMatch } from '../types';
-import { isBurmundaClassicMatch } from '../lib/burmundaConfig';
+import { getTournamentSectionId } from '../lib/burmundaConfig';
 import { BurmundaClassicSection } from '../components/BurmundaClassicSection';
 import { LiveSequenceBanner } from '../components/LiveSequenceBanner';
-import { MatchCard } from '../components/MatchCard';
 import { TimetableSection } from '../components/TimetableSection';
 
 interface MatchesPageProps {
@@ -44,7 +43,9 @@ export function MatchesPage({
     return fmt(d) === fmt(now);
   };
 
-  const tabFiltered = matches.filter((m) => {
+  const visibleMatches = matches.filter((m) => !m.isHidden);
+
+  const tabFiltered = visibleMatches.filter((m) => {
     if (tab === 'results') {
       return m.status === 'completed' || m.status === 'cancelled';
     }
@@ -54,17 +55,11 @@ export function MatchesPage({
     return m.status === 'upcoming' || m.status === 'live';
   });
 
-  const burmundaMatches = tabFiltered.filter((m) =>
-    isBurmundaClassicMatch(m.mapName, m.tournamentGroup)
-  );
-  const otherMatches = tabFiltered.filter(
-    (m) =>
-      !isBurmundaClassicMatch(m.mapName, m.tournamentGroup) &&
-      (modeFilter === 'All' || m.matchType === modeFilter) &&
-      (rewardFilter === 'All' || m.rewardType === rewardFilter)
+  const sectionedMatches = tabFiltered.filter(
+    (m) => getTournamentSectionId(m) !== 'other'
   );
 
-  const hasBurmundaForFilter = burmundaMatches.some(
+  const hasMatchesForFilter = sectionedMatches.some(
     (m) =>
       (modeFilter === 'All' || m.matchType === modeFilter) &&
       (rewardFilter === 'All' || m.rewardType === rewardFilter)
@@ -74,9 +69,9 @@ export function MatchesPage({
     <div className="space-y-6 pb-8">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-3xl font-bold text-white">BURMUNDA CLASSIC</h1>
+          <h1 className="font-display text-3xl font-bold text-white">TOURNAMENT MATCHES</h1>
           <p className="text-sm text-zinc-400 mt-1">
-            Solo, Duo &amp; Squad rooms · Per Kill Match (₹20/₹40 per kill) &amp; Top Prize Match
+            Bermuda Classic (Per Kill &amp; Top Prize) · Lone Wolf (1v1/2v2) · Clash Squad Headshot Only (4v4)
           </p>
         </div>
 
@@ -104,7 +99,7 @@ export function MatchesPage({
       </div>
 
       <LiveSequenceBanner
-        matches={matches}
+        matches={visibleMatches}
         joinedMatchIds={joinedMatchIds}
         joinedMatches={joinedMatches}
         onJoinClick={onJoinClick}
@@ -114,7 +109,7 @@ export function MatchesPage({
       {/* Mode & Match Type Filters */}
       <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3">
         <div className="flex items-center gap-2 overflow-x-auto pb-1 max-w-full">
-          {(['All', 'Solo', 'Duo', 'Squad'] as const).map((mode) => (
+          {(['All', 'Solo', 'Duo', 'Squad', '1v1', '2v2', '4v4'] as const).map((mode) => (
             <button
               key={mode}
               onClick={() => setModeFilter(mode)}
@@ -124,7 +119,7 @@ export function MatchesPage({
                   : 'bg-[#141418] border-zinc-800 text-zinc-300 hover:border-zinc-700'
               }`}
             >
-              {mode === 'All' ? 'All Modes' : `${mode} Match`}
+              {mode === 'All' ? 'All Modes' : mode}
             </button>
           ))}
         </div>
@@ -133,8 +128,8 @@ export function MatchesPage({
           {(
             [
               { id: 'All', label: 'All Types' },
-              { id: 'per_kill', label: 'Per Kill Match' },
-              { id: 'top_prize', label: 'Top Prize Match' },
+              { id: 'per_kill', label: 'Per Kill' },
+              { id: 'top_prize', label: 'Top Prize / Winner' },
             ] as const
           ).map((rf) => (
             <button
@@ -152,7 +147,7 @@ export function MatchesPage({
         </div>
       </div>
 
-      {!hasBurmundaForFilter && otherMatches.length === 0 ? (
+      {!hasMatchesForFilter ? (
         <div className="p-10 rounded-2xl bg-[#141418] border border-zinc-800 text-center space-y-3">
           <Calendar className="w-8 h-8 text-zinc-500 mx-auto" />
           <h3 className="font-display text-xl font-bold text-white">
@@ -164,36 +159,17 @@ export function MatchesPage({
         </div>
       ) : (
         <div className="space-y-8">
-          {hasBurmundaForFilter && (
-            <BurmundaClassicSection
-              matches={burmundaMatches}
-              joinedMap={joinedMap}
-              modeFilter={modeFilter}
-              rewardFilter={rewardFilter}
-              onJoinClick={onJoinClick}
-              onViewRoomClick={() => onNavigate('my-matches')}
-            />
-          )}
+          <BurmundaClassicSection
+            matches={sectionedMatches}
+            joinedMap={joinedMap}
+            modeFilter={modeFilter}
+            rewardFilter={rewardFilter}
+            onJoinClick={onJoinClick}
+            onViewRoomClick={() => onNavigate('my-matches')}
+          />
 
-          {otherMatches.length > 0 && (
-            <section className="space-y-4">
-              <h2 className="font-display text-2xl font-bold text-white">Other Tournaments</h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                {otherMatches.map((m) => (
-                  <MatchCard
-                    key={m.id}
-                    match={m}
-                    isJoined={joinedMatchIds.has(m.id)}
-                    joinedBooking={joinedMap.get(m.id)}
-                    onJoinClick={onJoinClick}
-                    onViewRoomClick={() => onNavigate('my-matches')}
-                  />
-                ))}
-              </div>
-            </section>
-          )}
           <TimetableSection
-            matches={matches}
+            matches={visibleMatches}
             joinedMap={joinedMap}
             onJoinClick={onJoinClick}
             onViewRoomClick={() => onNavigate('my-matches')}

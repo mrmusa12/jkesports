@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, Check, Clock, Crosshair, Lock, Trophy, User, Users } from 'lucide-react';
+import { ArrowUpRight, Check, Clock, Crosshair, Lock, Swords, Trophy, User, Users } from 'lucide-react';
 import type { MatchParticipant, MatchType, TournamentMatch } from '../types';
+import {
+  formatInrExact,
+  getPerPlayerPrizeShare,
+  getTeamEntryTotal,
+} from '../lib/burmundaConfig';
 import { formatIstDateTime, getMatchImage } from '../lib/constants';
 import {
   getMatchDisplayStatus,
@@ -19,14 +24,25 @@ interface MatchCardProps {
 }
 
 function getCharacterCount(mode: MatchType): 1 | 2 | 4 {
-  if (mode === 'Solo') return 1;
-  if (mode === 'Duo') return 2;
+  if (mode === 'Solo' || mode === '1v1') return 1;
+  if (mode === 'Duo' || mode === '2v2') return 2;
   return 4;
 }
 
-function getPositionScopeLabel(mode: MatchType): string {
-  if (mode === 'Solo') return 'Individual Winner Positions';
-  return 'Winning Teams';
+function getTeamLabel(mode: MatchType): string {
+  if (mode === 'Solo') return 'Solo';
+  if (mode === 'Duo') return 'Duo';
+  if (mode === 'Squad') return 'Squad';
+  if (mode === '1v1') return '1v1';
+  if (mode === '2v2') return '2v2';
+  return '4v4 Squad';
+}
+
+function getLobbySlotSummary(match: TournamentMatch): string {
+  const ppt = Math.max(1, match.playersPerTeam || getCharacterCount(match.matchType));
+  if (ppt <= 1) return `${match.maxSlots} player slots`;
+  const teams = Math.floor(match.maxSlots / ppt);
+  return `${teams} team${teams === 1 ? '' : 's'} (${match.maxSlots} slots)`;
 }
 
 export function MatchCard({
@@ -45,16 +61,39 @@ export function MatchCard({
   }, [artworkSrc]);
 
   const charCount = getCharacterCount(match.matchType);
+  const playersPerTeam = Math.max(1, match.playersPerTeam || charCount);
+  const isTeamMode = playersPerTeam > 1;
+  const teamEntryTotal = getTeamEntryTotal(match.entryFee, playersPerTeam);
   const availableSlots = Math.max(0, match.maxSlots - match.slotsFilled);
   const regState = getMatchRegistrationState(match);
   const displayStatus = getMatchDisplayStatus(match);
   const extraInfo = isInExtraJoiningWindow(match);
-  const fillPct = Math.min(100, Math.round((match.slotsFilled / match.maxSlots) * 100));
+  const fillPct = Math.min(100, Math.round((match.slotsFilled / Math.max(1, match.maxSlots)) * 100));
   const isPerKill = match.rewardType === 'per_kill';
+  const isWinnerPerPlayer = match.prizeMode === 'winner_per_player';
+  const isTeamWinner = match.prizeMode === 'team_winner';
+  const isLoneWolf = match.tournamentGroup === 'lone_wolf' || match.matchType === '1v1' || match.matchType === '2v2';
+  const isClashSquad =
+    match.tournamentGroup === 'clash_squad_headshot' || match.matchType === '4v4';
 
-  const top1 = Math.max(0, Math.round(match.fixedPrizes?.[1] ?? 0));
+  const top1 = Math.max(0, Math.round(match.fixedPrizes?.[1] ?? match.prizePool ?? 0));
   const top2 = Math.max(0, Math.round(match.fixedPrizes?.[2] ?? 0));
   const top3 = Math.max(0, Math.round(match.fixedPrizes?.[3] ?? 0));
+  const isSingleTopPrize = !isPerKill && top2 === 0 && top3 === 0;
+  const perPlayerPrize =
+    match.winnerPerPlayer && match.winnerPerPlayer > 0
+      ? match.winnerPerPlayer
+      : getPerPlayerPrizeShare(top1, playersPerTeam);
+
+  const badgeText = isPerKill
+    ? 'Per Kill'
+    : isClashSquad
+    ? 'Headshot Only'
+    : isLoneWolf
+    ? `Lone Wolf · ${match.matchType}`
+    : isSingleTopPrize
+    ? '1st Place Prize'
+    : 'Top 1 · 2 · 3';
 
   const registrationStatusLabel = isJoined
     ? displayStatus === 'ongoing'
@@ -102,12 +141,12 @@ export function MatchCard({
           : 'border-zinc-800/90 hover:border-zinc-700'
       }`}
     >
-      {/* Free Fire India Mode Artwork Header: 1 (Solo), 2 (Duo), or 4 (Squad) Characters */}
+      {/* Mode Artwork Header */}
       <div className="relative aspect-[16/9] bg-zinc-950 overflow-hidden">
         {!imgFailed ? (
           <img
             src={artworkSrc}
-            alt={`${match.matchType} Free Fire India tournament artwork showing ${charCount} character${charCount > 1 ? 's' : ''}`}
+            alt={`${match.title} Free Fire India tournament`}
             width={640}
             height={360}
             loading="lazy"
@@ -131,24 +170,34 @@ export function MatchCard({
               ))}
             </div>
             <span className="text-xs font-semibold text-zinc-300">
-              {match.matchType} · {charCount} Player{charCount > 1 ? 's' : ''}
+              {getTeamLabel(match.matchType)} · {charCount} Player{charCount > 1 ? 's' : ''}
             </span>
           </div>
         )}
 
         <div className="absolute inset-0 bg-gradient-to-t from-[#141418] via-black/45 to-black/25" />
 
-        {/* Top Bar Overlay: Format Indicator & Sequential Registration Status */}
+        {/* Top Bar Overlay */}
         <div className="absolute top-2.5 left-2.5 right-2.5 sm:top-3 sm:left-3 sm:right-3 flex flex-wrap items-center justify-between gap-1.5">
           <span
             className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg text-[11px] font-semibold border backdrop-blur-sm ${
               isPerKill
                 ? 'bg-black/75 text-orange-300 border-orange-500/45'
+                : isClashSquad
+                ? 'bg-black/75 text-red-300 border-red-500/45'
+                : isLoneWolf
+                ? 'bg-black/75 text-cyan-200 border-cyan-500/45'
                 : 'bg-black/75 text-amber-200 border-amber-500/45'
             }`}
           >
-            {isPerKill ? <Crosshair className="w-3 h-3 shrink-0" /> : <Trophy className="w-3 h-3 shrink-0" />}
-            {isPerKill ? 'Per Kill' : 'Top 1 · 2 · 3'}
+            {isPerKill ? (
+              <Crosshair className="w-3 h-3 shrink-0" />
+            ) : isClashSquad || isLoneWolf ? (
+              <Swords className="w-3 h-3 shrink-0" />
+            ) : (
+              <Trophy className="w-3 h-3 shrink-0" />
+            )}
+            {badgeText}
           </span>
 
           <span
@@ -162,7 +211,8 @@ export function MatchCard({
         {/* Bottom Scrim Title & Mode Line */}
         <div className="absolute bottom-3 left-4 right-4">
           <p className="text-xs font-medium text-orange-400">
-            {match.matchType} ({charCount} Player{charCount > 1 ? 's' : ''}) · {match.mapName}
+            {getTeamLabel(match.matchType)} ({playersPerTeam} player{playersPerTeam > 1 ? 's' : ''}/team) ·{' '}
+            {match.mapName}
             {match.isSpecialEvent ? ' · Special Event' : ''}
           </p>
           <h3 className="font-display text-lg sm:text-xl font-bold text-white truncate mt-0.5">
@@ -175,100 +225,170 @@ export function MatchCard({
       <div className="p-4 flex-1 flex flex-col justify-between space-y-4">
         <div className="space-y-3.5">
           {/* Date & Time + Entry Fee Row */}
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs border-b border-zinc-800/80 pb-3">
-            <span className="inline-flex items-center gap-1.5 text-zinc-400">
+          <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5 text-xs border-b border-zinc-800/80 pb-3">
+            <span className="inline-flex items-center gap-1.5 text-zinc-400 pt-0.5">
               <Clock className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
               <span>{formatIstDateTime(match.scheduledAt.toDate())}</span>
             </span>
 
             <div className="text-right shrink-0">
-              <span className="text-zinc-500 mr-1.5">Entry:</span>
-              <span className="font-mono-num font-bold text-white text-sm">
-                {match.entryFee === 0 ? 'Free' : `₹${match.entryFee}`}
-              </span>
-              {match.entryFee > 0 && match.matchType !== 'Solo' && (
-                <span className="text-[11px] text-zinc-400 ml-1">/player</span>
+              <div>
+                <span className="text-zinc-500 mr-1">Entry:</span>
+                <span className="font-mono-num font-bold text-white text-sm">
+                  {match.entryFee === 0 ? 'Free' : formatInrExact(match.entryFee)}
+                </span>
+                {match.entryFee > 0 && (
+                  <span className="text-[11px] text-zinc-400 ml-0.5">/player</span>
+                )}
+              </div>
+              {isTeamMode && match.entryFee > 0 && (
+                <p className="text-[11px] font-mono-num text-orange-300 mt-0.5">
+                  Team total: {formatInrExact(teamEntryTotal)}
+                </p>
               )}
             </div>
           </div>
 
-          {/* STRICTLY SEPARATED PRIZE DISPLAY: TYPE A (TOP 1/2/3) vs TYPE B (PER KILL) */}
-          {!isPerKill ? (
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between gap-2 text-[11px]">
-                <span className="font-semibold text-amber-300">
-                  Position Prizes · {getPositionScopeLabel(match.matchType)}
-                </span>
-                <span className="font-mono-num text-zinc-400">
-                  Pool ₹{(match.prizePool || top1 + top2 + top3).toLocaleString('en-IN')}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
-                {/* 🥇 WIN – TOP 1 */}
-                <div className="min-w-0 p-2 sm:p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/35 text-center space-y-1">
-                  <p className="text-[11px] font-bold text-amber-300 leading-tight">
-                    <span className="sm:hidden">🥇 Top 1</span>
-                    <span className="hidden sm:inline">🥇 WIN – TOP 1</span>
-                  </p>
-                  <p className="font-mono-num text-sm sm:text-base font-extrabold text-white truncate">
-                    {top1 > 0 ? `₹${top1.toLocaleString('en-IN')}` : '—'}
-                  </p>
-                </div>
-
-                {/* 🥈 TOP 2 */}
-                <div className="min-w-0 p-2 sm:p-2.5 rounded-xl bg-zinc-900/90 border border-zinc-700/80 text-center space-y-1">
-                  <p className="text-[11px] font-bold text-zinc-200 leading-tight">
-                    🥈 Top 2
-                  </p>
-                  <p className="font-mono-num text-sm sm:text-base font-extrabold text-white truncate">
-                    {top2 > 0 ? `₹${top2.toLocaleString('en-IN')}` : '—'}
-                  </p>
-                  {top2 === 0 && <p className="text-[11px] text-zinc-400 leading-tight">No 2nd</p>}
-                </div>
-
-                {/* 🥉 TOP 3 */}
-                <div className="min-w-0 p-2 sm:p-2.5 rounded-xl bg-orange-950/25 border border-orange-800/40 text-center space-y-1">
-                  <p className="text-[11px] font-bold text-orange-300 leading-tight">
-                    🥉 Top 3
-                  </p>
-                  <p className="font-mono-num text-sm sm:text-base font-extrabold text-white truncate">
-                    {top3 > 0 ? `₹${top3.toLocaleString('en-IN')}` : '—'}
-                  </p>
-                  {top3 === 0 && <p className="text-[11px] text-zinc-400 leading-tight">No 3rd</p>}
-                </div>
-              </div>
-            </div>
-          ) : (
+          {/* PRIZE SECTION */}
+          {isPerKill ? (
             <div className="p-3.5 rounded-xl bg-gradient-to-br from-orange-950/35 to-zinc-900 border border-orange-500/35 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <p className="text-[11px] font-medium text-zinc-400">Entry Fee</p>
                   <p className="font-mono-num text-base font-bold text-white mt-0.5">
-                    ₹{match.entryFee}
-                    {match.matchType !== 'Solo' && (
-                      <span className="text-xs font-normal text-zinc-400 ml-1">/player</span>
-                    )}
+                    {formatInrExact(match.entryFee)}
+                    <span className="text-xs font-normal text-zinc-400 ml-1">/player</span>
                   </p>
+                  {isTeamMode && (
+                    <p className="text-[11px] font-mono-num text-orange-300">
+                      {match.matchType} total: {formatInrExact(teamEntryTotal)}
+                    </p>
+                  )}
                 </div>
                 <div className="text-right">
                   <p className="text-[11px] font-medium text-orange-300">Per Kill Reward</p>
                   <p className="font-mono-num text-xl font-extrabold text-orange-400 mt-0.5">
                     ₹{match.perKillReward}{' '}
-                    <span className="text-xs font-semibold text-orange-200">Per Kill</span>
+                    <span className="text-xs font-semibold text-orange-200">/kill</span>
                   </p>
                 </div>
               </div>
               <p className="text-[11px] text-zinc-300 pt-2 border-t border-zinc-800/80">
-                Reward = Verified Kills × ₹{match.perKillReward} (10 kills = ₹
-                {(match.perKillReward * 10).toLocaleString('en-IN')})
+                Reward = Verified Kills × ₹{match.perKillReward}
               </p>
+            </div>
+          ) : isWinnerPerPlayer ? (
+            <div className="p-3.5 rounded-xl bg-gradient-to-br from-cyan-950/30 to-zinc-900 border border-cyan-500/35 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-[11px] font-semibold text-cyan-300">Winner Prize</p>
+                  <p className="font-mono-num text-xl font-extrabold text-white mt-0.5">
+                    {formatInrExact(perPlayerPrize)}{' '}
+                    <span className="text-xs font-semibold text-cyan-200">/player</span>
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="text-[11px] text-zinc-400">
+                    {isTeamMode ? 'Winning Duo Total' : 'Total Winner Payout'}
+                  </p>
+                  <p className="font-mono-num text-lg font-bold text-cyan-300 mt-0.5">
+                    {formatInrExact(top1)}
+                  </p>
+                </div>
+              </div>
+              <p className="text-[11px] text-zinc-300 pt-2 border-t border-zinc-800/80">
+                {match.rulesNote ||
+                  `${match.matchType} custom room · Winner gets ${formatInrExact(perPlayerPrize)} per player`}
+              </p>
+            </div>
+          ) : isTeamWinner ? (
+            <div className="p-3.5 rounded-xl bg-gradient-to-br from-red-950/40 to-zinc-900 border border-red-500/40 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-[11px] font-semibold text-red-300">Winning Squad Prize</p>
+                  <p className="font-mono-num text-2xl font-extrabold text-white mt-0.5">
+                    {formatInrExact(top1)}{' '}
+                    <span className="text-xs font-semibold text-red-200">total</span>
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="text-[11px] text-zinc-400">Per Player Share</p>
+                  <p className="font-mono-num text-base font-bold text-orange-300 mt-0.5">
+                    {formatInrExact(perPlayerPrize)}
+                  </p>
+                </div>
+              </div>
+              <p className="text-[11px] text-zinc-300 pt-2 border-t border-zinc-800/80">
+                {match.rulesNote ||
+                  `Headshot Only 4v4 custom room · Entry ${formatInrExact(match.entryFee)}/player (${formatInrExact(teamEntryTotal)} squad total)`}
+              </p>
+            </div>
+          ) : isSingleTopPrize ? (
+            <div className="p-3.5 rounded-xl bg-gradient-to-br from-amber-950/30 to-zinc-900 border border-amber-500/40 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-[11px] font-semibold text-amber-300">
+                    🥇 1st Place Top Prize
+                  </p>
+                  <p className="font-mono-num text-2xl font-extrabold text-white mt-0.5">
+                    {formatInrExact(top1)}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="text-[11px] text-zinc-400">
+                    {isTeamMode ? 'Shared Per Player' : 'Winner Takes'}
+                  </p>
+                  <p className="font-mono-num text-base font-bold text-amber-300 mt-0.5">
+                    {isTeamMode ? formatInrExact(perPlayerPrize) : formatInrExact(top1)}
+                  </p>
+                </div>
+              </div>
+              <p className="text-[11px] text-zinc-300 pt-2 border-t border-zinc-800/80">
+                {isTeamMode
+                  ? `Prize goes to the 1st place ${match.matchType.toLowerCase()} team (shared equally across ${playersPerTeam} players).`
+                  : 'Prize goes to the 1st place player.'}
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="font-semibold text-amber-300">
+                  Position Prizes · {isTeamMode ? 'Winning Teams' : 'Individual Winners'}
+                </span>
+                <span className="font-mono-num text-zinc-400">
+                  Pool {formatInrExact(match.prizePool || top1 + top2 + top3)}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
+                <div className="min-w-0 p-2 sm:p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/35 text-center space-y-1">
+                  <p className="text-[11px] font-bold text-amber-300 leading-tight">🥇 Top 1</p>
+                  <p className="font-mono-num text-sm sm:text-base font-extrabold text-white truncate">
+                    {top1 > 0 ? formatInrExact(top1) : '—'}
+                  </p>
+                </div>
+                <div className="min-w-0 p-2 sm:p-2.5 rounded-xl bg-zinc-900/90 border border-zinc-700/80 text-center space-y-1">
+                  <p className="text-[11px] font-bold text-zinc-200 leading-tight">🥈 Top 2</p>
+                  <p className="font-mono-num text-sm sm:text-base font-extrabold text-white truncate">
+                    {top2 > 0 ? formatInrExact(top2) : '—'}
+                  </p>
+                </div>
+                <div className="min-w-0 p-2 sm:p-2.5 rounded-xl bg-orange-950/25 border border-orange-800/40 text-center space-y-1">
+                  <p className="text-[11px] font-bold text-orange-300 leading-tight">🥉 Top 3</p>
+                  <p className="font-mono-num text-sm sm:text-base font-extrabold text-white truncate">
+                    {top3 > 0 ? formatInrExact(top3) : '—'}
+                  </p>
+                </div>
+              </div>
             </div>
           )}
 
-          {match.matchType !== 'Solo' && (
+          {isTeamMode && (
             <p className="text-[11px] text-zinc-400">
-              {match.playersPerTeam} players per team · Max {match.maxSlotsPerUser} slots per booking
+              {playersPerTeam} players/team · Entry {formatInrExact(match.entryFee)} × {playersPerTeam} ={' '}
+              <span className="text-zinc-200 font-mono-num font-semibold">
+                {formatInrExact(teamEntryTotal)}
+              </span>{' '}
+              team total · Max {match.maxSlotsPerUser} slots/booking
             </p>
           )}
 
@@ -287,35 +407,23 @@ export function MatchCard({
 
         {/* Available Slots & Action CTA */}
         <div className="space-y-3 pt-1">
-          {match.slotsFilled > 0 || regState === 'full' ? (
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-zinc-400 inline-flex items-center gap-1.5">
-                  <Users className="w-3.5 h-3.5 text-zinc-500" />
-                  Slots Filled
-                </span>
-                <span className="font-mono-num text-zinc-200 font-medium tabular-nums">
-                  {match.slotsFilled}/{match.maxSlots} ({availableSlots} left)
-                </span>
-              </div>
-              <div className="h-1.5 w-full bg-zinc-800 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-gradient-to-r from-red-600 to-orange-500 rounded-full transition-all duration-300"
-                  style={{ width: `${fillPct}%` }}
-                />
-              </div>
-            </div>
-          ) : (
-            <div className="flex items-center justify-between text-xs text-zinc-400 pt-0.5">
-              <span className="inline-flex items-center gap-1.5">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-zinc-400 inline-flex items-center gap-1.5">
                 <Users className="w-3.5 h-3.5 text-zinc-500" />
-                {match.maxSlots}-slot {match.matchType} lobby
+                {getLobbySlotSummary(match)}
               </span>
-              <span className="text-zinc-300 font-medium">
-                {regState === 'locked' ? 'Opens soon' : 'Slots open'}
+              <span className="font-mono-num text-zinc-200 font-medium tabular-nums">
+                {match.slotsFilled}/{match.maxSlots} ({availableSlots} left)
               </span>
             </div>
-          )}
+            <div className="h-1.5 w-full bg-zinc-800 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-gradient-to-r from-red-600 to-orange-500 rounded-full transition-all duration-300"
+                style={{ width: `${fillPct}%` }}
+              />
+            </div>
+          </div>
 
           {isJoined ? (
             <button
@@ -380,13 +488,14 @@ export function MatchCard({
               onClick={() => onJoinClick(match)}
               className="w-full min-h-[44px] bg-gradient-to-r from-red-600 to-orange-500 text-white font-semibold text-sm rounded-xl hover:opacity-95 active:scale-[0.99] transition-all"
             >
-              JOIN NOW · {match.entryFee === 0 ? 'Free' : `₹${match.entryFee}`}
-              {match.matchType !== 'Solo' && match.entryFee > 0 ? '/player' : ''}
+              JOIN NOW · {match.entryFee === 0 ? 'Free' : `${formatInrExact(match.entryFee)}/player`}
             </button>
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
-            <span className="text-zinc-500">Level 30+ · Mobile Only</span>
+            <span className="text-zinc-500">
+              {isClashSquad ? 'Headshot Only · Level 30+' : 'Level 30+ · Mobile Only'}
+            </span>
             <a
               href={getTournamentPath(match)}
               onClick={(e) => {

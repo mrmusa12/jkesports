@@ -1,5 +1,6 @@
 import { Timestamp } from 'firebase/firestore';
 import {
+  ACTIVE_PRESET_IDS,
   BURMUNDA_PRESETS,
   calculateBookingFee,
   calculatePerKillReward,
@@ -53,6 +54,7 @@ import type {
   RoomSecret,
   SecurityAlert,
   TimetableSlot,
+  TournamentGroup,
   TournamentMatch,
   UserProfile,
   UserSessionRecord,
@@ -412,24 +414,26 @@ function buildBurmundaInitialMatches(
   now: number,
   timetable: TimetableSlot[] = DEFAULT_TIMETABLE_SLOTS
 ): StoredMatch[] {
-  // Schedule the 12 official Burmunda Classic matches according to the IST timetable
   const slotByMatchId = new Map(timetable.map((s) => [s.matchId, s]));
   const raw: StoredMatch[] = BURMUNDA_PRESETS.map((preset, idx) => {
     const slot = slotByMatchId.get(preset.id) || timetable[idx] || DEFAULT_TIMETABLE_SLOTS[idx];
-    const schedMs = getIstDayEpochMs(now, slot.startMinutesIst);
+    const schedMs = slot ? getIstDayEpochMs(now, slot.startMinutesIst) : now + idx * 3600_000;
     return {
       id: preset.id,
       title: preset.title,
-      tournamentGroup: 'burmunda_classic',
-      matchType: slot.matchType || preset.matchType,
+      tournamentGroup: preset.tournamentGroup,
+      matchType: preset.matchType,
       rewardType: preset.rewardType,
-      mapName: 'Burmunda Classic',
+      prizeMode: preset.prizeMode,
+      winnerPerPlayer: preset.winnerPerPlayer,
+      rulesNote: preset.rulesNote,
+      mapName: preset.mapName,
       scheduledAtMs: schedMs,
       unlockAtMs: schedMs - 10 * 60 * 1000,
       extraWindowEndMs: schedMs + EXTRA_JOINING_WINDOW_MS,
       entryFee: preset.entryFee,
       perKillReward: preset.perKillReward,
-      fixedPrizes: preset.fixedPrizes,
+      fixedPrizes: { ...preset.fixedPrizes },
       playersPerTeam: preset.playersPerTeam,
       maxSlotsPerUser: preset.maxSlotsPerUser,
       prizePool: preset.prizePool,
@@ -751,6 +755,42 @@ function migrateDbNonDestructively(db: LocalDbState): boolean {
       });
     }
     db.burmundaSeedVersion = 10;
+    changed = true;
+  }
+
+  if ((db.burmundaSeedVersion || 0) < 11) {
+    const now = Date.now();
+    const preservedLegacy: StoredMatch[] = [];
+    for (const m of db.matches) {
+      if (ACTIVE_PRESET_IDS.has(m.id)) {
+        preservedLegacy.push(m);
+        continue;
+      }
+      const hasActivity =
+        bookedMatchIds.has(m.id) ||
+        (m.slotsFilled || 0) > 0 ||
+        (m.totalCollected || 0) > 0 ||
+        (m.totalPayout || 0) > 0 ||
+        m.status === 'live' ||
+        m.status === 'completed';
+      if (hasActivity) {
+        preservedLegacy.push({
+          ...m,
+          isHidden: true,
+          archivedReason: 'Archived legacy match — bookings and payment history preserved.',
+          updatedAtMs: now,
+        });
+      }
+    }
+    const seededNew = buildBurmundaInitialMatches(now, DEFAULT_TIMETABLE_SLOTS);
+    const existingNewIds = new Set(preservedLegacy.map((m) => m.id));
+    const combined = [
+      ...preservedLegacy,
+      ...seededNew.filter((sm) => !existingNewIds.has(sm.id)),
+    ];
+    db.timetable = DEFAULT_TIMETABLE_SLOTS.map((s) => ({ ...s }));
+    db.matches = reconcileSequentialLocks(combined, { now });
+    db.burmundaSeedVersion = 11;
     changed = true;
   }
 
@@ -2514,7 +2554,9 @@ export async function joinMatch(
 export async function getTimetable(): Promise<TimetableSlot[]> {
   const db = loadDb();
   const list =
-    db.timetable && db.timetable.length === 12 ? db.timetable : DEFAULT_TIMETABLE_SLOTS;
+    db.timetable && db.timetable.length === DEFAULT_TIMETABLE_SLOTS.length
+      ? db.timetable
+      : DEFAULT_TIMETABLE_SLOTS;
   return [...list].sort((a, b) => a.slotNumber - b.slotNumber);
 }
 
@@ -2865,7 +2907,7 @@ export async function adminTournamentAction(
 export async function adminSaveMatch(input: {
   id?: string;
   title: string;
-  tournamentGroup?: 'burmunda_classic' | 'other';
+  tournamentGroup?: TournamentGroup;
   matchType: MatchType;
   rewardType: RewardType;
   mapName: string;
@@ -2930,7 +2972,7 @@ export async function adminSaveMatch(input: {
         body: JSON.stringify({
           id: input.id,
           title: input.title.trim(),
-          tournamentGroup: isBurmunda ? 'burmunda_classic' : 'other',
+          tournamentGroup: input.tournamentGroup || (isBurmunda ? 'bermuda_per_kill' : 'other'),
           matchType: input.matchType,
           rewardType: input.rewardType,
           mapName: isBurmunda ? 'Burmunda Classic' : input.mapName.trim(),

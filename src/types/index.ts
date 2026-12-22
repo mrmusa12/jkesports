@@ -1,9 +1,21 @@
 import type { Timestamp } from 'firebase/firestore';
 import type { PlayerLevelName } from '../lib/levels';
 
-export type MatchType = 'Solo' | 'Duo' | 'Squad';
+export type MatchType = 'Solo' | 'Duo' | 'Squad' | '1v1' | '2v2' | '4v4';
 export type RewardType = 'per_kill' | 'top_prize';
-export type BurmundaEntryFee = 30 | 60;
+export type BurmundaEntryFee = 30 | 60 | 120;
+export type TournamentGroup =
+  | 'bermuda_per_kill'
+  | 'bermuda_top_prize'
+  | 'lone_wolf'
+  | 'clash_squad_headshot'
+  | 'burmunda_classic'
+  | 'other';
+export type PrizeDisplayMode =
+  | 'per_kill'
+  | 'top_prize'
+  | 'winner_per_player'
+  | 'team_winner';
 export type MatchStatus = 'upcoming' | 'live' | 'completed' | 'cancelled';
 export type RegistrationStatus =
   | 'locked'
@@ -101,6 +113,9 @@ export interface PlatformSettings {
     Solo?: string;
     Duo?: string;
     Squad?: string;
+    '1v1'?: string;
+    '2v2'?: string;
+    '4v4'?: string;
   };
   updatedAt: Timestamp;
 }
@@ -161,9 +176,12 @@ export interface WithdrawalRequest {
 export interface TournamentMatch {
   id: string;
   title: string;
-  tournamentGroup?: 'burmunda_classic' | 'other';
+  tournamentGroup?: TournamentGroup;
   matchType: MatchType;
   rewardType: RewardType;
+  prizeMode?: PrizeDisplayMode;
+  winnerPerPlayer?: number;
+  rulesNote?: string;
   mapName: string;
   scheduledAt: Timestamp;
   unlockAt: Timestamp;
@@ -183,6 +201,8 @@ export interface TournamentMatch {
   sequenceOrder?: number;
   cycleNumber?: number;
   recoveryResolved?: boolean;
+  isHidden?: boolean;
+  archivedReason?: string;
   startedAt?: Timestamp;
   completedAt?: Timestamp;
   unlockedAt?: Timestamp;

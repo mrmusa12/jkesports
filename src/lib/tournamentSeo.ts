@@ -4,8 +4,10 @@ export interface TournamentSeoMatchInput {
   id: string;
   title: string;
   tournamentGroup?: string;
-  matchType: 'Solo' | 'Duo' | 'Squad';
+  matchType: 'Solo' | 'Duo' | 'Squad' | '1v1' | '2v2' | '4v4';
   rewardType: 'per_kill' | 'top_prize';
+  prizeMode?: 'per_kill' | 'top_prize' | 'winner_per_player' | 'team_winner';
+  winnerPerPlayer?: number;
   mapName: string;
   scheduledAtMs: number;
   entryFee: number;
@@ -27,7 +29,7 @@ export interface TournamentSeoWinnerInput {
   id: string;
   matchId: string;
   matchTitle: string;
-  matchType: 'Solo' | 'Duo' | 'Squad';
+  matchType: 'Solo' | 'Duo' | 'Squad' | '1v1' | '2v2' | '4v4';
   playerName: string;
   position: number;
   prizeAmount: number;
@@ -120,6 +122,17 @@ export function getTournamentPrizeSummary(match: TournamentSeoMatchInput): strin
   const top2 = Math.max(0, Math.round(match.fixedPrizes?.[2] ?? 0));
   const top3 = Math.max(0, Math.round(match.fixedPrizes?.[3] ?? 0));
   const totalPool = Math.max(0, Math.round(match.prizePool || top1 + top2 + top3));
+  if (match.prizeMode === 'winner_per_player' && match.winnerPerPlayer) {
+    return `Winner gets ₹${match.winnerPerPlayer} per player (₹${totalPool.toLocaleString('en-IN')} team total)`;
+  }
+  if (match.prizeMode === 'team_winner') {
+    return `Winning squad gets ₹${totalPool.toLocaleString('en-IN')} total`;
+  }
+  if (top1 > 0 && top2 === 0 && top3 === 0) {
+    return `1st Place Prize: ₹${top1.toLocaleString('en-IN')}${
+      match.playersPerTeam > 1 ? ' (shared by team)' : ''
+    }`;
+  }
   if (top1 > 0) {
     return `₹${totalPool.toLocaleString('en-IN')} prize pool (Top 1: ₹${top1.toLocaleString('en-IN')}${
       top2 > 0 ? `, Top 2: ₹${top2.toLocaleString('en-IN')}` : ''
@@ -170,12 +183,17 @@ export function buildTournamentSeoPayload(
       : 'https://schema.org/EventScheduled';
 
   const modeHubPath =
-    match.matchType === 'Solo'
+    match.matchType === 'Solo' || match.matchType === '1v1'
       ? '/solo-tournaments'
-      : match.matchType === 'Duo'
+      : match.matchType === 'Duo' || match.matchType === '2v2'
       ? '/duo-tournaments'
       : '/squad-tournaments';
-  const modeHubLabel = `${match.matchType} Tournaments`;
+  const modeHubLabel =
+    match.matchType === '1v1' || match.matchType === '2v2'
+      ? 'Lone Wolf Tournaments'
+      : match.matchType === '4v4'
+      ? 'Clash Squad Tournaments'
+      : `${match.matchType} Tournaments`;
 
   const graph: Array<Record<string, unknown>> = [
     {

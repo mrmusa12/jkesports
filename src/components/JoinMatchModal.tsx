@@ -3,7 +3,13 @@ import { X, AlertTriangle, Wallet, CheckCircle2, Users, Lock, Clock } from 'luci
 import type { MatchParticipant, TournamentMatch } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { formatIstDateTime } from '../lib/constants';
-import { calculateBookingFee, MODE_TEAM_RULES } from '../lib/burmundaConfig';
+import {
+  calculateBookingFee,
+  formatInrExact,
+  getPerPlayerPrizeShare,
+  getTeamEntryTotal,
+  MODE_TEAM_RULES,
+} from '../lib/burmundaConfig';
 import { getMatchRegistrationState, isInExtraJoiningWindow } from '../lib/sequentialEngine';
 import { InrAmount } from './InrAmount';
 import { joinMatch } from '../services/localDatabase';
@@ -117,8 +123,15 @@ export function JoinMatchModal({
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-xs text-orange-400 font-medium">
-              {match.matchType} · {match.rewardType === 'per_kill' ? 'Per Kill Match' : 'Top Prize Match'} ·{' '}
-              {match.mapName}
+              {match.matchType} ·{' '}
+              {match.rewardType === 'per_kill'
+                ? 'Per Kill Match'
+                : match.prizeMode === 'winner_per_player'
+                ? 'Lone Wolf Winner Prize'
+                : match.prizeMode === 'team_winner'
+                ? 'Headshot Only · Winning Squad'
+                : '1st Place Top Prize'}{' '}
+              · {match.mapName}
             </p>
             <h2 className="font-display text-2xl font-bold text-white mt-0.5">
               {match.title}
@@ -191,13 +204,22 @@ export function JoinMatchModal({
 
             <div className="grid grid-cols-2 gap-3 p-4 rounded-xl bg-zinc-900/80 border border-zinc-800">
               <div className="min-w-0">
-                <p className="text-xs text-zinc-400">
-                  Entry Fee {match.matchType !== 'Solo' ? '(Per Player)' : ''}
-                </p>
+                <p className="text-xs text-zinc-400">Entry Fee (Per Player)</p>
                 <p className="text-lg font-bold text-white mt-0.5">
                   <InrAmount amount={match.entryFee} />{' '}
                   <span className="text-xs font-normal text-zinc-400">× {slotsBooked}</span>
                 </p>
+                {(match.playersPerTeam || MODE_TEAM_RULES[match.matchType].playersPerTeam) > 1 && (
+                  <p className="text-[11px] text-orange-300 font-mono-num mt-0.5">
+                    Full team total:{' '}
+                    {formatInrExact(
+                      getTeamEntryTotal(
+                        match.entryFee,
+                        match.playersPerTeam || MODE_TEAM_RULES[match.matchType].playersPerTeam
+                      )
+                    )}
+                  </p>
+                )}
               </div>
               <div className="min-w-0">
                 <p className="text-xs text-zinc-400">Your Wallet Balance</p>
@@ -211,6 +233,44 @@ export function JoinMatchModal({
                     <span className="text-orange-400 font-semibold">Per Kill Reward:</span>{' '}
                     ₹{match.perKillReward} per confirmed kill
                   </p>
+                ) : match.prizeMode === 'winner_per_player' ? (
+                  <p>
+                    <span className="text-cyan-300 font-semibold">Winner Prize:</span>{' '}
+                    {formatInrExact(
+                      match.winnerPerPlayer ||
+                        getPerPlayerPrizeShare(
+                          match.fixedPrizes?.[1] ?? match.prizePool,
+                          match.playersPerTeam || 1
+                        )
+                    )}{' '}
+                    per player (
+                    {formatInrExact(match.fixedPrizes?.[1] ?? match.prizePool)} total)
+                  </p>
+                ) : match.prizeMode === 'team_winner' ? (
+                  <p>
+                    <span className="text-red-300 font-semibold">Winning Squad Prize:</span>{' '}
+                    {formatInrExact(match.fixedPrizes?.[1] ?? match.prizePool)} total (
+                    {formatInrExact(
+                      getPerPlayerPrizeShare(
+                        match.fixedPrizes?.[1] ?? match.prizePool,
+                        match.playersPerTeam || 4
+                      )
+                    )}
+                    /player)
+                  </p>
+                ) : (match.fixedPrizes?.[2] ?? 0) === 0 && (match.fixedPrizes?.[3] ?? 0) === 0 ? (
+                  <p>
+                    <span className="text-amber-300 font-semibold">🥇 1st Place Prize:</span>{' '}
+                    {formatInrExact(match.fixedPrizes?.[1] ?? match.prizePool)}
+                    {(match.playersPerTeam || 1) > 1
+                      ? ` (shared: ${formatInrExact(
+                          getPerPlayerPrizeShare(
+                            match.fixedPrizes?.[1] ?? match.prizePool,
+                            match.playersPerTeam
+                          )
+                        )}/player)`
+                      : ''}
+                  </p>
                 ) : (
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span className="text-amber-300 font-semibold">Position Prizes:</span>
@@ -222,6 +282,9 @@ export function JoinMatchModal({
                       <span>🥉 Top 3: ₹{match.fixedPrizes![3].toLocaleString('en-IN')}</span>
                     )}
                   </div>
+                )}
+                {match.rulesNote && (
+                  <p className="text-[11px] text-zinc-400">{match.rulesNote}</p>
                 )}
                 <p className="text-zinc-400">
                   Available Slots: <span className="text-zinc-200 font-mono-num">{availableSlots}</span>{' '}
