@@ -101,7 +101,7 @@ export const BLOG_ARTICLES_META: BlogArticleMeta[] = [
     title: 'Free Fire India Custom Room Tournament Guide',
     seoTitle: 'Free Fire India Custom Room Tournament Guide (IST) | JK ESPORTS',
     description:
-      'Complete Free Fire India custom room tournament guide: 12-match IST timetable, 10-minute pre-match Room ID & Password unlock, Level 30+ checks and verified payouts.',
+      'Complete Free Fire India custom room tournament guide: 17-match daily IST lineup across Bermuda Classic, Lone Wolf & Clash Squad, 10-minute Room ID unlock & verified payouts.',
     keywords:
       'Free Fire custom room tournament, Free Fire India competitions, Free Fire tournament today, JK ESPORTS custom room',
     publishedIso: '2026-12-03',
@@ -258,7 +258,7 @@ export const SEO_PAGES: Record<string, SeoPageConfig> = {
     path: '/free-fire-india-tournaments',
     title: 'Free Fire India Tournament Schedule & Entry Rules | JK ESPORTS',
     description:
-      'Browse the complete 12-match daily IST Free Fire India schedule on JK ESPORTS. Compare Solo, Duo, Squad & Per-Kill formats, entry fees (₹30/₹60) and eligibility rules.',
+      'Browse the complete 17-match daily IST Free Fire India lineup on JK ESPORTS. Compare Bermuda Classic (Per Kill & Top Prize), Lone Wolf (1v1/2v2) & Clash Squad Headshot Only (4v4).',
     keywords:
       'Free Fire tournament schedule IST, Free Fire tournament registration, Free Fire India tournaments hub, Free Fire custom room rules, JK ESPORTS',
     h1: 'Free Fire India Tournament Schedule & Entry Rules',
@@ -289,7 +289,7 @@ export const SEO_PAGES: Record<string, SeoPageConfig> = {
     priority: '0.9',
     changefreq: 'daily',
     crawlerSummary:
-      'Join 48-player Free Fire India Solo custom rooms on JK ESPORTS. Compete individually in Per-Kill rooms (₹20 or ₹40 per kill) or Top 1/2/3 rank prize rooms up to ₹1,400.',
+      'Join 48-player Free Fire India Solo custom rooms on JK ESPORTS. Compete individually in Per-Kill rooms (₹20 or ₹40 per kill) or Top Prize rooms (₹1,000 or ₹2,000 1st place).',
     internalLinks: [
       { href: '/duo-tournaments', label: 'Duo Tournaments' },
       { href: '/squad-tournaments', label: 'Squad Tournaments' },
@@ -1011,7 +1011,7 @@ export function buildRouteJsonLd(
               slug: 'solo-top-prize',
               name: 'JK ESPORTS Daily Free Fire India Solo Top Prize Room',
               description:
-                '48-player Bermuda Classic Solo Top 1/2/3 prize custom room. ₹60 entry with up to ₹1,400 Booyah prize.',
+                '48-player Bermuda Classic Solo Top Prize custom room. ₹60 entry with ₹2,000 1st place Booyah prize.',
               price: '60',
               startTimeIst: '2026-12-19T09:00:00+05:30',
               endTimeIst: '2026-12-19T10:00:00+05:30',
@@ -1119,6 +1119,15 @@ export function buildRouteJsonLd(
   });
 }
 
+function escapeCrawlerHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export function buildCrawlerPreRenderHtml(
   config: SeoPageConfig,
   blogArticle?: BlogArticleMeta,
@@ -1128,13 +1137,13 @@ export function buildCrawlerPreRenderHtml(
     return '<main id="ssr-seo-fallback"><h1>JK ESPORTS</h1></main>';
   }
   const linksHtml = config.internalLinks
-    .map((l) => `<a href="${l.href}">${l.label}</a>`)
+    .map((l) => `<a href="${escapeCrawlerHtml(l.href)}">${escapeCrawlerHtml(l.label)}</a>`)
     .join(' | ');
   return `<main id="ssr-seo-fallback" style="max-width:960px;margin:0 auto;padding:24px;color:#f4f4f5;font-family:sans-serif">
-  <h1>${config.h1}</h1>
-  <p>${config.description}</p>
-  <p>${config.crawlerSummary}</p>
-  ${blogArticle ? `<p>Category: ${blogArticle.category} · Updated: ${blogArticle.updatedIso}</p>` : ''}
+  <h1>${escapeCrawlerHtml(config.h1)}</h1>
+  <p>${escapeCrawlerHtml(config.description)}</p>
+  <p>${escapeCrawlerHtml(config.crawlerSummary)}</p>
+  ${blogArticle ? `<p>Category: ${escapeCrawlerHtml(blogArticle.category)} · Updated: ${escapeCrawlerHtml(blogArticle.updatedIso)}</p>` : ''}
   <nav aria-label="SEO Internal Links">${linksHtml}</nav>
   ${dynamicLinksHtml}
   <p><small>JK ESPORTS is an independent Free Fire India tournament platform and is not an official Garena website.</small></p>

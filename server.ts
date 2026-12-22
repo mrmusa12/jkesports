@@ -503,14 +503,46 @@ function withNotifLock<T>(task: () => Promise<T> | T): Promise<T> {
   return run;
 }
 
+const apiRateBuckets = new Map<string, LoginRateRecord>();
+
 function checkRateLimit(ip: string): boolean {
   const now = Date.now();
+  if (loginAttempts.size > 2000) {
+    for (const [k, v] of loginAttempts) {
+      if (now > v.resetAt) loginAttempts.delete(k);
+    }
+  }
   const existing = loginAttempts.get(ip);
   if (!existing || now > existing.resetAt) {
     loginAttempts.set(ip, { count: 1, resetAt: now + 15 * 60 * 1000 });
     return true;
   }
   if (existing.count >= 15) {
+    return false;
+  }
+  existing.count += 1;
+  return true;
+}
+
+function checkApiRateLimit(
+  bucket: string,
+  ip: string,
+  maxRequests = 40,
+  windowMs = 60 * 1000
+): boolean {
+  const now = Date.now();
+  if (apiRateBuckets.size > 5000) {
+    for (const [k, v] of apiRateBuckets) {
+      if (now > v.resetAt) apiRateBuckets.delete(k);
+    }
+  }
+  const key = `${bucket}:${ip}`;
+  const existing = apiRateBuckets.get(key);
+  if (!existing || now > existing.resetAt) {
+    apiRateBuckets.set(key, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  if (existing.count >= maxRequests) {
     return false;
   }
   existing.count += 1;
@@ -1612,12 +1644,58 @@ async function startServer() {
       },
     })
   );
+  // Allowlisted CORS + Security Headers (mounted ahead of all API routes)
+  app.use((req, res, next) => {
+    const reqOrigin = req.headers.origin;
+    if (typeof reqOrigin === 'string' && isAllowedCorsOrigin(reqOrigin)) {
+      res.setHeader('Access-Control-Allow-Origin', reqOrigin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+      res.setHeader(
+        'Access-Control-Allow-Headers',
+        'Content-Type, Authorization, X-Requested-With, Idempotency-Key'
+      );
+      res.setHeader('Access-Control-Max-Age', '86400');
+    }
+
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+
+    const proto = extractRequestProto(req);
+    if (proto === 'https') {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    if (req.path.startsWith('/api/')) {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+    }
+    next();
+  });
+
   // Health Check endpoint for Render & Cloud Run readiness probes
   app.get('/api/health', (_req, res) => {
-    res.status(200).json({
-      ok: true,
+    let storageWritable = false;
+    try {
+      if (!fs.existsSync(AUTH_DATA_DIR)) {
+        fs.mkdirSync(AUTH_DATA_DIR, { recursive: true });
+      }
+      fs.accessSync(AUTH_DATA_DIR, fs.constants.R_OK | fs.constants.W_OK);
+      storageWritable = true;
+    } catch {
+      storageWritable = false;
+    }
+    res.status(storageWritable ? 200 : 503).json({
+      ok: storageWritable,
       service: 'jkesports',
-      port: PORT,
+      storageMode: 'json-file',
+      storageWritable,
       persistentDisk: IS_RENDER_PERSISTENT_DISK,
       uptimeSec: Math.round(process.uptime()),
     });
@@ -1664,6 +1742,10 @@ async function startServer() {
   });
 
   app.post('/api/payment-bridge/events', (req, res) => {
+    if (!checkApiRateLimit('bridge_events', req.ip || 'local', 60, 60 * 1000)) {
+      res.status(429).json({ error: 'Too many bridge events. Please slow down.' });
+      return;
+    }
     const auth = String(req.headers.authorization || '');
     const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
     if (!token) { res.status(401).json({ error: 'Device token required.' }); return; }
@@ -1707,41 +1789,6 @@ async function startServer() {
     device.revoked = true;
     writePaymentBridgeState(state);
     res.json({ revoked: true, deviceId: device.id });
-  });
-
-  // Allowlisted CORS + Security Headers
-  app.use((req, res, next) => {
-    const reqOrigin = req.headers.origin;
-    if (typeof reqOrigin === 'string' && isAllowedCorsOrigin(reqOrigin)) {
-      res.setHeader('Access-Control-Allow-Origin', reqOrigin);
-      res.setHeader('Vary', 'Origin');
-      res.setHeader('Access-Control-Allow-Credentials', 'true');
-      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
-      res.setHeader(
-        'Access-Control-Allow-Headers',
-        'Content-Type, Authorization, X-Requested-With, Idempotency-Key'
-      );
-      res.setHeader('Access-Control-Max-Age', '86400');
-    }
-
-    if (req.method === 'OPTIONS') {
-      res.status(204).end();
-      return;
-    }
-
-    const proto = extractRequestProto(req);
-    if (proto === 'https') {
-      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-    }
-    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-    if (req.path.startsWith('/api/')) {
-      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-      res.setHeader('Pragma', 'no-cache');
-    }
-    next();
   });
 
   // Loop-free permanent 301 canonical redirects to https://jkesports.live
@@ -2001,7 +2048,10 @@ async function startServer() {
       const idx = state.users.findIndex(
         (u) =>
           u.uid === verified.uid ||
-          (verified.email && u.email && u.email.toLowerCase() === verified.email)
+          (verified.emailVerified &&
+            verified.email &&
+            u.email &&
+            u.email.toLowerCase() === verified.email)
       );
 
       const requestedName =
@@ -2295,6 +2345,10 @@ async function startServer() {
   });
 
   const handleSubmitUpiUtr = async (req: Request, res: Response) => {
+    if (!checkApiRateLimit('deposit_upi', req.ip || 'local', 20, 60 * 1000)) {
+      res.status(429).json({ error: 'Too many deposit submissions. Please wait a minute.' });
+      return;
+    }
     const authHeader = req.headers.authorization || '';
     const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
     const verified = await verifyFirebaseIdToken(idToken);
@@ -2484,7 +2538,12 @@ async function startServer() {
     const admin = requireAdminAuth(req, res);
     if (!admin) return;
     const depId = req.params.id;
-    const decision = req.body?.decision === 'reject' ? 'reject' : 'approve';
+    const rawDecision = req.body?.decision;
+    if (rawDecision !== 'approve' && rawDecision !== 'reject') {
+      res.status(400).json({ error: 'Decision must be explicitly "approve" or "reject".' });
+      return;
+    }
+    const decision = rawDecision;
     const reason =
       typeof req.body?.reason === 'string' && req.body.reason.trim()
         ? req.body.reason.trim().slice(0, 300)
@@ -2613,12 +2672,12 @@ async function startServer() {
                 championshipState: readChampionshipState(),
                 securityState: readSecurityState(),
                 notificationsState: readNotificationsState(),
+                paymentBridgeState: readPaymentBridgeState(),
               };
               const serialized = JSON.stringify(files);
               return {
-                version: 1,
+                version: 2,
                 exportedAtIso: new Date().toISOString(),
-                dataDir: AUTH_DATA_DIR,
                 isRenderDisk: IS_RENDER_PERSISTENT_DISK,
                 sha256: crypto.createHash('sha256').update(serialized, 'utf8').digest('hex'),
                 files,
@@ -2644,19 +2703,36 @@ async function startServer() {
       sha256?: string;
       files?: Record<string, unknown>;
     } | null;
-    if (!payload || !payload.files || typeof payload.files !== 'object') {
+    if (!payload || !payload.files || typeof payload.files !== 'object' || Array.isArray(payload.files)) {
       res.status(400).json({ error: 'Invalid backup archive payload.' });
       return;
     }
-    if (typeof payload.sha256 === 'string' && payload.sha256.trim()) {
-      const computed = crypto
-        .createHash('sha256')
-        .update(JSON.stringify(payload.files), 'utf8')
-        .digest('hex');
-      if (computed !== payload.sha256.trim().toLowerCase()) {
-        res.status(400).json({ error: 'Backup SHA-256 checksum mismatch.' });
-        return;
-      }
+    if (typeof payload.sha256 !== 'string' || !/^[a-fA-F0-9]{64}$/.test(payload.sha256.trim())) {
+      res.status(400).json({ error: 'Valid SHA-256 backup checksum is required before restoring.' });
+      return;
+    }
+    const computed = crypto
+      .createHash('sha256')
+      .update(JSON.stringify(payload.files), 'utf8')
+      .digest('hex');
+    if (computed !== payload.sha256.trim().toLowerCase()) {
+      res.status(400).json({ error: 'Backup SHA-256 checksum mismatch.' });
+      return;
+    }
+
+    const isObj = (v: unknown): v is Record<string, unknown> =>
+      Boolean(v && typeof v === 'object' && !Array.isArray(v));
+    const files = payload.files;
+    if (
+      (files.usersState !== undefined && (!isObj(files.usersState) || !Array.isArray(files.usersState.users))) ||
+      (files.financeState !== undefined && (!isObj(files.financeState) || !Array.isArray(files.financeState.deposits) || !Array.isArray(files.financeState.withdrawals) || !Array.isArray(files.financeState.transactions))) ||
+      (files.tournamentState !== undefined && (!isObj(files.tournamentState) || !Array.isArray(files.tournamentState.matches) || !Array.isArray(files.tournamentState.participants))) ||
+      (files.securityState !== undefined && (!isObj(files.securityState) || !Array.isArray(files.securityState.sessions) || !Array.isArray(files.securityState.alerts))) ||
+      (files.notificationsState !== undefined && (!isObj(files.notificationsState) || !Array.isArray(files.notificationsState.notifications))) ||
+      (files.paymentBridgeState !== undefined && (!isObj(files.paymentBridgeState) || !Array.isArray(files.paymentBridgeState.devices) || !Array.isArray(files.paymentBridgeState.events)))
+    ) {
+      res.status(400).json({ error: 'Backup archive contains invalid section schemas; restore aborted.' });
+      return;
     }
 
     const restoredSections: string[] = [];
@@ -2665,30 +2741,33 @@ async function startServer() {
         withTournamentLock(async () =>
           withSecurityLock(async () =>
             withNotifLock(() => {
-              const files = payload.files!;
-              if (files.usersState && typeof files.usersState === 'object') {
-                writeUsersState(files.usersState as ServerUsersState);
+              if (files.usersState && isObj(files.usersState)) {
+                writeUsersState(files.usersState as unknown as ServerUsersState);
                 restoredSections.push('users');
               }
-              if (files.financeState && typeof files.financeState === 'object') {
-                writeFinanceState(files.financeState as ServerFinanceState);
+              if (files.financeState && isObj(files.financeState)) {
+                writeFinanceState(files.financeState as unknown as ServerFinanceState);
                 restoredSections.push('finance');
               }
-              if (files.tournamentState && typeof files.tournamentState === 'object') {
-                writeTournamentState(files.tournamentState as ServerTournamentState);
+              if (files.tournamentState && isObj(files.tournamentState)) {
+                writeTournamentState(files.tournamentState as unknown as ServerTournamentState);
                 restoredSections.push('tournaments');
               }
-              if (files.championshipState && typeof files.championshipState === 'object') {
-                writeChampionshipState(files.championshipState as ServerChampionshipConfig);
+              if (files.championshipState && isObj(files.championshipState)) {
+                writeChampionshipState(files.championshipState as unknown as ServerChampionshipConfig);
                 restoredSections.push('championship');
               }
-              if (files.securityState && typeof files.securityState === 'object') {
-                writeSecurityState(files.securityState as ServerSecurityState);
+              if (files.securityState && isObj(files.securityState)) {
+                writeSecurityState(files.securityState as unknown as ServerSecurityState);
                 restoredSections.push('security');
               }
-              if (files.notificationsState && typeof files.notificationsState === 'object') {
-                writeNotificationsState(files.notificationsState as ServerNotificationsState);
+              if (files.notificationsState && isObj(files.notificationsState)) {
+                writeNotificationsState(files.notificationsState as unknown as ServerNotificationsState);
                 restoredSections.push('notifications');
+              }
+              if (files.paymentBridgeState && isObj(files.paymentBridgeState)) {
+                writePaymentBridgeState(files.paymentBridgeState as unknown as PaymentBridgeState);
+                restoredSections.push('paymentBridge');
               }
             })
           )
@@ -2734,6 +2813,10 @@ async function startServer() {
   });
 
   app.post('/api/withdrawals', async (req, res) => {
+    if (!checkApiRateLimit('withdrawals', req.ip || 'local', 20, 60 * 1000)) {
+      res.status(429).json({ error: 'Too many withdrawal requests. Please wait a minute.' });
+      return;
+    }
     const authHeader = req.headers.authorization || '';
     const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
     const verified = await verifyFirebaseIdToken(idToken);
@@ -2871,7 +2954,12 @@ async function startServer() {
     const admin = requireAdminAuth(req, res);
     if (!admin) return;
     const wdId = req.params.id;
-    const decision = req.body?.decision === 'reject' ? 'reject' : 'approve';
+    const rawDecision = req.body?.decision;
+    if (rawDecision !== 'approve' && rawDecision !== 'reject') {
+      res.status(400).json({ error: 'Decision must be explicitly "approve" or "reject".' });
+      return;
+    }
+    const decision = rawDecision;
     const reason =
       typeof req.body?.reason === 'string' && req.body.reason.trim()
         ? req.body.reason.trim().slice(0, 300)
@@ -3802,6 +3890,10 @@ async function startServer() {
   });
 
   app.post('/api/sync/migrate-local', async (req, res) => {
+    if (!checkApiRateLimit('migrate_local', req.ip || 'local', 10, 60 * 1000)) {
+      res.status(429).json({ error: 'Too many migration requests. Please wait a minute.' });
+      return;
+    }
     const authHeader = req.headers.authorization || '';
     const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
     const verified = await verifyFirebaseIdToken(bearer);
@@ -3809,9 +3901,9 @@ async function startServer() {
       res.status(401).json({ error: 'Authentication required.' });
       return;
     }
-    const rawDeps = Array.isArray(req.body?.deposits) ? req.body.deposits : [];
-    const rawWds = Array.isArray(req.body?.withdrawals) ? req.body.withdrawals : [];
-    const rawTxs = Array.isArray(req.body?.transactions) ? req.body.transactions : [];
+    const rawDeps = Array.isArray(req.body?.deposits) ? req.body.deposits.slice(0, 200) : [];
+    const rawWds = Array.isArray(req.body?.withdrawals) ? req.body.withdrawals.slice(0, 200) : [];
+    const rawTxs = Array.isArray(req.body?.transactions) ? req.body.transactions.slice(0, 300) : [];
 
     await withFinanceLock(() => {
       const fin = readFinanceState();
@@ -3820,20 +3912,21 @@ async function startServer() {
         if (!d || typeof d !== 'object') continue;
         const item = d as Record<string, unknown>;
         if (item.userId !== verified.uid || typeof item.id !== 'string') continue;
-        const normRef = String(item.utrNumber || item.referenceNote || '').trim();
-        if (!normRef) continue;
-        if (fin.deposits.some((x) => x.id === item.id || x.utrNumber === normRef)) continue;
-        const amt = Math.max(50, Math.round(Number(item.amount) || 50));
+        const normRef = normalizeUtrNumber(String(item.utrNumber || item.referenceNote || ''));
+        if (!normRef || normRef.length < 6) continue;
+        if (fin.deposits.some((x) => x.id === item.id || (x.utrNumber && normalizeUtrNumber(x.utrNumber) === normRef))) continue;
+        const parsedAmt = Math.round(Number(item.amount));
+        if (!Number.isFinite(parsedAmt) || parsedAmt < MIN_DEPOSIT_INR || parsedAmt > MAX_DEPOSIT_INR) continue;
+        // Security: never allow client-supplied legacy records to inject pre-approved financial proofs
         fin.deposits.push({
-          id: item.id,
+          id: item.id.slice(0, 100),
           userId: verified.uid,
           userName: String(item.userName || 'Player').slice(0, 60),
-          amount: amt,
-          utrNumber: normRef,
+          amount: parsedAmt,
+          utrNumber: normRef.slice(0, 40),
           referenceNote: String(item.referenceNote || `JKES-${normRef}`).slice(0, 80),
-          status: item.status === 'approved' || item.status === 'rejected' ? item.status : 'pending',
-          rejectionReason: typeof item.rejectionReason === 'string' ? item.rejectionReason : undefined,
-          reviewedBy: typeof item.reviewedBy === 'string' ? item.reviewedBy : undefined,
+          status: item.status === 'rejected' ? 'rejected' : 'pending',
+          rejectionReason: typeof item.rejectionReason === 'string' ? item.rejectionReason.slice(0, 300) : undefined,
           createdAtMs: Number(item.createdAtMs) || Date.now(),
           updatedAtMs: Number(item.updatedAtMs) || Date.now(),
         });
@@ -3844,15 +3937,16 @@ async function startServer() {
         const item = w as Record<string, unknown>;
         if (item.userId !== verified.uid || typeof item.id !== 'string') continue;
         if (fin.withdrawals.some((x) => x.id === item.id)) continue;
+        const parsedAmt = Math.round(Number(item.amount));
+        if (!Number.isFinite(parsedAmt) || parsedAmt < 101 || parsedAmt > 100000) continue;
         fin.withdrawals.push({
-          id: item.id,
+          id: item.id.slice(0, 100),
           userId: verified.uid,
           userName: String(item.userName || 'Player').slice(0, 60),
-          amount: Math.max(101, Math.round(Number(item.amount) || 101)),
+          amount: parsedAmt,
           upiId: String(item.upiId || '').slice(0, 80),
-          status: item.status === 'approved' || item.status === 'rejected' ? item.status : 'pending',
-          rejectionReason: typeof item.rejectionReason === 'string' ? item.rejectionReason : undefined,
-          reviewedBy: typeof item.reviewedBy === 'string' ? item.reviewedBy : undefined,
+          status: item.status === 'rejected' ? 'rejected' : 'pending',
+          rejectionReason: typeof item.rejectionReason === 'string' ? item.rejectionReason.slice(0, 300) : undefined,
           createdAtMs: Number(item.createdAtMs) || Date.now(),
           updatedAtMs: Number(item.updatedAtMs) || Date.now(),
         });
@@ -3863,8 +3957,10 @@ async function startServer() {
         const item = t as Record<string, unknown>;
         if (item.userId !== verified.uid || typeof item.id !== 'string') continue;
         if (fin.transactions.some((x) => x.id === item.id)) continue;
+        const parsedAmt = Math.round(Number(item.amount));
+        if (!Number.isFinite(parsedAmt) || parsedAmt < 0 || parsedAmt > 1000000) continue;
         fin.transactions.push({
-          id: item.id,
+          id: item.id.slice(0, 100),
           userId: verified.uid,
           userName: String(item.userName || 'Player').slice(0, 60),
           type:
@@ -3877,10 +3973,10 @@ async function startServer() {
             item.type === 'referral'
               ? item.type
               : 'deposit',
-          amount: Math.max(0, Math.round(Number(item.amount) || 0)),
-          status: item.status === 'pending' || item.status === 'rejected' ? item.status : 'completed',
-          description: String(item.description || 'Migrated transaction').slice(0, 200),
-          referenceId: typeof item.referenceId === 'string' ? item.referenceId : undefined,
+          amount: parsedAmt,
+          status: item.status === 'rejected' ? 'rejected' : 'pending',
+          description: `[Legacy Import] ${String(item.description || 'Migrated transaction').slice(0, 180)}`,
+          referenceId: typeof item.referenceId === 'string' ? item.referenceId.slice(0, 100) : undefined,
           createdAtMs: Number(item.createdAtMs) || Date.now(),
         });
         changed = true;
@@ -4097,9 +4193,23 @@ async function startServer() {
   });
 
   app.post('/api/tournaments/join', async (req, res) => {
+    if (!checkApiRateLimit('tournament_join', req.ip || 'local', 25, 60 * 1000)) {
+      res.status(429).json({ error: 'Too many join attempts. Please wait a minute.' });
+      return;
+    }
     const authHeader = req.headers.authorization || '';
     const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
     const verified = bearer ? await verifyFirebaseIdToken(bearer) : null;
+    if (!verified) {
+      res.status(401).json({ error: 'Valid Google sign-in is required to join a tournament.' });
+      return;
+    }
+
+    const requestedUid = typeof req.body?.uid === 'string' ? req.body.uid.trim() : '';
+    if (requestedUid && requestedUid !== verified.uid) {
+      res.status(403).json({ error: 'Player identity mismatch. Please sign in again.' });
+      return;
+    }
 
     const result = await withUsersLock(async () =>
       withFinanceLock(async () =>
@@ -4110,7 +4220,7 @@ async function startServer() {
           const fin = readFinanceState();
 
           const matchId = typeof req.body?.matchId === 'string' ? req.body.matchId.trim() : '';
-          const uid = typeof req.body?.uid === 'string' ? req.body.uid.trim() : '';
+          const uid = verified.uid;
           const displayName =
             typeof req.body?.displayName === 'string' ? req.body.displayName.trim().slice(0, 60) : '';
           const ffUid = typeof req.body?.ffUid === 'string' ? req.body.ffUid.trim().slice(0, 24) : '';
@@ -4121,10 +4231,10 @@ async function startServer() {
           const slotsRequested = Math.floor(Number(req.body?.slotsRequested ?? 1));
           const rawTeammates = Array.isArray(req.body?.teammateUids) ? req.body.teammateUids : [];
 
-          if (!matchId || !uid || ffUid.length < 5 || mobileNumber.length < 10) {
+          if (!matchId || ffUid.length < 5 || mobileNumber.length < 10) {
             return {
               status: 400,
-              body: { error: 'Valid matchId, player uid, Free Fire UID, and WhatsApp Number are required.' },
+              body: { error: 'Valid matchId, Free Fire UID, and WhatsApp Number are required.' },
               notifs: [] as Array<{ userId: string; title: string; message: string; category: 'match' | 'wallet' | 'room' | 'system' }>,
               becameFull: false,
               fullMatchTitle: '',
@@ -4274,12 +4384,31 @@ async function startServer() {
           }
 
           const totalFee = calculateBookingFee(curMatch.entryFee, slotsRequested);
-          const verifiedUserIdx =
-            verified && verified.uid === uid
-              ? uState.users.findIndex((u) => u.uid === verified.uid)
-              : -1;
+          const verifiedUserIdx = uState.users.findIndex((u) => u.uid === verified.uid);
+          if (verifiedUserIdx === -1) {
+            return {
+              status: 404,
+              body: { error: 'Player account not synced yet. Refresh the page and try again.' },
+              notifs: [],
+              becameFull: false,
+              fullMatchTitle: '',
+              fullMatchId: '',
+              slotsDisplay: '',
+            };
+          }
+          if (uState.users[verifiedUserIdx].isBanned) {
+            return {
+              status: 403,
+              body: { error: 'Suspended accounts cannot join tournaments.' },
+              notifs: [],
+              becameFull: false,
+              fullMatchTitle: '',
+              fullMatchId: '',
+              slotsDisplay: '',
+            };
+          }
 
-          if (verifiedUserIdx !== -1 && totalFee > 0) {
+          if (totalFee > 0) {
             const serverBal = uState.users[verifiedUserIdx].walletBalance || 0;
             if (serverBal < totalFee) {
               return {
@@ -4400,7 +4529,7 @@ async function startServer() {
             body: {
               participant,
               match: state.matches.find((m) => m.id === curMatch.id),
-              matches: sortChronologicalIds(state.matches),
+              matches: sortChronologicalIds(state.matches.filter((m) => !m.isHidden)),
               autoUnlockedMatchId: null,
               becameFull,
             },
@@ -5295,8 +5424,13 @@ self.addEventListener('activate', (event) => {
             base === 'og-banner.jpg'
           ) {
             res.setHeader('Cache-Control', 'public, max-age=86400');
-          } else if (/\.(?:webp|jpg|jpeg|png|svg|woff2|js|css)$/i.test(filePath)) {
+          } else if (
+            filePath.includes(`${path.sep}assets${path.sep}`) &&
+            /\.(?:webp|jpg|jpeg|png|svg|woff2|js|css)$/i.test(filePath)
+          ) {
             res.setHeader('Cache-Control', 'public, max-age=2592000, immutable');
+          } else if (/\.(?:webp|jpg|jpeg|png|svg|woff2|js|css)$/i.test(filePath)) {
+            res.setHeader('Cache-Control', 'public, max-age=86400');
           }
         },
       })
@@ -5336,6 +5470,23 @@ self.addEventListener('activate', (event) => {
         .send(html);
     });
   }
+
+  // Centralized error handler so malformed JSON or runtime errors return safe JSON without stack traces
+  app.use((err: unknown, req: Request, res: Response, _next: express.NextFunction) => {
+    const statusCandidate =
+      typeof err === 'object' && err !== null && 'status' in err
+        ? Number((err as { status?: unknown }).status)
+        : 500;
+    const isJsonSyntaxError =
+      err instanceof SyntaxError && statusCandidate === 400;
+    if (res.headersSent) return;
+    if (isJsonSyntaxError) {
+      res.status(400).json({ error: 'Invalid JSON request body.' });
+      return;
+    }
+    console.error(`[JK ESPORTS] Unhandled error on ${req.method} ${req.path}:`, err);
+    res.status(500).json({ error: 'Internal server error.' });
+  });
 
   const httpServer = app.listen(PORT, HOST, () => {
     console.log(
