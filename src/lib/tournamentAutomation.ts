@@ -213,7 +213,7 @@ export function archiveOldAndInitializeSixDaily<T extends AutomatableMatch>(para
           archivedAtMs: m.archivedAtMs || now,
           archivedReason:
             m.archivedReason ||
-            'Archived legacy/expired match during 3-match daily schedule upgrade. Financial & participant records preserved.',
+            'Archived legacy/expired match during 2-match Clash Squad custom schedule upgrade. Financial & participant records preserved.',
           updatedAtMs: now,
         });
         newlyArchivedCount += 1;
@@ -268,7 +268,7 @@ export function archiveOldAndInitializeSixDaily<T extends AutomatableMatch>(para
  * 3. Credits 100% entry fee refunds to original players' wallets with deterministic tx idempotency keys
  *    (`refund_${matchId}_${uid}`). Never marks a refund completed unless the wallet credit & tx succeed.
  * 4. Archives old matches safely (preserving all participant & financial history).
- * 5. Publishes strictly the 3 new active matches (5 PM CS 4v4, 6 PM CS 4v4, 7 PM Bermuda Solo Per Kill).
+ * 5. Publishes strictly the 2 new active matches (8 PM Clash Squad Duo Custom, 9 PM Clash Squad 4v4 Custom).
  */
 export function cancelRefundAndArchiveOldMatches<T extends AutomatableMatch>(params: {
   existingMatches: T[];
@@ -310,7 +310,7 @@ export function cancelRefundAndArchiveOldMatches<T extends AutomatableMatch>(par
     makeTxId,
     makeRefundId,
     makeJobId,
-    cancelReason = 'Replaced by updated 3-match daily schedule (5 PM CS 4v4, 6 PM CS 4v4, 7 PM Bermuda Solo)',
+    cancelReason = 'Replaced by updated 2-match Clash Squad custom schedule (8 PM Duo Custom, 9 PM 4v4 Custom)',
   } = params;
 
   const notifications: AutomationNotification[] = [];
@@ -400,7 +400,7 @@ export function cancelRefundAndArchiveOldMatches<T extends AutomatableMatch>(par
       id: makeJobId(),
       jobType: 'archive_migration',
       status: failedRefundsCount > 0 ? 'warning' : 'succeeded',
-      message: `3-match upgrade: archived=${migrated.newlyArchivedCount}, initialized=${migrated.newlyInitializedCount}, refunded=${refundedParticipantsCount} (₹${totalRefundedInr}), skippedDup=${skippedDuplicateRefundsCount}, failed=${failedRefundsCount}`,
+      message: `2-match CS upgrade: archived=${migrated.newlyArchivedCount}, initialized=${migrated.newlyInitializedCount}, refunded=${refundedParticipantsCount} (₹${totalRefundedInr}), skippedDup=${skippedDuplicateRefundsCount}, failed=${failedRefundsCount}`,
       error:
         failedRefundsCount > 0
           ? `${failedRefundsCount} old-match refund(s) failed and require retry.`

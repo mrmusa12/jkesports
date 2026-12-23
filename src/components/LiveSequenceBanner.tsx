@@ -254,7 +254,7 @@ export function LiveSequenceBanner({
             </>
           ) : (
             <p className="text-[11px] text-zinc-400">
-              All 3 daily matches (5:00 PM, 6:00 PM &amp; 7:00 PM IST) reset automatically each day.
+              All 2 daily Clash Squad matches (8:00 PM Duo &amp; 9:00 PM 4v4 IST) reset automatically each day.
             </p>
           )}
         </div>

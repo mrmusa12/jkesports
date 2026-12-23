@@ -1,23 +1,21 @@
 import type { MatchType, TimetableSlot } from '../types/index.ts';
 
-export const TOURNAMENT_START_MINUTES_IST = 17 * 60; // 5:00 PM IST (1020)
-export const TOURNAMENT_END_MINUTES_IST = 20 * 60; // 8:00 PM IST (1200)
-export const REQUIRED_TOTAL_MATCHES = 3;
+export const TOURNAMENT_START_MINUTES_IST = 20 * 60; // 8:00 PM IST (1200)
+export const TOURNAMENT_END_MINUTES_IST = 22 * 60; // 10:00 PM IST (1320)
+export const REQUIRED_TOTAL_MATCHES = 2;
 export const REQUIRED_START_INTERVAL_MINUTES = 60;
 export const MAX_MATCH_DURATION_MINUTES = 60;
 export const MIN_COMPLETION_GAP_MINUTES = 0;
 const IST_OFFSET_MS = 330 * 60 * 1000;
 
 /**
- * Exact 3-match daily schedule (Asia/Kolkata IST):
- * 1. Clash Squad – 4v4              — 5:00 PM IST
- * 2. Clash Squad – 4v4              — 6:00 PM IST
- * 3. Bermuda Classic – Solo PerKill — 7:00 PM IST
+ * Exact 2-match daily schedule (Asia/Kolkata IST):
+ * 1. Clash Squad – Duo Custom (2v2) — 8:00 PM IST
+ * 2. Clash Squad – 4v4 Custom (4v4) — 9:00 PM IST
  */
 export const DEFAULT_TIMETABLE_SLOTS: TimetableSlot[] = [
-  { slotNumber: 1, matchId: 'daily_cs_4v4_1700', matchType: '4v4', startMinutesIst: 17 * 60, durationMinutes: 45, gapAfterMinutes: 15 },
-  { slotNumber: 2, matchId: 'daily_cs_4v4_1800', matchType: '4v4', startMinutesIst: 18 * 60, durationMinutes: 45, gapAfterMinutes: 15 },
-  { slotNumber: 3, matchId: 'daily_solo_per_kill_1900', matchType: 'Solo', startMinutesIst: 19 * 60, durationMinutes: 45, gapAfterMinutes: 0 },
+  { slotNumber: 1, matchId: 'daily_cs_duo_2000', matchType: '2v2', startMinutesIst: 20 * 60, durationMinutes: 45, gapAfterMinutes: 15 },
+  { slotNumber: 2, matchId: 'daily_cs_4v4_2100', matchType: '4v4', startMinutesIst: 21 * 60, durationMinutes: 45, gapAfterMinutes: 0 },
 ];
 
 export function formatMinutesAsIst12h(minutesFromMidnight: number): string {
@@ -122,8 +120,8 @@ export function validateTimetableSlots(slots: TimetableSlot[]): string | null {
     }
   }
 
-  if (counts['4v4'] !== 2 || counts.Solo !== 1) {
-    return 'Daily schedule must include exactly 2 Clash Squad (4v4) matches and 1 Bermuda Classic Solo match.';
+  if (counts['2v2'] !== 1 || counts['4v4'] !== 1) {
+    return 'Daily schedule must include exactly 1 Clash Squad Duo (2v2) match and 1 Clash Squad (4v4) match.';
   }
 
   return null;

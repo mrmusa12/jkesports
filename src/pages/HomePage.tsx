@@ -198,7 +198,7 @@ export function HomePage({
               {SEO_PAGES['/'].h1}
             </h1>
             <p className="text-[11px] sm:text-xs text-zinc-300 max-w-2xl leading-snug line-clamp-2">
-              3 daily matches (5 PM &amp; 6 PM Clash Squad 4v4 · 7 PM Bermuda Solo Per Kill) with
+              2 daily Clash Squad custom rooms (8 PM Duo · ₹30/pl · Win ₹100 · 9 PM 4v4 · ₹60/pl · Win ₹400) with
               15-minute Room ID release and ₹ INR wallet payouts.
             </p>
             <div className="flex flex-wrap items-center gap-2 pt-0.5">

@@ -3638,7 +3638,7 @@ async function startServer() {
 
           // Credit every verified participant match completion (+1 verified match & kills)
           // Server-authoritative reward calculation:
-          // - Bermuda Solo Per Kill: strictly verifiedKills * ₹20/kill
+          // - Clash Squad Duo (2v2) Top Prize: total winning team prize capped at ₹100/match (never ₹100/player)
           // - Clash Squad 4v4 Top Prize: total winning team prize capped at ₹400/match (never ₹400/player)
           for (const e of entries) {
             if (!e.uid || touchedUids.has(e.uid)) continue;
@@ -4249,7 +4249,7 @@ async function startServer() {
               )
           );
 
-          if (hasLegacyOrHidden || hasMissingActive || hasUnrefundedArchivedOld || (state.version || 0) < 5) {
+          if (hasLegacyOrHidden || hasMissingActive || hasUnrefundedArchivedOld || (state.version || 0) < 6) {
             const mig = cancelRefundAndArchiveOldMatches({
               existingMatches: state.matches,
               existingArchived: state.archivedMatches,
@@ -4266,7 +4266,7 @@ async function startServer() {
             });
             state.matches = mig.activeMatches;
             state.archivedMatches = mig.archivedMatches;
-            state.version = 5;
+            state.version = 6;
             migrationChanged = true;
             if (mig.usersChanged) migUsersChanged = true;
             if (mig.financeChanged) migFinanceChanged = true;
@@ -4854,7 +4854,22 @@ async function startServer() {
 
           const maxAllowed =
             curMatch.maxSlotsPerUser || MODE_TEAM_RULES[curMatch.matchType].maxSlotsPerUser;
-          if (curMatch.matchType === '4v4') {
+          if (curMatch.matchType === '2v2') {
+            if (!Number.isFinite(slotsRequested) || slotsRequested !== 2) {
+              return {
+                status: 400,
+                body: {
+                  error:
+                    'Clash Squad Duo (2v2) requires exactly 2 players per team (₹30/player · ₹60 total team entry).',
+                },
+                notifs: [],
+                becameFull: false,
+                fullMatchTitle: '',
+                fullMatchId: '',
+                slotsDisplay: '',
+              };
+            }
+          } else if (curMatch.matchType === '4v4') {
             if (!Number.isFinite(slotsRequested) || slotsRequested !== 4) {
               return {
                 status: 400,
@@ -4958,7 +4973,51 @@ async function startServer() {
             .filter(Boolean)
             .slice(0, Math.max(0, slotsRequested - 1));
 
-          if (curMatch.matchType === '4v4') {
+          if (curMatch.matchType === '2v2') {
+            if (cleanTeammates.length !== 1) {
+              return {
+                status: 400,
+                body: {
+                  error:
+                    'Clash Squad Duo (2v2) requires your teammate Free Fire UID (2 distinct players total).',
+                },
+                notifs: [],
+                becameFull: false,
+                fullMatchTitle: '',
+                fullMatchId: '',
+                slotsDisplay: '',
+              };
+            }
+            const uidPattern = /^\d{5,20}$/;
+            if (!uidPattern.test(ffUid) || !uidPattern.test(cleanTeammates[0])) {
+              return {
+                status: 400,
+                body: {
+                  error:
+                    'Both Free Fire UIDs (captain + teammate) must be valid numeric IDs (5–20 digits).',
+                },
+                notifs: [],
+                becameFull: false,
+                fullMatchTitle: '',
+                fullMatchId: '',
+                slotsDisplay: '',
+              };
+            }
+            if (ffUid === cleanTeammates[0]) {
+              return {
+                status: 400,
+                body: {
+                  error:
+                    'Duplicate Free Fire UID detected. Captain and teammate must have unique UIDs.',
+                },
+                notifs: [],
+                becameFull: false,
+                fullMatchTitle: '',
+                fullMatchId: '',
+                slotsDisplay: '',
+              };
+            }
+          } else if (curMatch.matchType === '4v4') {
             if (cleanTeammates.length !== 3) {
               return {
                 status: 400,

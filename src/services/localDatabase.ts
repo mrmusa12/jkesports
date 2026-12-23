@@ -475,7 +475,7 @@ function createInitialDb(): LocalDbState {
         id: 'notif_welcome',
         userId: 'ALL',
         title: 'Welcome to JK ESPORTS',
-        message: '3 daily Free Fire India matches live (5 PM & 6 PM Clash Squad 4v4 · 7 PM Bermuda Solo Per Kill)! Room ID & Password unlock 15 minutes before match start.',
+        message: '2 daily Free Fire India Clash Squad custom rooms live (8 PM Duo · 9 PM 4v4)! Room ID & Password unlock 15 minutes before match start.',
         category: 'system',
         isRead: false,
         createdAtMs: now - 3600 * 1000,
@@ -2536,7 +2536,13 @@ export async function joinMatch(
 
   const slots = Math.floor(slotsRequested);
   const maxAllowed = curMatch.maxSlotsPerUser || MODE_TEAM_RULES[curMatch.matchType].maxSlotsPerUser;
-  if (curMatch.matchType === '4v4') {
+  if (curMatch.matchType === '2v2') {
+    if (!Number.isFinite(slots) || slots !== 2) {
+      throw new Error(
+        'Clash Squad Duo (2v2) requires exactly 2 players per team (₹30/player · ₹60 total team entry).'
+      );
+    }
+  } else if (curMatch.matchType === '4v4') {
     if (!Number.isFinite(slots) || slots !== 4) {
       throw new Error(
         'Clash Squad 4v4 requires exactly 4 players per team (₹60/player · ₹240 total team entry).'
@@ -2594,7 +2600,25 @@ export async function joinMatch(
     .filter(Boolean)
     .slice(0, Math.max(0, slots - 1));
 
-  if (curMatch.matchType === '4v4') {
+  if (curMatch.matchType === '2v2') {
+    if (cleanTeammates.length !== 1) {
+      throw new Error(
+        'Clash Squad Duo (2v2) requires your teammate Free Fire UID (2 distinct players total).'
+      );
+    }
+    const uidPattern = /^\d{5,20}$/;
+    const captainUid = (curUser.ffUid || '').trim();
+    if (!uidPattern.test(captainUid) || !uidPattern.test(cleanTeammates[0])) {
+      throw new Error(
+        'Both Free Fire UIDs (captain + teammate) must be valid numeric IDs (5–20 digits).'
+      );
+    }
+    if (captainUid === cleanTeammates[0]) {
+      throw new Error(
+        'Duplicate Free Fire UID detected. Captain and teammate must be unique.'
+      );
+    }
+  } else if (curMatch.matchType === '4v4') {
     if (cleanTeammates.length !== 3) {
       throw new Error(
         'Clash Squad 4v4 requires all 3 teammate Free Fire UIDs (4 distinct players total).'
@@ -2744,7 +2768,7 @@ export async function adminSaveTimetable(slots: TimetableSlot[]): Promise<void> 
 
   db.timetable = normalized;
 
-  // Sync the 3 daily IST matches' scheduled timestamps & 15m joining/room deadlines cleanly
+  // Sync the 2 daily IST Clash Squad matches' scheduled timestamps & 15m joining/room deadlines cleanly
   for (const slot of normalized) {
     const mIdx = db.matches.findIndex((m) => m.id === slot.matchId);
     if (mIdx !== -1 && db.matches[mIdx].status === 'upcoming') {

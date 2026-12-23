@@ -53,21 +53,14 @@ export const DEFAULT_JOINING_DEADLINE_OFFSET_MINUTES = 15;
 export const TOURNAMENT_SECTIONS: TournamentSectionMeta[] = [
   {
     id: 'clash_squad_headshot',
-    title: 'CLASH SQUAD – 4v4',
-    subtitle: '5:00 PM & 6:00 PM IST · 4 players/team · ₹60/player (₹240 team)',
-    badge: '4v4 Team',
-    note: 'Winning team prize: ₹400 per match (₹100/player shared). Exactly 4 players per squad required.',
-  },
-  {
-    id: 'bermuda_per_kill',
-    title: 'BERMUDA CLASSIC – SOLO PER KILL',
-    subtitle: '7:00 PM IST · Solo · ₹30 entry · ₹20 per verified kill',
-    badge: 'Per Kill',
-    note: 'Rewards calculated from verified match results and kills at ₹20 per kill.',
+    title: 'CLASH SQUAD – CUSTOM ROOMS',
+    subtitle: '8:00 PM Duo (₹30/pl · Win ₹100) · 9:00 PM 4v4 (₹60/pl · Win ₹400)',
+    badge: 'CS Custom',
+    note: 'Winning team prize shared per match (Duo ₹100 total · 4v4 ₹400 total). Room unlocks 15 min before start.',
   },
 ];
 
-export const ACTIVE_MATCH_MODES: MatchType[] = ['4v4', 'Solo'];
+export const ACTIVE_MATCH_MODES: MatchType[] = ['2v2', '4v4'];
 export const BURMUNDA_MODES: MatchType[] = ['Solo', 'Duo', 'Squad'];
 export const LONE_WOLF_MODES: MatchType[] = ['1v1', '2v2'];
 export const BURMUNDA_REWARD_TYPES: RewardType[] = ['per_kill', 'top_prize'];
@@ -140,77 +133,54 @@ export function getPerPlayerPrizeShare(totalPrize: number, playersPerTeam: numbe
 }
 
 /**
- * Exact 3-Match Daily Schedule (Asia/Kolkata IST)
- * 1. Clash Squad – 4v4              — 5:00 PM IST | Entry ₹60/pl (₹240/team) | Winning Team Prize ₹400/match
- * 2. Clash Squad – 4v4              — 6:00 PM IST | Entry ₹60/pl (₹240/team) | Winning Team Prize ₹400/match
- * 3. Bermuda Classic – Solo PerKill — 7:00 PM IST | Entry ₹30/pl             | ₹20 per verified kill
+ * Exact 2-Match Daily Schedule (Asia/Kolkata IST)
+ * 1. Clash Squad – Duo Custom (2v2) — 8:00 PM IST | Entry ₹30/pl (₹60/team)  | Winning Team Prize ₹100/match
+ * 2. Clash Squad – 4v4 Custom (4v4) — 9:00 PM IST | Entry ₹60/pl (₹240/team) | Winning Team Prize ₹400/match
  */
 export const BURMUNDA_PRESETS: BurmundaPreset[] = [
   {
-    key: 'daily_cs_4v4_1700',
-    id: 'daily_cs_4v4_1700',
-    title: 'Clash Squad – 4v4 (5:00 PM IST)',
+    key: 'daily_cs_duo_2000',
+    id: 'daily_cs_duo_2000',
+    title: 'Clash Squad – Duo Custom (8:00 PM IST)',
     tournamentGroup: 'clash_squad_headshot',
     mapName: 'Clash Squad',
-    matchType: '4v4',
+    matchType: '2v2',
     rewardType: 'top_prize',
     prizeMode: 'team_winner',
-    entryFee: 60,
-    perKillReward: 0,
-    winnerPerPlayer: 100,
-    fixedPrizes: { 1: 400 },
-    allowedRanks: [1],
-    prizePool: 400,
-    prizeBreakdown: 'Winning Team Prize: ₹400 per match (₹100/player shared)',
-    rulesNote: 'Exactly 4 players per team required. Entry ₹60/player (₹240 total team). Winning team gets ₹400 total (not ₹400/player). Room unlocks 15 min before start.',
-    startMinutesIst: 17 * 60, // 5:00 PM IST (1020)
-    joiningDeadlineOffsetMinutes: DEFAULT_JOINING_DEADLINE_OFFSET_MINUTES,
-    roomReleaseOffsetMinutes: ROOM_RELEASE_LEAD_MINUTES,
-    ...MODE_TEAM_RULES['4v4'],
-  },
-  {
-    key: 'daily_cs_4v4_1800',
-    id: 'daily_cs_4v4_1800',
-    title: 'Clash Squad – 4v4 (6:00 PM IST)',
-    tournamentGroup: 'clash_squad_headshot',
-    mapName: 'Clash Squad',
-    matchType: '4v4',
-    rewardType: 'top_prize',
-    prizeMode: 'team_winner',
-    entryFee: 60,
-    perKillReward: 0,
-    winnerPerPlayer: 100,
-    fixedPrizes: { 1: 400 },
-    allowedRanks: [1],
-    prizePool: 400,
-    prizeBreakdown: 'Winning Team Prize: ₹400 per match (₹100/player shared)',
-    rulesNote: 'Exactly 4 players per team required. Entry ₹60/player (₹240 total team). Winning team gets ₹400 total (not ₹400/player). Room unlocks 15 min before start.',
-    startMinutesIst: 18 * 60, // 6:00 PM IST (1080)
-    joiningDeadlineOffsetMinutes: DEFAULT_JOINING_DEADLINE_OFFSET_MINUTES,
-    roomReleaseOffsetMinutes: ROOM_RELEASE_LEAD_MINUTES,
-    ...MODE_TEAM_RULES['4v4'],
-  },
-  {
-    key: 'daily_solo_per_kill_1900',
-    id: 'daily_solo_per_kill_1900',
-    title: 'Bermuda Classic – Solo Per Kill (7:00 PM IST)',
-    tournamentGroup: 'bermuda_per_kill',
-    mapName: 'Bermuda Classic',
-    matchType: 'Solo',
-    rewardType: 'per_kill',
-    prizeMode: 'per_kill',
     entryFee: 30,
-    perKillReward: 20,
-    winnerPerPlayer: 0,
-    fixedPrizes: {},
-    allowedRanks: [],
-    prizePool: 0,
-    prizeBreakdown: '₹20 per verified kill · Entry ₹30/player',
-    rulesNote: 'Fixed 7:00 PM IST start. Rewards calculated strictly from verified match results and kills at ₹20/kill. Room unlocks 15 min before start.',
-    startMinutesIst: 19 * 60, // 7:00 PM IST (1140)
+    perKillReward: 0,
+    winnerPerPlayer: 50,
+    fixedPrizes: { 1: 100 },
+    allowedRanks: [1],
+    prizePool: 100,
+    prizeBreakdown: 'Winning Team Prize: ₹100 per match (₹50/player shared)',
+    rulesNote: 'Exactly 2 players per team required. Entry ₹30/player (₹60 total team). Winning team gets ₹100 total (₹50/player shared). Room unlocks 15 min before start.',
+    startMinutesIst: 20 * 60, // 8:00 PM IST (1200)
     joiningDeadlineOffsetMinutes: DEFAULT_JOINING_DEADLINE_OFFSET_MINUTES,
     roomReleaseOffsetMinutes: ROOM_RELEASE_LEAD_MINUTES,
-    ...MODE_TEAM_RULES.Solo,
+    ...MODE_TEAM_RULES['2v2'],
+  },
+  {
+    key: 'daily_cs_4v4_2100',
+    id: 'daily_cs_4v4_2100',
+    title: 'Clash Squad – 4v4 Custom (9:00 PM IST)',
+    tournamentGroup: 'clash_squad_headshot',
+    mapName: 'Clash Squad',
+    matchType: '4v4',
+    rewardType: 'top_prize',
+    prizeMode: 'team_winner',
+    entryFee: 60,
+    perKillReward: 0,
+    winnerPerPlayer: 100,
+    fixedPrizes: { 1: 400 },
+    allowedRanks: [1],
+    prizePool: 400,
+    prizeBreakdown: 'Winning Team Prize: ₹400 per match (₹100/player shared)',
+    rulesNote: 'Exactly 4 players per team required. Entry ₹60/player (₹240 total team). Winning team gets ₹400 total (₹100/player shared). Room unlocks 15 min before start.',
+    startMinutesIst: 21 * 60, // 9:00 PM IST (1260)
+    joiningDeadlineOffsetMinutes: DEFAULT_JOINING_DEADLINE_OFFSET_MINUTES,
+    roomReleaseOffsetMinutes: ROOM_RELEASE_LEAD_MINUTES,
+    ...MODE_TEAM_RULES['4v4'],
   },
 ];
 
@@ -223,11 +193,8 @@ export function getTournamentSectionId(match: {
   mapName?: string;
 }): ActiveMatchSectionId | 'other' {
   const grp = match.tournamentGroup;
-  if (grp === 'clash_squad_headshot' || match.matchType === '4v4') {
+  if (grp === 'clash_squad_headshot' || match.matchType === '2v2' || match.matchType === '4v4') {
     return 'clash_squad_headshot';
-  }
-  if (grp === 'bermuda_per_kill' || (match.rewardType === 'per_kill' && match.matchType === 'Solo')) {
-    return 'bermuda_per_kill';
   }
   return 'other';
 }

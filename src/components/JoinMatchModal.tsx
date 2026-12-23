@@ -39,10 +39,14 @@ export function JoinMatchModal({
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
 
+  const isExactTwoPlayerTeam = match?.matchType === '2v2';
   const isExactFourPlayerTeam = match?.matchType === '4v4';
+  const exactTeamSize = isExactTwoPlayerTeam ? 2 : isExactFourPlayerTeam ? 4 : 0;
 
   useEffect(() => {
-    setSlotsBooked(match?.matchType === '4v4' ? 4 : 1);
+    setSlotsBooked(
+      match?.matchType === '2v2' ? 2 : match?.matchType === '4v4' ? 4 : 1
+    );
     setTeammateUids(['', '', '']);
     setAgreed(false);
     setError('');
@@ -57,7 +61,7 @@ export function JoinMatchModal({
     match.maxSlotsPerUser || MODE_TEAM_RULES[match.matchType].maxSlotsPerUser,
     Math.max(1, availableSlots)
   );
-  const effectiveSlotsBooked = isExactFourPlayerTeam ? 4 : slotsBooked;
+  const effectiveSlotsBooked = exactTeamSize > 0 ? exactTeamSize : slotsBooked;
   const totalFee = calculateBookingFee(match.entryFee, effectiveSlotsBooked);
 
   const hasProfileInfo =
@@ -98,14 +102,20 @@ export function JoinMatchModal({
       setError('Please tick "I agree to rules" before joining.');
       return;
     }
-    if (isExactFourPlayerTeam) {
-      if (availableSlots < 4) {
-        setError('Clash Squad 4v4 requires 4 open slots for a complete squad.');
+    if (exactTeamSize > 0) {
+      const neededTeammates = exactTeamSize - 1;
+      const modeLabel = isExactTwoPlayerTeam ? 'Clash Squad Duo (2v2)' : 'Clash Squad 4v4';
+      if (availableSlots < exactTeamSize) {
+        setError(`${modeLabel} requires ${exactTeamSize} open slots for a complete team.`);
         return;
       }
-      const trimmed = teammateUids.slice(0, 3).map((u) => u.trim());
+      const trimmed = teammateUids.slice(0, neededTeammates).map((u) => u.trim());
       if (trimmed.some((u) => !/^\d{5,20}$/.test(u))) {
-        setError('Enter all 3 valid numeric teammate Free Fire UIDs (5–20 digits each).');
+        setError(
+          neededTeammates === 1
+            ? 'Enter your teammate’s valid numeric Free Fire UID (5–20 digits).'
+            : `Enter all ${neededTeammates} valid numeric teammate Free Fire UIDs (5–20 digits each).`
+        );
         return;
       }
       const captainUid = (profile.ffUid || '').trim();
@@ -113,9 +123,9 @@ export function JoinMatchModal({
         setError('Your profile Free Fire UID must be a valid numeric ID (5–20 digits).');
         return;
       }
-      const allFour = new Set([captainUid, ...trimmed]);
-      if (allFour.size !== 4) {
-        setError('Duplicate Free Fire UID detected. Captain and all 3 teammates must be unique.');
+      const allUids = new Set([captainUid, ...trimmed]);
+      if (allUids.size !== exactTeamSize) {
+        setError('Duplicate Free Fire UID detected. Captain and teammate UIDs must be unique.');
         return;
       }
     }
@@ -308,23 +318,25 @@ export function JoinMatchModal({
               </div>
             </div>
 
-            {/* Slot Quantity Selector (Locked to 4 players for Clash Squad 4v4) */}
-            {regState === 'open' && isExactFourPlayerTeam && (
+            {/* Slot Quantity Selector (Locked to exact team size for Clash Squad 2v2 / 4v4) */}
+            {regState === 'open' && exactTeamSize > 0 && (
               <div className="p-4 rounded-xl bg-zinc-900 border border-orange-500/40 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-zinc-100 inline-flex items-center gap-1.5">
                     <Users className="w-4 h-4 text-orange-400 shrink-0" />
-                    Full Squad Required (4 Players)
+                    {isExactTwoPlayerTeam
+                      ? 'Full Duo Required (2 Players)'
+                      : 'Full Squad Required (4 Players)'}
                   </span>
                   <span className="text-xs text-orange-400 font-bold">
                     Total Team: <InrAmount amount={totalFee} />
                   </span>
                 </div>
                 <p className="text-[11px] text-zinc-400 leading-snug">
-                  Clash Squad 4v4 enforces exactly 4 distinct players per team (₹{match.entryFee}/player × 4 = ₹{totalFee} total). Enter all 3 teammate Free Fire UIDs below:
+                  {isExactTwoPlayerTeam ? 'Clash Squad Duo (2v2)' : 'Clash Squad 4v4'} enforces exactly {exactTeamSize} distinct players per team (₹{match.entryFee}/player × {exactTeamSize} = ₹{totalFee} total). Enter {exactTeamSize === 2 ? 'your teammate’s Free Fire UID' : 'all 3 teammate Free Fire UIDs'} below:
                 </p>
                 <div className="space-y-2">
-                  {[0, 1, 2].map((i) => (
+                  {Array.from({ length: exactTeamSize - 1 }, (_, i) => (
                     <input
                       key={i}
                       type="text"
@@ -344,7 +356,7 @@ export function JoinMatchModal({
               </div>
             )}
 
-            {regState === 'open' && !isExactFourPlayerTeam && maxBookable > 1 && (
+            {regState === 'open' && exactTeamSize === 0 && maxBookable > 1 && (
               <div className="p-4 rounded-xl bg-zinc-900 border border-zinc-800 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-zinc-200 inline-flex items-center gap-1.5">

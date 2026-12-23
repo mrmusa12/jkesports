@@ -68,7 +68,7 @@ export const BLOG_ARTICLES: FullBlogArticle[] = [
       {
         heading: 'Fixed Daily IST Timetable',
         paragraphs: [
-          'JK ESPORTS runs 3 structured custom rooms daily between 5:00 PM IST and 7:00 PM IST: two Clash Squad 4v4 matches (5:00 PM & 6:00 PM IST) and one Bermuda Classic Solo Per Kill match (7:00 PM IST).',
+          'JK ESPORTS runs 2 structured Clash Squad custom rooms daily: Clash Squad Duo Custom at 8:00 PM IST (₹30/player entry, ₹100 winning team prize) and Clash Squad 4v4 Custom at 9:00 PM IST (₹60/player entry, ₹400 winning team prize).',
         ],
       },
       {

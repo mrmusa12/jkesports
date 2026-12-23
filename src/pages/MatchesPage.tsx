@@ -75,7 +75,7 @@ export function MatchesPage({
             Tournament Matches
           </h1>
           <p className="text-[11px] text-zinc-400 truncate">
-            Daily 3-Match Schedule (IST) · Clash Squad 4v4 &amp; Bermuda Solo Per Kill
+            Daily 2-Match Schedule (IST) · Clash Squad Duo (8 PM) &amp; 4v4 (9 PM)
           </p>
         </div>
 
@@ -121,7 +121,7 @@ export function MatchesPage({
       {/* Compact Horizontal Mode & Type Filter Chips */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
         <div className="flex items-center gap-1 overflow-x-auto jk-scrollbar-none max-w-full">
-          {(['All', '4v4', 'Solo'] as const).map((mode) => (
+          {(['All', '2v2', '4v4'] as const).map((mode) => (
             <button
               key={mode}
               type="button"

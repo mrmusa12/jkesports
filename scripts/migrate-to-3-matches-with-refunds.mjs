@@ -7,10 +7,9 @@ import { DEFAULT_TIMETABLE_SLOTS } from '../src/lib/timetableConfig.ts';
 
 /**
  * Safe Refund-First Migration CLI:
- * Upgrades JK ESPORTS data directory from old match schedules to strictly the 3 daily IST matches:
- *   1. Clash Squad – 4v4              (5:00 PM IST, ₹60/pl, ₹240/team, ₹400/match winning team prize)
- *   2. Clash Squad – 4v4              (6:00 PM IST, ₹60/pl, ₹240/team, ₹400/match winning team prize)
- *   3. Bermuda Classic – Solo PerKill (7:00 PM IST, ₹30/pl, ₹20/verified kill)
+ * Upgrades JK ESPORTS data directory from old match schedules to strictly the 2 daily IST Clash Squad custom matches:
+ *   1. Clash Squad – Duo Custom (2v2) (8:00 PM IST, ₹30/pl, ₹60/team, ₹100/match winning team prize)
+ *   2. Clash Squad – 4v4 Custom (4v4) (9:00 PM IST, ₹60/pl, ₹240/team, ₹400/match winning team prize)
  *
  * Guarantees:
  * - Never deletes user accounts, wallet balances, deposits, withdrawals, transactions, or match history.
@@ -149,7 +148,7 @@ function main() {
 
     cloneT.matches = mig.activeMatches;
     cloneT.archivedMatches = mig.archivedMatches;
-    cloneT.version = 5;
+    cloneT.version = 6;
     cloneT.updatedAtMs = now;
 
     if (mig.usersChanged) {

@@ -101,7 +101,7 @@ export const BLOG_ARTICLES_META: BlogArticleMeta[] = [
     title: 'Free Fire India Custom Room Tournament Guide',
     seoTitle: 'Free Fire India Custom Room Tournament Guide (IST) | JK ESPORTS',
     description:
-      'Complete Free Fire India custom room tournament guide: 3-match daily IST schedule (Clash Squad 4v4 & Bermuda Solo Per Kill), 15-minute Room ID unlock & verified payouts.',
+      'Complete Free Fire India custom room tournament guide: 2-match daily IST Clash Squad schedule (8 PM Duo & 9 PM 4v4), 15-minute Room ID unlock & verified payouts.',
     keywords:
       'Free Fire custom room tournament, Free Fire India competitions, Free Fire tournament today, JK ESPORTS custom room',
     publishedIso: '2026-12-03',
@@ -258,7 +258,7 @@ export const SEO_PAGES: Record<string, SeoPageConfig> = {
     path: '/free-fire-india-tournaments',
     title: 'Free Fire India Tournament Schedule & Entry Rules | JK ESPORTS',
     description:
-      'Browse the daily 3-match IST Free Fire India schedule on JK ESPORTS. Join 5 PM & 6 PM Clash Squad 4v4 and 7 PM Bermuda Solo Per Kill rooms with automated refunds.',
+      'Browse the daily 2-match IST Clash Squad schedule on JK ESPORTS. Join 8 PM Duo Custom (₹30/pl · Win ₹100) and 9 PM 4v4 Custom (₹60/pl · Win ₹400) rooms with automated refunds.',
     keywords:
       'Free Fire tournament schedule IST, Free Fire tournament registration, Free Fire India tournaments hub, Free Fire custom room rules, JK ESPORTS',
     h1: 'Free Fire India Tournament Schedule & Entry Rules',
