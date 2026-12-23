@@ -1,4 +1,10 @@
-import type { MatchType, RewardType, TournamentMatch } from '../types/index.ts';
+import type {
+  MatchLifecycleStatus,
+  MatchType,
+  RefundStatus,
+  RewardType,
+  TournamentMatch,
+} from '../types/index.ts';
 
 export type MatchRegistrationStatus =
   | 'locked'
@@ -14,13 +20,23 @@ export interface SequentialMatchLike {
   title: string;
   matchType?: MatchType;
   scheduledAtMs: number;
+  joiningDeadlineMs?: number;
   unlockAtMs: number;
   maxSlots: number;
   slotsFilled: number;
   status: 'upcoming' | 'live' | 'completed' | 'cancelled';
+  lifecycleStatus?: MatchLifecycleStatus;
   registrationStatus?: MatchRegistrationStatus;
   sequenceOrder?: number;
   cycleNumber?: number;
+  scheduleDateIst?: string;
+  confirmedAtMs?: number;
+  cancelledAtMs?: number;
+  cancellationReason?: string;
+  roomCredentialsReleased?: boolean;
+  roomCredentialsReleasedAtMs?: number;
+  roomMissingAlertSent?: boolean;
+  refundStatus?: RefundStatus;
   recoveryResolved?: boolean;
   isHidden?: boolean;
   startedAtMs?: number;
@@ -49,23 +65,64 @@ export interface SequencePresetBlueprint {
   prizePool: number;
   prizeBreakdown: string;
   maxSlots: number;
+  startMinutesIst?: number;
+  joiningDeadlineOffsetMinutes?: number;
+  roomReleaseOffsetMinutes?: number;
 }
 
 export const PERMANENT_SEQUENCE_PATTERN: MatchType[] = ['Solo', 'Duo', 'Squad'];
-export const EXTRA_JOINING_WINDOW_MS = 10 * 60 * 1000;
+/** Room credentials strictly unlock EXACTLY 15 minutes before scheduled match start. */
+export const ROOM_RELEASE_LEAD_MS = 15 * 60 * 1000;
+/** Default joining deadline is 15 minutes before start (strict — no auto-extension). */
+export const DEFAULT_JOINING_DEADLINE_LEAD_MS = 15 * 60 * 1000;
+/** Kept exported as 0 so no legacy code auto-extends joining past the deadline. */
+export const EXTRA_JOINING_WINDOW_MS = 0;
+
+export function getEffectiveJoiningDeadlineMs(
+  match: Pick<SequentialMatchLike, 'scheduledAtMs' | 'joiningDeadlineMs'>
+): number {
+  if (
+    typeof match.joiningDeadlineMs === 'number' &&
+    Number.isFinite(match.joiningDeadlineMs) &&
+    match.joiningDeadlineMs > 0
+  ) {
+    return match.joiningDeadlineMs;
+  }
+  return match.scheduledAtMs - DEFAULT_JOINING_DEADLINE_LEAD_MS;
+}
+
+export function getEffectiveRoomReleaseMs(scheduledAtMs: number): number {
+  return scheduledAtMs - ROOM_RELEASE_LEAD_MS;
+}
 
 export function getEffectiveExtraWindowEndMs(scheduledAtMs: number): number {
-  return scheduledAtMs + EXTRA_JOINING_WINDOW_MS;
+  return scheduledAtMs;
 }
 
 export function isMatchFinishedStatus(
-  m: Pick<SequentialMatchLike, 'status' | 'registrationStatus'>
+  m: Pick<SequentialMatchLike, 'status' | 'registrationStatus' | 'lifecycleStatus'>
 ): boolean {
   return (
     m.status === 'completed' ||
     m.status === 'cancelled' ||
     m.registrationStatus === 'completed' ||
-    m.registrationStatus === 'cancelled'
+    m.registrationStatus === 'cancelled' ||
+    m.lifecycleStatus === 'COMPLETED' ||
+    m.lifecycleStatus === 'CANCELLED' ||
+    m.lifecycleStatus === 'REFUND_PROCESSING' ||
+    m.lifecycleStatus === 'REFUNDED'
+  );
+}
+
+export function isMatchConfirmedState(
+  m: Pick<SequentialMatchLike, 'slotsFilled' | 'maxSlots' | 'lifecycleStatus' | 'confirmedAtMs'>
+): boolean {
+  return (
+    m.lifecycleStatus === 'CONFIRMED' ||
+    m.lifecycleStatus === 'ROOM_DETAILS_RELEASED' ||
+    m.lifecycleStatus === 'FULL' ||
+    Boolean(m.confirmedAtMs) ||
+    m.slotsFilled >= m.maxSlots
   );
 }
 
@@ -75,24 +132,11 @@ export function isMatchFullState(
   return m.slotsFilled >= m.maxSlots || m.registrationStatus === 'full';
 }
 
-export function isMatchHoldingQueue(
-  m: Pick<SequentialMatchLike, 'status' | 'registrationStatus' | 'recoveryResolved'>
-): boolean {
-  if (m.status === 'live') return true;
-  if (m.status === 'cancelled') return m.recoveryResolved !== true;
-  if (m.status === 'completed') return false;
-  return (
-    m.registrationStatus === 'open' ||
-    m.registrationStatus === 'full' ||
-    m.registrationStatus === 'paused' ||
-    m.registrationStatus === 'closed'
-  );
-}
-
 export function sortChronologicalIds<
   T extends Pick<SequentialMatchLike, 'id' | 'scheduledAtMs' | 'createdAtMs' | 'sequenceOrder'>
 >(list: T[]): T[] {
   return [...list].sort((a, b) => {
+    if (a.scheduledAtMs !== b.scheduledAtMs) return a.scheduledAtMs - b.scheduledAtMs;
     const aHasSeq = typeof a.sequenceOrder === 'number' && Number.isFinite(a.sequenceOrder);
     const bHasSeq = typeof b.sequenceOrder === 'number' && Number.isFinite(b.sequenceOrder);
     if (aHasSeq && bHasSeq && a.sequenceOrder !== b.sequenceOrder) {
@@ -101,151 +145,145 @@ export function sortChronologicalIds<
     if (aHasSeq !== bHasSeq) {
       return aHasSeq ? -1 : 1;
     }
-    if (a.scheduledAtMs !== b.scheduledAtMs) return a.scheduledAtMs - b.scheduledAtMs;
     if (a.createdAtMs !== b.createdAtMs) return a.createdAtMs - b.createdAtMs;
     return a.id.localeCompare(b.id);
   });
 }
 
+export function resolveLifecycleStatus(
+  m: Pick<
+    SequentialMatchLike,
+    | 'status'
+    | 'registrationStatus'
+    | 'lifecycleStatus'
+    | 'slotsFilled'
+    | 'maxSlots'
+    | 'scheduledAtMs'
+    | 'joiningDeadlineMs'
+    | 'roomCredentialsReleased'
+    | 'confirmedAtMs'
+    | 'refundStatus'
+  >,
+  now = Date.now()
+): MatchLifecycleStatus {
+  if (m.status === 'completed' || m.lifecycleStatus === 'COMPLETED') return 'COMPLETED';
+  if (
+    m.status === 'cancelled' ||
+    m.lifecycleStatus === 'CANCELLED' ||
+    m.lifecycleStatus === 'REFUND_PROCESSING' ||
+    m.lifecycleStatus === 'REFUNDED'
+  ) {
+    if (m.lifecycleStatus === 'REFUNDED' || m.refundStatus === 'completed') return 'REFUNDED';
+    if (
+      m.lifecycleStatus === 'REFUND_PROCESSING' ||
+      m.refundStatus === 'pending' ||
+      m.refundStatus === 'processing'
+    ) {
+      return 'REFUND_PROCESSING';
+    }
+    return 'CANCELLED';
+  }
+  if (m.status === 'live' || m.lifecycleStatus === 'LIVE') return 'LIVE';
+
+  const confirmed = isMatchConfirmedState(m);
+  const releaseMs = getEffectiveRoomReleaseMs(m.scheduledAtMs);
+  if (confirmed) {
+    if (m.roomCredentialsReleased && now >= releaseMs) {
+      return 'ROOM_DETAILS_RELEASED';
+    }
+    return 'CONFIRMED';
+  }
+
+  const deadlineMs = getEffectiveJoiningDeadlineMs(m);
+  if (now >= deadlineMs) {
+    return 'DEADLINE_REACHED';
+  }
+
+  if (m.registrationStatus === 'paused' || m.registrationStatus === 'closed') {
+    return 'UPCOMING';
+  }
+
+  return 'JOINING';
+}
+
 /**
- * Strictly enforces the automated sequential tournament state machine:
- * 1. Permanent match cycle order: Solo -> Duo -> Squad -> Solo -> Duo -> Squad (repeat indefinitely).
- * 2. Strictly ONE tournament accepts registrations at any time.
- * 3. First eligible Solo match opens automatically when queue is idle.
- * 4. When slotsFilled >= maxSlots: registration closes immediately and marks match FULL.
- * 5. CRITICAL: Does NOT auto-unlock the next match while the active match is OPEN, FULL, PAUSED,
- *    CLOSED, LIVE (ongoing), or unresolved CANCELLED. Next match unlocks ONLY after COMPLETED
- *    (or explicit admin recovery on cancelled/manual override).
+ * Reconciles the 6 fixed-IST daily matches without single-queue blocking:
+ * - Each active match follows its own fixed IST start time, joining deadline, and 15-min room release.
+ * - Confirmed matches (full or manually confirmed) are NEVER cancelled when start time/deadline arrives.
+ * - Strict joining deadline: never auto-extends match timings.
  */
 export function reconcileSequentialLocks<T extends SequentialMatchLike>(
   rawMatches: T[],
   options: { now?: number; preferMatchId?: string; allowAutoUnlock?: boolean } = {}
 ): T[] {
   const now = options.now ?? Date.now();
-  const allowAutoUnlock = options.allowAutoUnlock ?? true;
-  const ordered = sortChronologicalIds(rawMatches);
-  const byId = new Map<string, T>();
-
-  for (const item of ordered) {
+  return rawMatches.map((item) => {
     const copy = { ...item };
-    copy.extraWindowEndMs = getEffectiveExtraWindowEndMs(copy.scheduledAtMs);
+    const deadlineMs = getEffectiveJoiningDeadlineMs(copy);
+    const releaseMs = getEffectiveRoomReleaseMs(copy.scheduledAtMs);
+    copy.joiningDeadlineMs = deadlineMs;
+    copy.unlockAtMs = releaseMs;
+    copy.extraWindowEndMs = deadlineMs;
 
     if (copy.status === 'completed') {
       copy.registrationStatus = 'completed';
-    } else if (copy.status === 'cancelled') {
+      copy.lifecycleStatus = 'COMPLETED';
+      return copy;
+    }
+
+    if (copy.status === 'cancelled') {
       copy.registrationStatus = 'cancelled';
-    } else if (copy.status === 'live') {
-      if (copy.slotsFilled >= copy.maxSlots) {
-        copy.registrationStatus = 'full';
+      if (copy.refundStatus === 'completed') {
+        copy.lifecycleStatus = 'REFUNDED';
+      } else if (copy.refundStatus === 'processing' || copy.refundStatus === 'pending') {
+        copy.lifecycleStatus = 'REFUND_PROCESSING';
       } else if (
-        copy.registrationStatus !== 'paused' &&
-        copy.registrationStatus !== 'closed'
+        copy.lifecycleStatus !== 'REFUNDED' &&
+        copy.lifecycleStatus !== 'REFUND_PROCESSING'
       ) {
-        copy.registrationStatus = 'closed';
+        copy.lifecycleStatus = 'CANCELLED';
       }
-    } else if (copy.slotsFilled >= copy.maxSlots) {
+      return copy;
+    }
+
+    if (copy.status === 'live') {
+      copy.lifecycleStatus = 'LIVE';
+      copy.registrationStatus = copy.slotsFilled >= copy.maxSlots ? 'full' : 'closed';
+      return copy;
+    }
+
+    // Confirmed (either full or manually confirmed by admin)
+    if (copy.slotsFilled >= copy.maxSlots || copy.confirmedAtMs) {
+      copy.confirmedAtMs = copy.confirmedAtMs || now;
       copy.registrationStatus = 'full';
-    } else if (!copy.registrationStatus) {
-      copy.registrationStatus = 'locked';
-    } else if (copy.registrationStatus === 'full' && copy.slotsFilled < copy.maxSlots) {
-      copy.registrationStatus = 'locked';
-    } else if (
-      copy.registrationStatus === 'completed' ||
-      copy.registrationStatus === 'cancelled'
-    ) {
-      copy.registrationStatus = 'locked';
+      copy.lifecycleStatus =
+        copy.roomCredentialsReleased && now >= releaseMs
+          ? 'ROOM_DETAILS_RELEASED'
+          : 'CONFIRMED';
+      return copy;
     }
 
-    byId.set(copy.id, copy);
-  }
-
-  // Handle explicit admin preference (e.g. Open Registration / Unlock Next Match AFTER COMPLETED)
-  if (options.preferMatchId) {
-    const preferred = byId.get(options.preferMatchId);
-    if (
-      preferred &&
-      !preferred.isHidden &&
-      !isMatchFinishedStatus(preferred) &&
-      preferred.status === 'upcoming' &&
-      preferred.slotsFilled < preferred.maxSlots
-    ) {
-      for (const item of ordered) {
-        const cur = byId.get(item.id)!;
-        if (cur.isHidden) continue;
-        if (cur.id === preferred.id) {
-          cur.registrationStatus = 'open';
-          cur.unlockedAtMs = cur.unlockedAtMs || now;
-          cur.updatedAtMs = now;
-        } else if (cur.registrationStatus === 'open') {
-          cur.registrationStatus = 'locked';
-          cur.updatedAtMs = now;
-        }
-      }
-      return rawMatches.map((m) => byId.get(m.id)!);
+    // Admin paused / closed override
+    if (copy.registrationStatus === 'paused' || copy.registrationStatus === 'closed') {
+      copy.lifecycleStatus = now >= deadlineMs ? 'DEADLINE_REACHED' : 'UPCOMING';
+      return copy;
     }
-  }
 
-  // Ensure strictly at most ONE 'open' match exists simultaneously,
-  // and detect whether ANY active/full/live/paused/closed/unresolved-cancelled match holds the turn.
-  let openWinnerId: string | null = null;
-  let queueHolderId: string | null = null;
+    // Joining deadline reached while NOT full/confirmed (actual auto-cancel & refund runs in server automation job)
+    if (now >= deadlineMs) {
+      copy.registrationStatus = 'closed';
+      copy.lifecycleStatus = 'DEADLINE_REACHED';
+      return copy;
+    }
 
-  for (const item of ordered) {
-    const cur = byId.get(item.id)!;
-    if (cur.isHidden) continue;
-    if (cur.registrationStatus === 'open') {
-      if (!openWinnerId && cur.status === 'upcoming') {
-        openWinnerId = cur.id;
-        queueHolderId = cur.id;
-        cur.unlockedAtMs = cur.unlockedAtMs || now;
-      } else {
-        cur.registrationStatus = 'locked';
-        cur.updatedAtMs = now;
-      }
-    } else if (!queueHolderId && isMatchHoldingQueue(cur)) {
-      queueHolderId = cur.id;
-    }
-  }
-
-  // Auto-unlock ONLY when queue is completely idle (no open, full, live, paused, closed, or unrecovered cancelled match).
-  // Prioritizes earliest eligible non-hidden Solo match on clean initial start.
-  if (!openWinnerId && !queueHolderId && allowAutoUnlock) {
-    const normalizedOrdered = ordered.map((m) => byId.get(m.id)!).filter((m) => !m.isHidden);
-    const hasAnyNonUpcoming = normalizedOrdered.some((m) => m.status !== 'upcoming' || m.slotsFilled > 0);
-    let targetCandidate: T | undefined;
-    if (!hasAnyNonUpcoming) {
-      targetCandidate = normalizedOrdered.find(
-        (m) =>
-          !isMatchFinishedStatus(m) &&
-          m.status === 'upcoming' &&
-          m.slotsFilled < m.maxSlots &&
-          m.registrationStatus === 'locked' &&
-          m.matchType === 'Solo'
-      );
-    }
-    if (!targetCandidate) {
-      targetCandidate = normalizedOrdered.find(
-        (m) =>
-          !isMatchFinishedStatus(m) &&
-          m.status === 'upcoming' &&
-          m.slotsFilled < m.maxSlots &&
-          m.registrationStatus === 'locked'
-      );
-    }
-    if (targetCandidate) {
-      targetCandidate.registrationStatus = 'open';
-      targetCandidate.unlockedAtMs = targetCandidate.unlockedAtMs || now;
-      targetCandidate.updatedAtMs = now;
-    }
-  }
-
-  return rawMatches.map((m) => byId.get(m.id)!);
+    // Normal open registration for fixed-IST daily matches
+    copy.registrationStatus = 'open';
+    copy.lifecycleStatus = 'JOINING';
+    copy.unlockedAtMs = copy.unlockedAtMs || now;
+    return copy;
+  });
 }
 
-/**
- * Finds the next eligible scheduled tournament AFTER a given match (following permanent sequenceOrder)
- * that can unlock AFTER the current match is COMPLETED or recovered by admin.
- */
 export function findNextEligibleMatchId<T extends SequentialMatchLike>(
   matches: T[],
   afterMatchId?: string
@@ -260,8 +298,7 @@ export function findNextEligibleMatchId<T extends SequentialMatchLike>(
         !cand.isHidden &&
         cand.status === 'upcoming' &&
         !isMatchFinishedStatus(cand) &&
-        cand.slotsFilled < cand.maxSlots &&
-        cand.registrationStatus !== 'closed'
+        cand.slotsFilled < cand.maxSlots
       ) {
         return cand.id;
       }
@@ -274,21 +311,15 @@ export function findNextEligibleMatchId<T extends SequentialMatchLike>(
       !cand.isHidden &&
       cand.status === 'upcoming' &&
       !isMatchFinishedStatus(cand) &&
-      cand.slotsFilled < cand.maxSlots &&
-      cand.registrationStatus !== 'closed'
+      cand.slotsFilled < cand.maxSlots
     ) {
       return cand.id;
     }
   }
-
   return null;
 }
 
-/**
- * Generates the next Solo -> Duo -> Squad repeating cycle matches when all upcoming queued matches
- * have been completed, preserving exact slot limits & pricing indefinitely.
- */
-export function buildNextSequenceCycleRecords<T extends SequentialMatchLike & Record<string, any>>(
+export function buildNextSequenceCycleRecords<T extends SequentialMatchLike>(
   existingMatches: T[],
   now: number,
   presets: SequencePresetBlueprint[]
@@ -316,24 +347,19 @@ export function buildNextSequenceCycleRecords<T extends SequentialMatchLike & Re
   }
 > {
   const ordered = sortChronologicalIds(existingMatches);
-  const maxSeq = ordered.reduce(
-    (max, m, idx) => Math.max(max, typeof m.sequenceOrder === 'number' ? m.sequenceOrder : idx + 1),
-    0
-  );
   const maxCycle = ordered.reduce(
     (max, m) => Math.max(max, typeof m.cycleNumber === 'number' ? m.cycleNumber : 1),
     1
   );
   const nextCycle = maxCycle + 1;
-  const lastSchedMs = ordered.reduce((max, m) => Math.max(max, m.scheduledAtMs || now), now);
-  const baseStartMs = Math.max(now + 15 * 60 * 1000, lastSchedMs + 60 * 60 * 1000);
+  const baseStartMs = now + 2 * 60 * 60 * 1000;
 
   return presets.map((preset, idx) => {
-    const seqOrder = maxSeq + idx + 1;
-    const schedMs = baseStartMs + idx * 60 * 60 * 1000;
+    const schedMs = baseStartMs + idx * 2 * 60 * 60 * 1000;
+    const deadlineLead = (preset.joiningDeadlineOffsetMinutes ?? 15) * 60 * 1000;
     return {
-      id: `${preset.id}_c${nextCycle}`,
-      title: `${preset.title} · Cycle ${nextCycle}`,
+      id: preset.id,
+      title: preset.title,
       tournamentGroup: preset.tournamentGroup || 'bermuda_per_kill',
       matchType: preset.matchType,
       rewardType: preset.rewardType,
@@ -342,8 +368,9 @@ export function buildNextSequenceCycleRecords<T extends SequentialMatchLike & Re
       rulesNote: preset.rulesNote,
       mapName: preset.mapName || 'Bermuda Classic',
       scheduledAtMs: schedMs,
-      unlockAtMs: schedMs - 10 * 60 * 1000,
-      extraWindowEndMs: schedMs + EXTRA_JOINING_WINDOW_MS,
+      joiningDeadlineMs: schedMs - deadlineLead,
+      unlockAtMs: getEffectiveRoomReleaseMs(schedMs),
+      extraWindowEndMs: schedMs - deadlineLead,
       entryFee: preset.entryFee,
       perKillReward: preset.perKillReward,
       fixedPrizes: { ...preset.fixedPrizes },
@@ -356,9 +383,11 @@ export function buildNextSequenceCycleRecords<T extends SequentialMatchLike & Re
       totalCollected: 0,
       totalPayout: 0,
       status: 'upcoming',
-      registrationStatus: 'locked',
-      sequenceOrder: seqOrder,
+      lifecycleStatus: 'JOINING',
+      registrationStatus: 'open',
+      sequenceOrder: idx + 1,
       cycleNumber: nextCycle,
+      roomCredentialsReleased: false,
       recoveryResolved: false,
       hasRoomCredentials: false,
       winnersSummary: '',
@@ -373,13 +402,27 @@ export function getMatchRegistrationState(
   match: Pick<
     TournamentMatch,
     'status' | 'registrationStatus' | 'slotsFilled' | 'maxSlots'
-  >
+  > & { joiningDeadline?: { toMillis?: () => number }; lifecycleStatus?: MatchLifecycleStatus },
+  nowMs = Date.now()
 ): MatchRegistrationStatus {
   if (match.status === 'cancelled' || match.registrationStatus === 'cancelled') return 'cancelled';
   if (match.status === 'completed' || match.registrationStatus === 'completed') return 'completed';
-  if (match.slotsFilled >= match.maxSlots || match.registrationStatus === 'full') return 'full';
+  if (
+    match.slotsFilled >= match.maxSlots ||
+    match.registrationStatus === 'full' ||
+    match.lifecycleStatus === 'CONFIRMED' ||
+    match.lifecycleStatus === 'ROOM_DETAILS_RELEASED'
+  ) {
+    return 'full';
+  }
   if (match.registrationStatus === 'paused') return 'paused';
-  if (match.registrationStatus === 'closed') return 'closed';
+  if (match.registrationStatus === 'closed' || match.lifecycleStatus === 'DEADLINE_REACHED') {
+    return 'closed';
+  }
+  const deadlineMs = match.joiningDeadline?.toMillis?.();
+  if (typeof deadlineMs === 'number' && deadlineMs > 0 && nowMs >= deadlineMs) {
+    return 'closed';
+  }
   if (match.registrationStatus === 'open') return 'open';
   return 'locked';
 }
@@ -388,23 +431,42 @@ export function getMatchDisplayStatus(
   match: Pick<
     TournamentMatch,
     'status' | 'registrationStatus' | 'slotsFilled' | 'maxSlots'
-  >
+  > & {
+    joiningDeadline?: { toMillis?: () => number };
+    lifecycleStatus?: MatchLifecycleStatus;
+    roomCredentialsReleased?: boolean;
+  },
+  nowMs = Date.now()
 ):
   | 'open'
   | 'full'
+  | 'confirmed'
+  | 'room_released'
   | 'ongoing'
   | 'upcoming'
   | 'completed'
   | 'cancelled'
+  | 'refund_processing'
+  | 'refunded'
   | 'paused'
   | 'closed' {
+  if (match.lifecycleStatus === 'REFUNDED') return 'refunded';
+  if (match.lifecycleStatus === 'REFUND_PROCESSING') return 'refund_processing';
   if (match.status === 'cancelled' || match.registrationStatus === 'cancelled') return 'cancelled';
   if (match.status === 'completed' || match.registrationStatus === 'completed') return 'completed';
-  if (match.status === 'live') return 'ongoing';
+  if (match.status === 'live' || match.lifecycleStatus === 'LIVE') return 'ongoing';
+  if (match.lifecycleStatus === 'ROOM_DETAILS_RELEASED' || (match.roomCredentialsReleased && match.slotsFilled >= match.maxSlots)) {
+    return 'room_released';
+  }
+  if (match.lifecycleStatus === 'CONFIRMED') return 'confirmed';
   if (match.slotsFilled >= match.maxSlots || match.registrationStatus === 'full') return 'full';
-  if (match.registrationStatus === 'open') return 'open';
   if (match.registrationStatus === 'paused') return 'paused';
-  if (match.registrationStatus === 'closed') return 'closed';
+  if (match.registrationStatus === 'closed' || match.lifecycleStatus === 'DEADLINE_REACHED') return 'closed';
+  const deadlineMs = match.joiningDeadline?.toMillis?.();
+  if (typeof deadlineMs === 'number' && deadlineMs > 0 && nowMs >= deadlineMs) {
+    return 'closed';
+  }
+  if (match.registrationStatus === 'open') return 'open';
   return 'upcoming';
 }
 
@@ -416,78 +478,49 @@ export function getTournamentSequenceOverview(matches: TournamentMatch[]): {
 } {
   const ordered = matches
     .filter((m) => !m.isHidden)
-    .sort((a, b) => {
-      const aHasSeq = typeof a.sequenceOrder === 'number' && Number.isFinite(a.sequenceOrder);
-      const bHasSeq = typeof b.sequenceOrder === 'number' && Number.isFinite(b.sequenceOrder);
-      if (aHasSeq && bHasSeq && a.sequenceOrder !== b.sequenceOrder) {
-        return (a.sequenceOrder as number) - (b.sequenceOrder as number);
-      }
-      if (aHasSeq !== bHasSeq) return aHasSeq ? -1 : 1;
-      return a.scheduledAt.toMillis() - b.scheduledAt.toMillis();
-    });
+    .sort((a, b) => a.scheduledAt.toMillis() - b.scheduledAt.toMillis());
 
   const pendingRecoveryMatch =
-    ordered.find((m) => m.status === 'cancelled' && m.recoveryResolved !== true) || null;
+    ordered.find(
+      (m) =>
+        m.status === 'cancelled' &&
+        (m.lifecycleStatus === 'REFUND_PROCESSING' || m.refundStatus === 'failed')
+    ) || null;
 
   const activeMatch =
     ordered.find((m) => m.status === 'live') ||
-    ordered.find((m) => m.status === 'upcoming' && m.registrationStatus === 'open') ||
+    ordered.find((m) => m.lifecycleStatus === 'ROOM_DETAILS_RELEASED') ||
+    ordered.find((m) => m.lifecycleStatus === 'CONFIRMED') ||
     ordered.find(
-      (m) =>
-        m.status === 'upcoming' &&
-        (m.registrationStatus === 'full' || m.slotsFilled >= m.maxSlots)
+      (m) => m.status === 'upcoming' && getMatchRegistrationState(m) === 'open'
     ) ||
-    ordered.find(
-      (m) =>
-        m.status === 'upcoming' &&
-        (m.registrationStatus === 'paused' || m.registrationStatus === 'closed')
-    ) ||
-    pendingRecoveryMatch ||
+    ordered[0] ||
     null;
 
-  const activeIdx = activeMatch ? ordered.findIndex((m) => m.id === activeMatch.id) : -1;
-  const upcomingAfter = ordered.filter((m, idx) => {
-    if (activeMatch && m.id === activeMatch.id) return false;
-    if (m.status !== 'upcoming') return false;
-    if (activeIdx >= 0 && idx <= activeIdx && m.registrationStatus === 'locked') {
-      // Allow earlier unplayed matches as fallback if needed, but prefer matches strictly after activeIdx
-      return false;
-    }
-    return m.slotsFilled < m.maxSlots;
-  });
-
-  const upcomingFallback =
-    upcomingAfter.length > 0
-      ? upcomingAfter
-      : ordered.filter(
-          (m) =>
-            (!activeMatch || m.id !== activeMatch.id) &&
-            m.status === 'upcoming' &&
-            m.slotsFilled < m.maxSlots
-        );
+  const upcomingQueue = ordered.filter(
+    (m) => (!activeMatch || m.id !== activeMatch.id) && m.status !== 'completed'
+  );
 
   return {
     activeMatch,
-    nextMatch: upcomingFallback[0] || null,
-    upcomingQueue: upcomingFallback,
+    nextMatch: upcomingQueue[0] || null,
+    upcomingQueue,
     pendingRecoveryMatch,
   };
 }
 
+/**
+ * Compatibility helper: extra joining windows are disabled per strict deadline rules.
+ */
 export function isInExtraJoiningWindow(
   match: Pick<
     TournamentMatch,
     'status' | 'registrationStatus' | 'slotsFilled' | 'maxSlots' | 'scheduledAt' | 'extraWindowEnd'
-  >,
-  nowMs = Date.now()
+  > & { joiningDeadline?: { toMillis?: () => number } },
+  _nowMs = Date.now()
 ): { activeInWindow: boolean; pastStartExtended: boolean; extraEndMs: number } {
-  const regState = getMatchRegistrationState(match);
-  const schedMs = match.scheduledAt.toMillis();
-  const extraEndMs = match.extraWindowEnd?.toMillis?.() ?? schedMs + EXTRA_JOINING_WINDOW_MS;
-  if (regState !== 'open' || match.slotsFilled >= match.maxSlots || match.status !== 'upcoming') {
-    return { activeInWindow: false, pastStartExtended: false, extraEndMs };
-  }
-  const activeInWindow = nowMs >= schedMs && nowMs <= extraEndMs;
-  const pastStartExtended = nowMs > extraEndMs;
-  return { activeInWindow, pastStartExtended, extraEndMs };
+  const deadlineMs =
+    match.joiningDeadline?.toMillis?.() ??
+    match.scheduledAt.toMillis() - DEFAULT_JOINING_DEADLINE_LEAD_MS;
+  return { activeInWindow: false, pastStartExtended: false, extraEndMs: deadlineMs };
 }

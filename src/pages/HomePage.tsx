@@ -135,7 +135,7 @@ export function HomePage({
     },
     {
       q: 'When do Custom Room ID and Password unlock?',
-      a: 'Registered players automatically unlock the Custom Room ID and Password inside My Matches exactly 10 minutes before the scheduled IST match start.',
+      a: 'Registered players automatically unlock the Custom Room ID and Password inside My Matches exactly 15 minutes before the scheduled IST match start.',
     },
     {
       q: 'What is the emulator and Level 30+ policy?',
@@ -198,8 +198,8 @@ export function HomePage({
               {SEO_PAGES['/'].h1}
             </h1>
             <p className="text-[11px] sm:text-xs text-zinc-300 max-w-2xl leading-snug line-clamp-2">
-              Daily Solo, Duo, Squad, Lone Wolf &amp; Clash Squad lobbies in IST with ₹ INR wallet
-              payouts, verified results, and Level 30+ mobile-only fair play.
+              6 daily Solo, Duo &amp; Squad rooms (10 AM–8 PM IST) with automated confirmations,
+              15-minute Room ID release, and ₹ INR wallet payouts.
             </p>
             <div className="flex flex-wrap items-center gap-2 pt-0.5">
               <button
@@ -322,6 +322,13 @@ export function HomePage({
           verifiedKills={profile.verifiedKills}
           highestLevel={profile.highestLevelUnlocked || profile.playerLevel}
         />
+      )}
+
+      {settings.paidTournamentsEnabled === false && (
+        <div className="rounded-[11px] bg-amber-950/35 border border-amber-500/45 px-3 py-2 text-[11px] text-amber-200">
+          <strong className="text-amber-300">Paid-Entry Matches Paused:</strong>{' '}
+          {settings.complianceNote || 'Paid-entry tournaments are temporarily paused for compliance review.'}
+        </div>
       )}
 
       {/* Live & Upcoming Custom Rooms */}
@@ -610,16 +617,16 @@ export function HomePage({
           </summary>
           <div className="px-3 pb-3 pt-1 border-t border-zinc-800/80 space-y-2 text-[11px] text-zinc-300 leading-snug">
             <p>
-              <strong className="text-white">3 Steps:</strong> 1. Sign in with Google &amp; save Level 30+ FF UID · 2. Join any open room · 3. Room ID unlocks 10 mins before IST start; winnings from ₹101 withdraw to UPI.
+              <strong className="text-white">3 Steps:</strong> 1. Sign in with Google &amp; save Level 30+ FF UID · 2. Join any open daily room before the 15-min deadline · 3. Room ID unlocks 15 mins before IST start; winnings from ₹101 withdraw to UPI.
             </p>
             <div className="grid grid-cols-2 gap-1.5 text-[10px]">
               <div className="p-2 rounded-lg bg-zinc-900 border border-zinc-800">
-                <p className="font-semibold text-orange-300">Per Kill Rooms</p>
-                <p className="text-zinc-400">₹30 → ₹20/kill · ₹60 → ₹40/kill</p>
+                <p className="font-semibold text-orange-300">Per Kill (10 AM–2 PM)</p>
+                <p className="text-zinc-400">Solo / Duo / Squad · ₹20/kill</p>
               </div>
               <div className="p-2 rounded-lg bg-zinc-900 border border-zinc-800">
-                <p className="font-semibold text-amber-300">Top / Winner</p>
-                <p className="text-zinc-400">Up to ₹2,000 Top Prize · CS ₹750</p>
+                <p className="font-semibold text-amber-300">Top Prize (4 PM–8 PM)</p>
+                <p className="text-zinc-400">Solo / Duo / Squad · ₹1,000 Top</p>
               </div>
             </div>
             <p className="text-zinc-400">

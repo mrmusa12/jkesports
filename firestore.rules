@@ -115,6 +115,7 @@ service cloud.firestore {
           'whatsappUrl', 'telegramUrl', 'supportEmail', 'dailyScheduleNote',
           'prizeTemplates', 'heroNotice', 'merchantUpiId', 'merchantUpiName',
           'whatsappSupportPhone', 'paymentGatewaysEnabled',
+          'paidTournamentsEnabled', 'complianceNote',
           'modeArtwork', 'updatedAt'
         ]) &&
         data.minDeposit is number && data.minDeposit >= 1 && data.minDeposit <= 100000 &&
@@ -131,6 +132,8 @@ service cloud.firestore {
         (!('merchantUpiName' in data) || (data.merchantUpiName is string && data.merchantUpiName.size() <= 120)) &&
         (!('whatsappSupportPhone' in data) || (data.whatsappSupportPhone is string && data.whatsappSupportPhone.size() <= 24)) &&
         (!('paymentGatewaysEnabled' in data) || data.paymentGatewaysEnabled is bool) &&
+        (!('paidTournamentsEnabled' in data) || data.paidTournamentsEnabled is bool) &&
+        (!('complianceNote' in data) || (data.complianceNote is string && data.complianceNote.size() <= 300)) &&
         (!('modeArtwork' in data) || (data.modeArtwork is map && data.modeArtwork.keys().hasOnly(['Solo', 'Duo', 'Squad', '1v1', '2v2', '4v4']))) &&
         data.updatedAt is timestamp;
     }
@@ -211,9 +214,12 @@ service cloud.firestore {
           'status', 'hasRoomCredentials', 'isSpecialEvent', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'id', 'title', 'matchType', 'mapName', 'scheduledAt', 'unlockAt',
+          'id', 'title', 'matchType', 'mapName', 'scheduledAt', 'joiningDeadline', 'unlockAt',
           'entryFee', 'prizePool', 'prizeBreakdown', 'maxSlots', 'slotsFilled',
-          'status', 'registrationStatus', 'hasRoomCredentials', 'winnersSummary',
+          'status', 'registrationStatus', 'lifecycleStatus', 'refundStatus',
+          'cancellationReason', 'confirmedAt', 'cancelledAt',
+          'roomCredentialsReleased', 'roomCredentialsReleasedAt', 'scheduleDateIst',
+          'hasRoomCredentials', 'winnersSummary',
           'isSpecialEvent', 'tournamentGroup', 'rewardType', 'prizeMode',
           'winnerPerPlayer', 'rulesNote', 'perKillReward', 'fixedPrizes',
           'playersPerTeam', 'maxSlotsPerUser', 'totalCollected', 'totalPayout',
@@ -226,6 +232,7 @@ service cloud.firestore {
         isValidMatchType(data.matchType) &&
         data.mapName is string && data.mapName.size() >= 2 && data.mapName.size() <= 60 &&
         data.scheduledAt is timestamp &&
+        (!('joiningDeadline' in data) || data.joiningDeadline is timestamp) &&
         data.unlockAt is timestamp &&
         data.entryFee is number && data.entryFee >= 0 && data.entryFee <= 50000 &&
         data.prizePool is number && data.prizePool >= 0 && data.prizePool <= 1000000 &&
@@ -234,16 +241,24 @@ service cloud.firestore {
         data.slotsFilled is number && data.slotsFilled >= 0 && data.slotsFilled <= data.maxSlots &&
         data.status in ['upcoming', 'live', 'completed', 'cancelled'] &&
         (!('registrationStatus' in data) || data.registrationStatus in ['locked', 'open', 'full', 'paused', 'closed', 'live', 'completed', 'cancelled']) &&
+        (!('lifecycleStatus' in data) || data.lifecycleStatus in ['UPCOMING', 'JOINING', 'FULL', 'CONFIRMED', 'ROOM_DETAILS_RELEASED', 'LIVE', 'COMPLETED', 'DEADLINE_REACHED', 'CANCELLED', 'REFUND_PROCESSING', 'REFUNDED']) &&
+        (!('refundStatus' in data) || data.refundStatus in ['pending', 'processing', 'completed', 'failed']) &&
+        (!('cancellationReason' in data) || (data.cancellationReason is string && data.cancellationReason.size() <= 300)) &&
+        (!('confirmedAt' in data) || data.confirmedAt is timestamp) &&
+        (!('cancelledAt' in data) || data.cancelledAt is timestamp) &&
+        (!('roomCredentialsReleased' in data) || data.roomCredentialsReleased is bool) &&
+        (!('roomCredentialsReleasedAt' in data) || data.roomCredentialsReleasedAt is timestamp) &&
+        (!('scheduleDateIst' in data) || (data.scheduleDateIst is string && data.scheduleDateIst.size() <= 20)) &&
         data.hasRoomCredentials is bool &&
         (!('winnersSummary' in data) || (data.winnersSummary is string && data.winnersSummary.size() <= 500)) &&
         data.isSpecialEvent is bool &&
         (!('tournamentGroup' in data) || (data.tournamentGroup is string && data.tournamentGroup.size() <= 60)) &&
-        (!('rewardType' in data) || data.rewardType in ['per_kill', 'fixed_prize', 'team_winner', 'lone_wolf_winner', 'clash_squad_winner']) &&
+        (!('rewardType' in data) || data.rewardType in ['per_kill', 'top_prize', 'fixed_prize', 'team_winner', 'lone_wolf_winner', 'clash_squad_winner']) &&
         (!('prizeMode' in data) || (data.prizeMode is string && data.prizeMode.size() <= 40)) &&
         (!('winnerPerPlayer' in data) || (data.winnerPerPlayer is number && data.winnerPerPlayer >= 0)) &&
         (!('rulesNote' in data) || (data.rulesNote is string && data.rulesNote.size() <= 300)) &&
         (!('perKillReward' in data) || (data.perKillReward is number && data.perKillReward >= 0)) &&
-        (!('fixedPrizes' in data) || data.fixedPrizes is list) &&
+        (!('fixedPrizes' in data) || data.fixedPrizes is list || data.fixedPrizes is map) &&
         (!('playersPerTeam' in data) || (data.playersPerTeam is number && data.playersPerTeam >= 1 && data.playersPerTeam <= 4)) &&
         (!('maxSlotsPerUser' in data) || (data.maxSlotsPerUser is number && data.maxSlotsPerUser >= 1 && data.maxSlotsPerUser <= 4)) &&
         (!('totalCollected' in data) || (data.totalCollected is number && data.totalCollected >= 0)) &&
@@ -279,8 +294,9 @@ service cloud.firestore {
         data.keys().hasOnly([
           'uid', 'matchId', 'matchTitle', 'matchType', 'rewardType',
           'displayName', 'ffUid', 'mobileNumber', 'slotsBooked', 'teammateUids',
-          'entryFee', 'totalPaid', 'paymentStatus', 'resultPosition',
-          'confirmedKills', 'prizeWon', 'prizePaid', 'joinedAt'
+          'entryFee', 'totalPaid', 'paymentStatus', 'refundStatus',
+          'refundTransactionId', 'refundAmount', 'refundedAt', 'refundFailureReason',
+          'resultPosition', 'confirmedKills', 'prizeWon', 'prizePaid', 'joinedAt'
         ]) &&
         isValidId(data.uid) &&
         isValidId(data.matchId) &&
@@ -295,6 +311,11 @@ service cloud.firestore {
         data.entryFee is number && data.entryFee >= 0 &&
         (!('totalPaid' in data) || (data.totalPaid is number && data.totalPaid >= 0)) &&
         data.paymentStatus in ['paid', 'refunded'] &&
+        (!('refundStatus' in data) || data.refundStatus in ['pending', 'processing', 'completed', 'failed']) &&
+        (!('refundTransactionId' in data) || (data.refundTransactionId is string && data.refundTransactionId.size() <= 128)) &&
+        (!('refundAmount' in data) || (data.refundAmount is number && data.refundAmount >= 0)) &&
+        (!('refundedAt' in data) || data.refundedAt is timestamp) &&
+        (!('refundFailureReason' in data) || (data.refundFailureReason is string && data.refundFailureReason.size() <= 300)) &&
         data.resultPosition is number && data.resultPosition >= 0 && data.resultPosition <= 200 &&
         (!('confirmedKills' in data) || (data.confirmedKills is number && data.confirmedKills >= 0 && data.confirmedKills <= 100)) &&
         data.prizeWon is number && data.prizeWon >= 0 &&
@@ -629,6 +650,9 @@ service cloud.firestore {
           (
             isSignedIn() &&
             exists(/databases/$(database)/documents/matches/$(matchId)/participants/$(request.auth.uid)) &&
+            get(/databases/$(database)/documents/matches/$(matchId)/participants/$(request.auth.uid)).data.paymentStatus == 'paid' &&
+            get(/databases/$(database)/documents/matches/$(matchId)).data.status in ['upcoming', 'live', 'completed'] &&
+            get(/databases/$(database)/documents/matches/$(matchId)).data.get('lifecycleStatus', 'CONFIRMED') in ['FULL', 'CONFIRMED', 'ROOM_DETAILS_RELEASED', 'LIVE', 'COMPLETED'] &&
             request.time >= get(/databases/$(database)/documents/matches/$(matchId)).data.unlockAt
           )
         );
@@ -763,6 +787,25 @@ service cloud.firestore {
         incoming().id == logId &&
         incoming().createdAt == request.time;
       allow update, delete: if false;
+    }
+
+    match /archived_matches/{matchId} {
+      allow get, list: if isAdmin();
+      allow create, update: if isValidId(matchId) && isAdmin();
+      allow delete: if false;
+    }
+
+    match /refund_records/{refundId} {
+      allow get: if isValidId(refundId) && (isAdmin() || (isSignedIn() && existing().uid == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create, update: if isValidId(refundId) && isAdmin();
+      allow delete: if false;
+    }
+
+    match /automation_jobs/{jobId} {
+      allow get, list: if isAdmin();
+      allow create, update: if isValidId(jobId) && isAdmin();
+      allow delete: if false;
     }
 
     match /migration_metadata/{docId} {

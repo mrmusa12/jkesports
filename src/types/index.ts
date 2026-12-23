@@ -17,6 +17,19 @@ export type PrizeDisplayMode =
   | 'winner_per_player'
   | 'team_winner';
 export type MatchStatus = 'upcoming' | 'live' | 'completed' | 'cancelled';
+export type MatchLifecycleStatus =
+  | 'UPCOMING'
+  | 'JOINING'
+  | 'FULL'
+  | 'CONFIRMED'
+  | 'ROOM_DETAILS_RELEASED'
+  | 'LIVE'
+  | 'COMPLETED'
+  | 'DEADLINE_REACHED'
+  | 'CANCELLED'
+  | 'REFUND_PROCESSING'
+  | 'REFUNDED';
+export type RefundStatus = 'pending' | 'processing' | 'completed' | 'failed';
 export type RegistrationStatus =
   | 'locked'
   | 'open'
@@ -117,6 +130,8 @@ export interface PlatformSettings {
     '2v2'?: string;
     '4v4'?: string;
   };
+  paidTournamentsEnabled?: boolean;
+  complianceNote?: string;
   updatedAt: Timestamp;
 }
 
@@ -136,6 +151,8 @@ export interface PublicDepositConfig {
   merchantUpiName: string;
   whatsappSupportPhone: string;
   paymentGatewaysEnabled: boolean;
+  paidTournamentsEnabled?: boolean;
+  complianceNote?: string;
 }
 
 export interface DepositRequest {
@@ -197,9 +214,19 @@ export interface TournamentMatch {
   totalCollected: number;
   totalPayout: number;
   status: MatchStatus;
+  lifecycleStatus?: MatchLifecycleStatus;
   registrationStatus?: RegistrationStatus;
   sequenceOrder?: number;
   cycleNumber?: number;
+  scheduleDateIst?: string;
+  joiningDeadline?: Timestamp;
+  confirmedAt?: Timestamp;
+  cancelledAt?: Timestamp;
+  cancellationReason?: string;
+  roomCredentialsReleased?: boolean;
+  roomCredentialsReleasedAt?: Timestamp;
+  roomMissingAlertSent?: boolean;
+  refundStatus?: RefundStatus;
   recoveryResolved?: boolean;
   isHidden?: boolean;
   archivedReason?: string;
@@ -235,11 +262,64 @@ export interface MatchParticipant {
   entryFee: number;
   totalPaid: number;
   paymentStatus: 'paid' | 'refunded';
+  refundStatus?: RefundStatus;
+  refundTransactionId?: string;
+  refundedAtMs?: number;
   confirmedKills: number;
   resultPosition: number;
   prizeWon: number;
   prizePaid?: boolean;
   joinedAt: Timestamp;
+}
+
+export interface RefundRecord {
+  id: string;
+  idempotencyKey: string;
+  matchId: string;
+  matchTitle: string;
+  uid: string;
+  userName: string;
+  amount: number;
+  status: RefundStatus;
+  reason: string;
+  refundTransactionId?: string;
+  attempts: number;
+  lastError?: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+  completedAtMs?: number;
+}
+
+export interface AutomationJobLog {
+  id: string;
+  jobType:
+    | 'deadline_sweep'
+    | 'auto_cancel'
+    | 'refund_process'
+    | 'room_release'
+    | 'room_missing_alert'
+    | 'archive_migration'
+    | 'catch_up_recovery';
+  matchId?: string;
+  status: 'succeeded' | 'failed' | 'skipped' | 'warning';
+  message: string;
+  error?: string;
+  executedAtMs: number;
+}
+
+export interface ArchivedMatchSummary {
+  id: string;
+  title: string;
+  matchType: MatchType;
+  rewardType: RewardType;
+  entryFee: number;
+  slotsFilled: number;
+  maxSlots: number;
+  status: MatchStatus;
+  lifecycleStatus?: MatchLifecycleStatus;
+  archivedAtMs: number;
+  archivedReason: string;
+  scheduledAtMs: number;
 }
 
 export interface WalletTransaction {

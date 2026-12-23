@@ -92,6 +92,8 @@
         "merchantUpiName": { "type": "string", "maxLength": 120 },
         "whatsappSupportPhone": { "type": "string", "maxLength": 24 },
         "paymentGatewaysEnabled": { "type": "boolean" },
+        "paidTournamentsEnabled": { "type": "boolean" },
+        "complianceNote": { "type": "string", "maxLength": 300 },
         "modeArtwork": { "type": "object" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -154,6 +156,7 @@
         "rewardType": { "type": "string", "enum": ["per_kill", "fixed_prize", "team_winner", "lone_wolf_winner", "clash_squad_winner"] },
         "mapName": { "type": "string", "minLength": 2, "maxLength": 60 },
         "scheduledAt": { "type": "string", "format": "date-time" },
+        "joiningDeadline": { "type": "string", "format": "date-time" },
         "unlockAt": { "type": "string", "format": "date-time" },
         "entryFee": { "type": "number" },
         "prizePool": { "type": "number" },
@@ -170,6 +173,11 @@
         "cycleNumber": { "type": "number" },
         "status": { "type": "string", "enum": ["upcoming", "live", "completed", "cancelled"] },
         "registrationStatus": { "type": "string", "enum": ["locked", "open", "full", "paused", "closed", "live", "completed", "cancelled"] },
+        "lifecycleStatus": { "type": "string", "enum": ["UPCOMING", "JOINING", "FULL", "CONFIRMED", "ROOM_DETAILS_RELEASED", "LIVE", "COMPLETED", "DEADLINE_REACHED", "CANCELLED", "REFUND_PROCESSING", "REFUNDED"] },
+        "refundStatus": { "type": "string", "enum": ["pending", "processing", "completed", "failed"] },
+        "cancellationReason": { "type": "string", "maxLength": 300 },
+        "roomCredentialsReleased": { "type": "boolean" },
+        "scheduleDateIst": { "type": "string", "maxLength": 20 },
         "hasRoomCredentials": { "type": "boolean" },
         "winnersSummary": { "type": "string", "maxLength": 500 },
         "isSpecialEvent": { "type": "boolean" },
@@ -199,7 +207,7 @@
     },
     "RoomSecret": {
       "title": "RoomSecret",
-      "description": "Custom room ID and password unlocked 10 minutes before match start.",
+      "description": "Custom room ID and password unlocked strictly 15 minutes before match start for confirmed paid participants.",
       "type": "object",
       "properties": {
         "roomId": { "type": "string", "minLength": 1, "maxLength": 40 },
@@ -226,6 +234,10 @@
         "entryFee": { "type": "number" },
         "totalPaid": { "type": "number" },
         "paymentStatus": { "type": "string", "enum": ["paid", "refunded"] },
+        "refundStatus": { "type": "string", "enum": ["pending", "processing", "completed", "failed"] },
+        "refundTransactionId": { "type": "string", "maxLength": 128 },
+        "refundAmount": { "type": "number" },
+        "refundFailureReason": { "type": "string", "maxLength": 300 },
         "resultPosition": { "type": "number" },
         "confirmedKills": { "type": "number" },
         "prizeWon": { "type": "number" },
@@ -437,6 +449,9 @@
     "/security_sessions/{sessionId}": { "schema": { "$ref": "#/entities/SecuritySession" }, "description": "Tracked player sessions." },
     "/security_alerts/{alertId}": { "schema": { "$ref": "#/entities/SecurityAlert" }, "description": "Security anomaly alerts." },
     "/audit_logs/{logId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Immutable audit logs." },
+    "/archived_matches/{matchId}": { "schema": { "$ref": "#/entities/TournamentMatch" }, "description": "Archived historical matches preserved for audit compliance." },
+    "/refund_records/{refundId}": { "schema": { "$ref": "#/entities/WalletTransaction" }, "description": "Idempotent match cancellation refund records." },
+    "/automation_jobs/{jobId}": { "schema": { "$ref": "#/entities/MigrationMetadata" }, "description": "Automated scheduler run logs and errors." },
     "/migration_metadata/{docId}": { "schema": { "$ref": "#/entities/MigrationMetadata" }, "description": "JSON-to-Firestore migration checkpoints and verification." }
   }
 }

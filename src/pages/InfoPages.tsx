@@ -58,7 +58,7 @@ export function SupportPage() {
     },
     {
       q: 'When do I get the Custom Room ID and Password?',
-      a: 'Room ID & Password unlock automatically in My Matches exactly 10 minutes before match start time (IST) for joined players only.',
+      a: 'Room ID & Password unlock automatically in My Matches exactly 15 minutes before match start time (IST) for confirmed joined players only.',
     },
     {
       q: 'Why was my low-level Free Fire account kicked?',

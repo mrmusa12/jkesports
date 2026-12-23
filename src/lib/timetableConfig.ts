@@ -1,35 +1,29 @@
 import type { MatchType, TimetableSlot } from '../types/index.ts';
 
-export const TOURNAMENT_START_MINUTES_IST = 6 * 60; // 6:00 AM IST (360)
-export const TOURNAMENT_END_MINUTES_IST = 23 * 60; // 11:00 PM IST (1380)
-export const REQUIRED_TOTAL_MATCHES = 17;
-export const REQUIRED_START_INTERVAL_MINUTES = 60;
-export const MAX_MATCH_DURATION_MINUTES = 60;
-export const MIN_COMPLETION_GAP_MINUTES = 10;
+export const TOURNAMENT_START_MINUTES_IST = 10 * 60; // 10:00 AM IST (600)
+export const TOURNAMENT_END_MINUTES_IST = 22 * 60; // 10:00 PM IST (1320)
+export const REQUIRED_TOTAL_MATCHES = 6;
+export const REQUIRED_START_INTERVAL_MINUTES = 120;
+export const MAX_MATCH_DURATION_MINUTES = 90;
+export const MIN_COMPLETION_GAP_MINUTES = 15;
 const IST_OFFSET_MS = 330 * 60 * 1000;
 
+/**
+ * Exact 6-match daily schedule (Asia/Kolkata IST):
+ * 1. Solo  Per Kill  — 10:00 AM IST
+ * 2. Duo   Per Kill  — 12:00 PM IST
+ * 3. Squad Per Kill  —  2:00 PM IST
+ * 4. Solo  Top Prize —  4:00 PM IST
+ * 5. Duo   Top Prize —  6:00 PM IST
+ * 6. Squad Top Prize —  8:00 PM IST
+ */
 export const DEFAULT_TIMETABLE_SLOTS: TimetableSlot[] = [
-  // 1. Bermuda Classic: Per Kill (6:00 AM – 11:45 AM IST)
-  { slotNumber: 1, matchId: 'bm_solo_kill_30', matchType: 'Solo', startMinutesIst: 360, durationMinutes: 45, gapAfterMinutes: 15 },
-  { slotNumber: 2, matchId: 'bm_solo_kill_60', matchType: 'Solo', startMinutesIst: 420, durationMinutes: 45, gapAfterMinutes: 15 },
-  { slotNumber: 3, matchId: 'bm_duo_kill_30', matchType: 'Duo', startMinutesIst: 480, durationMinutes: 45, gapAfterMinutes: 15 },
-  { slotNumber: 4, matchId: 'bm_duo_kill_60', matchType: 'Duo', startMinutesIst: 540, durationMinutes: 45, gapAfterMinutes: 15 },
-  { slotNumber: 5, matchId: 'bm_squad_kill_30', matchType: 'Squad', startMinutesIst: 600, durationMinutes: 45, gapAfterMinutes: 15 },
-  { slotNumber: 6, matchId: 'bm_squad_kill_60', matchType: 'Squad', startMinutesIst: 660, durationMinutes: 45, gapAfterMinutes: 15 },
-  // 2. Bermuda Classic: Top Prize (12:00 PM – 5:45 PM IST)
-  { slotNumber: 7, matchId: 'bm_solo_top_30', matchType: 'Solo', startMinutesIst: 720, durationMinutes: 45, gapAfterMinutes: 15 },
-  { slotNumber: 8, matchId: 'bm_solo_top_60', matchType: 'Solo', startMinutesIst: 780, durationMinutes: 45, gapAfterMinutes: 15 },
-  { slotNumber: 9, matchId: 'bm_duo_top_30', matchType: 'Duo', startMinutesIst: 840, durationMinutes: 45, gapAfterMinutes: 15 },
-  { slotNumber: 10, matchId: 'bm_duo_top_60', matchType: 'Duo', startMinutesIst: 900, durationMinutes: 45, gapAfterMinutes: 15 },
-  { slotNumber: 11, matchId: 'bm_squad_top_30', matchType: 'Squad', startMinutesIst: 960, durationMinutes: 45, gapAfterMinutes: 15 },
-  { slotNumber: 12, matchId: 'bm_squad_top_60', matchType: 'Squad', startMinutesIst: 1020, durationMinutes: 45, gapAfterMinutes: 15 },
-  // 3. Lone Wolf (6:00 PM – 9:45 PM IST)
-  { slotNumber: 13, matchId: 'lw_1v1_30', matchType: '1v1', startMinutesIst: 1080, durationMinutes: 45, gapAfterMinutes: 15 },
-  { slotNumber: 14, matchId: 'lw_1v1_60', matchType: '1v1', startMinutesIst: 1140, durationMinutes: 45, gapAfterMinutes: 15 },
-  { slotNumber: 15, matchId: 'lw_2v2_30', matchType: '2v2', startMinutesIst: 1200, durationMinutes: 45, gapAfterMinutes: 15 },
-  { slotNumber: 16, matchId: 'lw_2v2_60', matchType: '2v2', startMinutesIst: 1260, durationMinutes: 45, gapAfterMinutes: 15 },
-  // 4. Clash Squad: Headshot Only (10:00 PM – 10:45 PM IST)
-  { slotNumber: 17, matchId: 'cs_hs_4v4_120', matchType: '4v4', startMinutesIst: 1320, durationMinutes: 45, gapAfterMinutes: 0 },
+  { slotNumber: 1, matchId: 'daily_solo_per_kill', matchType: 'Solo', startMinutesIst: 10 * 60, durationMinutes: 60, gapAfterMinutes: 60 },
+  { slotNumber: 2, matchId: 'daily_duo_per_kill', matchType: 'Duo', startMinutesIst: 12 * 60, durationMinutes: 60, gapAfterMinutes: 60 },
+  { slotNumber: 3, matchId: 'daily_squad_per_kill', matchType: 'Squad', startMinutesIst: 14 * 60, durationMinutes: 60, gapAfterMinutes: 60 },
+  { slotNumber: 4, matchId: 'daily_solo_top_prize', matchType: 'Solo', startMinutesIst: 16 * 60, durationMinutes: 60, gapAfterMinutes: 60 },
+  { slotNumber: 5, matchId: 'daily_duo_top_prize', matchType: 'Duo', startMinutesIst: 18 * 60, durationMinutes: 60, gapAfterMinutes: 60 },
+  { slotNumber: 6, matchId: 'daily_squad_top_prize', matchType: 'Squad', startMinutesIst: 20 * 60, durationMinutes: 60, gapAfterMinutes: 0 },
 ];
 
 export function formatMinutesAsIst12h(minutesFromMidnight: number): string {
@@ -66,9 +60,33 @@ export function getIstDayEpochMs(referenceMs: number, minutesFromMidnightIst: nu
   return istMidnightUtcMs + minutesFromMidnightIst * 60 * 1000;
 }
 
+/**
+ * Returns the next upcoming occurrence of an IST time-of-day (today if still in the future,
+ * or tomorrow if today's slot has already completed/passed by more than `rolloverBufferMs`).
+ */
+export function getNextIstSlotEpochMs(
+  referenceMs: number,
+  minutesFromMidnightIst: number,
+  rolloverBufferMs = 0
+): number {
+  const todayMs = getIstDayEpochMs(referenceMs, minutesFromMidnightIst);
+  if (referenceMs <= todayMs + rolloverBufferMs) {
+    return todayMs;
+  }
+  return todayMs + 24 * 60 * 60 * 1000;
+}
+
+export function getIstDateKey(referenceMs: number): string {
+  const istShifted = new Date(referenceMs + IST_OFFSET_MS);
+  const y = istShifted.getUTCFullYear();
+  const m = String(istShifted.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(istShifted.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 export function validateTimetableSlots(slots: TimetableSlot[]): string | null {
-  if (slots.length === 0) {
-    return 'Timetable must contain at least 1 match slot.';
+  if (slots.length !== REQUIRED_TOTAL_MATCHES) {
+    return `Daily timetable must contain exactly ${REQUIRED_TOTAL_MATCHES} match slots.`;
   }
 
   const counts: Record<MatchType, number> = {
@@ -85,7 +103,7 @@ export function validateTimetableSlots(slots: TimetableSlot[]): string | null {
       counts[slot.matchType] += 1;
     }
 
-    if (!Number.isFinite(slot.startMinutesIst) || slot.startMinutesIst < TOURNAMENT_START_MINUTES_IST) {
+    if (!Number.isFinite(slot.startMinutesIst) || slot.startMinutesIst < 6 * 60) {
       return `Match ${i + 1} cannot start before 6:00 AM IST.`;
     }
     if (
@@ -97,8 +115,8 @@ export function validateTimetableSlots(slots: TimetableSlot[]): string | null {
     }
 
     const endMin = slot.startMinutesIst + slot.durationMinutes;
-    if (endMin > TOURNAMENT_END_MINUTES_IST) {
-      return `Match ${i + 1} finishes at ${formatMinutesAsIst12h(endMin)}, which exceeds the 11:00 PM IST tournament end.`;
+    if (endMin > 23 * 60) {
+      return `Match ${i + 1} finishes at ${formatMinutesAsIst12h(endMin)}, which exceeds 11:00 PM IST.`;
     }
 
     if (i > 0) {
@@ -108,6 +126,10 @@ export function validateTimetableSlots(slots: TimetableSlot[]): string | null {
         return `Match ${i + 1} overlaps with Match ${i}.`;
       }
     }
+  }
+
+  if (counts.Solo !== 2 || counts.Duo !== 2 || counts.Squad !== 2) {
+    return 'Daily schedule must include exactly 2 Solo, 2 Duo, and 2 Squad matches.';
   }
 
   return null;

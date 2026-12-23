@@ -101,7 +101,7 @@ export const BLOG_ARTICLES_META: BlogArticleMeta[] = [
     title: 'Free Fire India Custom Room Tournament Guide',
     seoTitle: 'Free Fire India Custom Room Tournament Guide (IST) | JK ESPORTS',
     description:
-      'Complete Free Fire India custom room tournament guide: 17-match daily IST lineup across Bermuda Classic, Lone Wolf & Clash Squad, 10-minute Room ID unlock & verified payouts.',
+      'Complete Free Fire India custom room tournament guide: 6-match daily IST schedule (Solo, Duo & Squad), 15-minute Room ID unlock & verified payouts.',
     keywords:
       'Free Fire custom room tournament, Free Fire India competitions, Free Fire tournament today, JK ESPORTS custom room',
     publishedIso: '2026-12-03',
@@ -258,7 +258,7 @@ export const SEO_PAGES: Record<string, SeoPageConfig> = {
     path: '/free-fire-india-tournaments',
     title: 'Free Fire India Tournament Schedule & Entry Rules | JK ESPORTS',
     description:
-      'Browse the complete 17-match daily IST Free Fire India lineup on JK ESPORTS. Compare Bermuda Classic (Per Kill & Top Prize), Lone Wolf (1v1/2v2) & Clash Squad Headshot Only (4v4).',
+      'Browse the daily 6-match IST Free Fire India schedule on JK ESPORTS. Join Solo, Duo & Squad rooms across Per Kill and Top Prize formats with automated refunds.',
     keywords:
       'Free Fire tournament schedule IST, Free Fire tournament registration, Free Fire India tournaments hub, Free Fire custom room rules, JK ESPORTS',
     h1: 'Free Fire India Tournament Schedule & Entry Rules',
@@ -405,7 +405,7 @@ export const SEO_PAGES: Record<string, SeoPageConfig> = {
     path: '/how-to-join',
     title: 'Free Fire Tournament Registration India (How to Join) | JK ESPORTS',
     description:
-      'Complete English + Hinglish Free Fire tournament registration guide on JK ESPORTS: Google login, Free Fire UID (Level 30+), ₹ INR wallet & 10-min Room ID unlock.',
+      'Complete English + Hinglish Free Fire tournament registration guide on JK ESPORTS: Google login, Free Fire UID (Level 30+), ₹ INR wallet & 15-min Room ID unlock.',
     keywords:
       'Free Fire tournament registration, Free Fire custom room tournament, Free Fire India tournament, how to join JK ESPORTS',
     h1: 'How to Join Free Fire India Tournaments on JK ESPORTS',
@@ -933,7 +933,7 @@ export function buildRouteJsonLd(
           name: 'How do I join a Free Fire India tournament on JK ESPORTS?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: 'Sign in with Google on JK ESPORTS, save your Free Fire UID (Level 30+ required) and mobile number in Profile, and join any Solo, Duo or Squad custom room with your ₹ INR wallet balance. Room ID and Password unlock 10 minutes before match time (IST).',
+            text: 'Sign in with Google on JK ESPORTS, save your Free Fire UID (Level 30+ required) and mobile number in Profile, and join any Solo, Duo or Squad custom room with your ₹ INR wallet balance. Room ID and Password unlock 15 minutes before match time (IST).',
           },
         },
         {
@@ -941,7 +941,7 @@ export function buildRouteJsonLd(
           name: 'When do Custom Room ID and Password unlock?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: 'Registered players automatically receive the Custom Room ID and Password inside My Matches exactly 10 minutes before the scheduled IST match start.',
+            text: 'Registered players automatically receive the Custom Room ID and Password inside My Matches exactly 15 minutes before the scheduled IST match start.',
           },
         },
         {

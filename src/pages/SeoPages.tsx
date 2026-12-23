@@ -207,8 +207,8 @@ const HUB_DETAILS: Record<
         body: 'Per-Kill matches pay for every verified elimination (₹20/kill on ₹30 entry, ₹40/kill on ₹60 entry), while Top Prize matches award fixed Top 1, Top 2 & Top 3 rank prizes.',
       },
       {
-        title: 'Automatic 10-Min Room Unlock',
-        body: 'Joined players receive the Custom Room ID and Password directly inside My Matches exactly 10 minutes before match start in IST.',
+        title: 'Automatic 15-Min Room Unlock',
+        body: 'Joined players receive the Custom Room ID and Password directly inside My Matches exactly 15 minutes before match start in IST.',
       },
       {
         title: 'Verified ₹ INR Wallet Ledger',
@@ -1162,9 +1162,9 @@ export function HowToJoinPage({
     },
     {
       num: '04',
-      title: 'Unlock Room ID & Password 10 Minutes Early',
-      en: 'Open My Matches 10 minutes before match time in IST to view and copy your Custom Room ID & Password. Join your slot before drop and play fair.',
-      hi: 'Match start hone se theek 10 minute pehle My Matches tab me Room ID aur Password show ho jayega. Lobby me samay par enter karein.',
+      title: 'Unlock Room ID & Password 15 Minutes Early',
+      en: 'Open My Matches 15 minutes before match time in IST to view and copy your Custom Room ID & Password. Join your slot before drop and play fair.',
+      hi: 'Match start hone se theek 15 minute pehle My Matches tab me Room ID aur Password show ho jayega. Lobby me samay par enter karein.',
       icon: Lock,
     },
   ];
@@ -1447,7 +1447,7 @@ export function TrustPolicyPage({
           </p>
           <p className="text-sm text-zinc-400 leading-relaxed">
             Whether you compete from Srinagar, Jammu, Baramulla, Anantnag, or anywhere in India,
-            every JK ESPORTS room enforces verified Level 30+ UIDs, locked 10-minute Room ID
+            every JK ESPORTS room enforces verified Level 30+ UIDs, locked 15-minute Room ID
             reveals, and auditable ₹ INR prize accounting.
           </p>
           <p className="text-xs sm:text-sm text-orange-200/90 bg-orange-500/10 border border-orange-500/25 rounded-xl px-4 py-3">
@@ -1693,7 +1693,7 @@ export function TrustPolicyPage({
           <ul className="space-y-2 text-sm text-zinc-300 list-disc pl-5">
             <li>Joining a room with a Free Fire account below Level 30.</li>
             <li>Entering with an unregistered or mismatched Free Fire UID.</li>
-            <li>Missing match start time after Room ID &amp; Password unlock (10 mins prior).</li>
+            <li>Missing match start time after Room ID &amp; Password unlock (15 mins prior).</li>
             <li>Leaking Room ID/Password, cheating, third-party panels, or Solo teaming.</li>
           </ul>
         </div>

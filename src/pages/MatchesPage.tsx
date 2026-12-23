@@ -5,6 +5,7 @@ import { getTournamentSectionId } from '../lib/burmundaConfig';
 import { BurmundaClassicSection } from '../components/BurmundaClassicSection';
 import { LiveSequenceBanner } from '../components/LiveSequenceBanner';
 import { TimetableSection } from '../components/TimetableSection';
+import { useAuth } from '../context/AuthContext';
 
 interface MatchesPageProps {
   matches: TournamentMatch[];
@@ -21,6 +22,7 @@ export function MatchesPage({
   onJoinClick,
   onNavigate,
 }: MatchesPageProps) {
+  const { settings } = useAuth();
   const [tab, setTab] = useState<'upcoming' | 'today' | 'results'>('upcoming');
   const [modeFilter, setModeFilter] = useState<'All' | MatchType>('All');
   const [rewardFilter, setRewardFilter] = useState<'All' | RewardType>('All');
@@ -73,7 +75,7 @@ export function MatchesPage({
             Tournament Matches
           </h1>
           <p className="text-[11px] text-zinc-400 truncate">
-            Bermuda Classic · Lone Wolf (1v1/2v2) · Clash Squad (4v4)
+            Daily 6-Match Schedule (IST) · Solo, Duo &amp; Squad · Per Kill &amp; Top Prize
           </p>
         </div>
 
@@ -101,6 +103,13 @@ export function MatchesPage({
         </div>
       </div>
 
+      {settings.paidTournamentsEnabled === false && (
+        <div className="rounded-[11px] bg-amber-950/35 border border-amber-500/45 px-3 py-2 text-[11px] text-amber-200">
+          <strong className="text-amber-300">Paid-Entry Matches Paused:</strong>{' '}
+          {settings.complianceNote || 'Paid-entry tournaments are temporarily paused for compliance review.'}
+        </div>
+      )}
+
       <LiveSequenceBanner
         matches={visibleMatches}
         joinedMatchIds={joinedMatchIds}
@@ -112,7 +121,7 @@ export function MatchesPage({
       {/* Compact Horizontal Mode & Type Filter Chips */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
         <div className="flex items-center gap-1 overflow-x-auto jk-scrollbar-none max-w-full">
-          {(['All', 'Solo', 'Duo', 'Squad', '1v1', '2v2', '4v4'] as const).map((mode) => (
+          {(['All', 'Solo', 'Duo', 'Squad'] as const).map((mode) => (
             <button
               key={mode}
               type="button"

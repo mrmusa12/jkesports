@@ -842,7 +842,8 @@ export async function adminSaveMatch(
 ): Promise<string> {
   const matchId = input.id || makeId('match');
   const scheduledTs = Timestamp.fromDate(input.scheduledDate);
-  const unlockTs = Timestamp.fromDate(new Date(input.scheduledDate.getTime() - 10 * 60 * 1000));
+  const unlockTs = Timestamp.fromDate(new Date(input.scheduledDate.getTime() - 15 * 60 * 1000));
+  const joiningDeadlineTs = Timestamp.fromDate(new Date(input.scheduledDate.getTime() - 15 * 60 * 1000));
   const ref = doc(db, 'matches', matchId);
 
   try {
@@ -853,6 +854,7 @@ export async function adminSaveMatch(
         matchType: input.matchType,
         mapName: input.mapName.trim(),
         scheduledAt: scheduledTs,
+        joiningDeadline: joiningDeadlineTs,
         unlockAt: unlockTs,
         entryFee: Math.max(0, Math.round(input.entryFee)),
         prizePool: Math.max(0, Math.round(input.prizePool)),
@@ -869,6 +871,7 @@ export async function adminSaveMatch(
         matchType: input.matchType,
         mapName: input.mapName.trim(),
         scheduledAt: scheduledTs,
+        joiningDeadline: joiningDeadlineTs,
         unlockAt: unlockTs,
         entryFee: Math.max(0, Math.round(input.entryFee)),
         prizePool: Math.max(0, Math.round(input.prizePool)),
@@ -936,7 +939,7 @@ export async function adminPublishRoomCredentials(
           id: nid,
           userId: p.uid,
           title: 'Room Credentials Ready',
-          message: `Room ID & Password published for ${match.title}. Check My Matches 10 minutes before start.`,
+          message: `Room ID & Password published for ${match.title}. Check My Matches 15 minutes before start.`,
           category: 'room',
           isRead: false,
           createdAt: serverTimestamp(),
@@ -1338,7 +1341,7 @@ export async function adminSeedDemoData(adminUser: UserProfile): Promise<{ seede
 
   for (const m of demoMatches) {
     const sched = new Date(now + m.offsetMins * 60 * 1000);
-    const unlock = new Date(sched.getTime() - 10 * 60 * 1000);
+    const unlock = new Date(sched.getTime() - 15 * 60 * 1000);
     batch.set(doc(db, 'matches', m.id), {
       id: m.id,
       title: m.title,

@@ -40,7 +40,7 @@ export const DEFAULT_RULES_TEXT = [
   '1. Free Fire account level 30+ is REQUIRED. Level is verified manually by our room admin inside the custom room before match start.',
   '2. Low-level accounts (below Level 30) or mismatched Free Fire UIDs will be kicked from the room with NO refund.',
   '3. Hacking, scripts, third-party panels, emulator bypass, or teaming in Solo matches results in a permanent JK ESPORTS ban with zero refund.',
-  '4. Room ID and Password unlock automatically exactly 10 minutes before the scheduled match time (IST). Join the custom room promptly.',
+  '4. Room ID and Password unlock automatically exactly 15 minutes before the scheduled match time (IST). Join the custom room promptly.',
   '5. Do not share the Room ID or Password with non-registered players. Slot leaks will lead to disqualification.',
   '6. Match results and prize payouts are verified and credited directly to your ₹ wallet within 15–30 minutes after Booyah.',
 ].join('\n\n');
@@ -52,9 +52,9 @@ export const DEFAULT_SETTINGS = {
   whatsappUrl: WHATSAPP_SUPPORT_URL,
   telegramUrl: 'https://t.me/jkesportsindia',
   supportEmail: 'support@jkesports.in',
-  dailyScheduleNote: 'Bermuda Classic (Per Kill & Top Prize), Lone Wolf (1v1 & 2v2), and Clash Squad Headshot Only (4v4). Entry fees are per player.',
-  prizeTemplates: 'Bermuda Per Kill: ₹20/kill (₹30) or ₹40/kill (₹60) | Bermuda Top Prize: ₹1,000 (₹30) or ₹2,000 (₹60) | Lone Wolf: ₹50/player (₹30) or ₹100/player (₹60) | Clash Squad 4v4: ₹750 winning squad (₹120/player)',
-  heroNotice: 'BERMUDA CLASSIC · LONE WOLF · CLASH SQUAD HEADSHOT ONLY · 100% ₹ INR Payouts',
+  dailyScheduleNote: '6 daily IST matches (10 AM–8 PM IST): Solo, Duo & Squad across Per Kill & Top Prize formats. Entry fees are per player.',
+  prizeTemplates: 'Daily Per Kill (10 AM, 12 PM, 2 PM IST): ₹20/kill (₹30 entry) | Daily Top Prize (4 PM, 6 PM, 8 PM IST): ₹1,000 Top Prize (₹30 entry)',
+  heroNotice: '6 DAILY IST MATCHES (10 AM–8 PM IST) · SOLO · DUO · SQUAD · PER KILL & TOP PRIZE · 100% ₹ INR Payouts',
   modeArtwork: {} as NonNullable<PlatformSettings['modeArtwork']>,
 };
 

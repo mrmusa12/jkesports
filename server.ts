@@ -19,13 +19,25 @@ import {
 } from './src/lib/timetableConfig.ts';
 import {
   buildNextSequenceCycleRecords,
+  DEFAULT_JOINING_DEADLINE_LEAD_MS,
   EXTRA_JOINING_WINDOW_MS,
   findNextEligibleMatchId,
+  getEffectiveJoiningDeadlineMs,
+  getEffectiveRoomReleaseMs,
   reconcileSequentialLocks,
+  ROOM_RELEASE_LEAD_MS,
   sortChronologicalIds,
   type MatchRegistrationStatus,
   type SequentialMatchLike,
 } from './src/lib/sequentialEngine.ts';
+import {
+  archiveOldAndInitializeSixDaily,
+  buildSixDailyMatches,
+  canUserAccessRoomCredentials,
+  processRefundsForMatch,
+  runTournamentAutomationSweep,
+  type StoredRoomSecretEntry,
+} from './src/lib/tournamentAutomation.ts';
 import {
   buildCrawlerPreRenderHtml,
   buildRobotsTxt,
@@ -55,8 +67,11 @@ import {
   type DepositSettlementState,
 } from './src/lib/upiDepositConfig.ts';
 import type {
+  AutomationJobLog,
   MatchType,
   PrizeDisplayMode,
+  RefundRecord,
+  RefundStatus,
   RewardType,
   TimetableSlot,
   TournamentGroup,
@@ -231,6 +246,7 @@ export interface ServerStoredMatch extends SequentialMatchLike {
   winnersSummary: string;
   isSpecialEvent: boolean;
   archivedReason?: string;
+  archivedAtMs?: number;
   customImageUrl?: string;
 }
 
@@ -248,13 +264,22 @@ export interface ServerStoredParticipant {
   entryFee: number;
   totalPaid: number;
   paymentStatus: 'paid' | 'refunded';
+  refundStatus?: RefundStatus;
+  refundTransactionId?: string;
+  refundedAtMs?: number;
   joinedAtMs: number;
 }
 
 interface ServerTournamentState {
   version: number;
   matches: ServerStoredMatch[];
+  archivedMatches: ServerStoredMatch[];
   participants: ServerStoredParticipant[];
+  roomSecrets: Record<string, StoredRoomSecretEntry>;
+  refundRecords: RefundRecord[];
+  automationJobs: AutomationJobLog[];
+  paidTournamentsEnabled: boolean;
+  complianceNote: string;
   updatedAtMs: number;
 }
 
@@ -343,6 +368,7 @@ interface ServerTransactionRecord {
   status: 'pending' | 'completed' | 'rejected';
   description: string;
   referenceId?: string;
+  idempotencyKey?: string;
   createdAtMs: number;
 }
 
@@ -576,124 +602,72 @@ function buildInitialServerMatches(
   now: number,
   timetable: TimetableSlot[] = DEFAULT_TIMETABLE_SLOTS
 ): ServerStoredMatch[] {
-  const slotByMatchId = new Map(timetable.map((s) => [s.matchId, s]));
-  const raw: ServerStoredMatch[] = BURMUNDA_PRESETS.map((preset, idx) => {
-    const slot = slotByMatchId.get(preset.id) || timetable[idx] || DEFAULT_TIMETABLE_SLOTS[idx];
-    const schedMs = slot ? getIstDayEpochMs(now, slot.startMinutesIst) : now + idx * 3600_000;
-    return {
-      id: preset.id,
-      title: preset.title,
-      tournamentGroup: preset.tournamentGroup,
-      matchType: preset.matchType,
-      rewardType: preset.rewardType,
-      prizeMode: preset.prizeMode,
-      winnerPerPlayer: preset.winnerPerPlayer,
-      rulesNote: preset.rulesNote,
-      mapName: preset.mapName,
-      scheduledAtMs: schedMs,
-      unlockAtMs: schedMs - 10 * 60 * 1000,
-      extraWindowEndMs: schedMs + EXTRA_JOINING_WINDOW_MS,
-      entryFee: preset.entryFee,
-      perKillReward: preset.perKillReward,
-      fixedPrizes: { ...preset.fixedPrizes },
-      playersPerTeam: preset.playersPerTeam,
-      maxSlotsPerUser: preset.maxSlotsPerUser,
-      prizePool: preset.prizePool,
-      prizeBreakdown: preset.prizeBreakdown,
-      maxSlots: preset.maxSlots,
-      slotsFilled: 0,
-      totalCollected: 0,
-      totalPayout: 0,
-      status: 'upcoming',
-      registrationStatus: idx === 0 ? 'open' : 'locked',
-      sequenceOrder: idx + 1,
-      cycleNumber: 1,
-      recoveryResolved: false,
-      unlockedAtMs: idx === 0 ? now : undefined,
-      hasRoomCredentials: false,
-      winnersSummary: '',
-      isSpecialEvent: false,
-      createdAtMs: now,
-      updatedAtMs: now,
-    };
-  });
-  return reconcileSequentialLocks(raw, { now });
+  return buildSixDailyMatches(now, timetable, { useNextUpcomingOccurrence: true }) as ServerStoredMatch[];
 }
 
 function readTournamentState(): ServerTournamentState {
   const now = Date.now();
   try {
     if (fs.existsSync(TOURNAMENT_FILE)) {
-      const parsed = JSON.parse(fs.readFileSync(TOURNAMENT_FILE, 'utf8')) as ServerTournamentState;
+      const parsed = JSON.parse(fs.readFileSync(TOURNAMENT_FILE, 'utf8')) as Partial<ServerTournamentState>;
       const participants = Array.isArray(parsed.participants) ? parsed.participants : [];
-      if (Array.isArray(parsed.matches) && parsed.matches.length > 0) {
-        if ((parsed.version || 0) < 3) {
-          const bookedIds = new Set(participants.map((p) => p.matchId));
-          const preservedLegacy: ServerStoredMatch[] = [];
-          for (const m of parsed.matches) {
-            if (ACTIVE_PRESET_IDS.has(m.id)) {
-              preservedLegacy.push(m);
-              continue;
-            }
-            const hasActivity =
-              bookedIds.has(m.id) ||
-              (m.slotsFilled || 0) > 0 ||
-              (m.totalCollected || 0) > 0 ||
-              (m.totalPayout || 0) > 0 ||
-              m.status === 'live' ||
-              m.status === 'completed';
-            if (hasActivity) {
-              preservedLegacy.push({
-                ...m,
-                isHidden: true,
-                archivedReason:
-                  'Archived legacy match — bookings and payment history preserved.',
-                updatedAtMs: now,
-              });
-            }
-          }
-          const seededNew = buildInitialServerMatches(now, DEFAULT_TIMETABLE_SLOTS);
-          const existingNewIds = new Set(preservedLegacy.map((m) => m.id));
-          const upgraded: ServerTournamentState = {
-            version: 3,
-            matches: reconcileSequentialLocks(
-              [
-                ...preservedLegacy,
-                ...seededNew.filter((sm) => !existingNewIds.has(sm.id)),
-              ],
-              { now }
-            ),
-            participants,
-            updatedAtMs: now,
-          };
-          writeTournamentState(upgraded);
-          return upgraded;
-        }
+      const existingMatches = Array.isArray(parsed.matches) ? parsed.matches : [];
+      const existingArchived = Array.isArray(parsed.archivedMatches) ? parsed.archivedMatches : [];
+      const roomSecrets: Record<string, StoredRoomSecretEntry> =
+        parsed.roomSecrets && typeof parsed.roomSecrets === 'object' ? parsed.roomSecrets : {};
+      const refundRecords = Array.isArray(parsed.refundRecords) ? parsed.refundRecords : [];
+      const automationJobs = Array.isArray(parsed.automationJobs) ? parsed.automationJobs : [];
+      const paidTournamentsEnabled =
+        typeof parsed.paidTournamentsEnabled === 'boolean' ? parsed.paidTournamentsEnabled : true;
+      const complianceNote =
+        typeof parsed.complianceNote === 'string'
+          ? parsed.complianceNote
+          : 'Confirm regional eligibility before operating paid-entry cash-prize tournaments.';
 
-        const presetById = new Map(BURMUNDA_PRESETS.map((p, idx) => [p.id, { preset: p, idx }]));
-        const normalizedMatches = parsed.matches.map((m, idx) => {
-          const matchPreset = presetById.get(m.id);
-          const inferredSeq =
-            typeof m.sequenceOrder === 'number' && Number.isFinite(m.sequenceOrder)
-              ? m.sequenceOrder
-              : matchPreset !== undefined
-              ? matchPreset.idx + 1
-              : idx + 1;
-          const inferredCycle =
-            typeof m.cycleNumber === 'number' && Number.isFinite(m.cycleNumber)
-              ? m.cycleNumber
-              : 1;
-          return {
-            ...m,
-            sequenceOrder: inferredSeq,
-            cycleNumber: inferredCycle,
-          };
+      if ((parsed.version || 0) < 4 || existingMatches.some((m) => !ACTIVE_PRESET_IDS.has(m.id))) {
+        const migrated = archiveOldAndInitializeSixDaily({
+          existingMatches: existingMatches as ServerStoredMatch[],
+          existingArchived: existingArchived as ServerStoredMatch[],
+          now,
+          timetable: DEFAULT_TIMETABLE_SLOTS,
         });
-
-        return {
-          version: 3,
-          matches: reconcileSequentialLocks(normalizedMatches, { now }),
+        const jobs: AutomationJobLog[] = [...automationJobs];
+        if (migrated.newlyArchivedCount > 0 || migrated.newlyInitializedCount > 0) {
+          jobs.unshift({
+            id: makeServerId('job'),
+            jobType: 'archive_migration',
+            status: 'succeeded',
+            message: `Archived ${migrated.newlyArchivedCount} old/legacy match(es); initialized ${migrated.newlyInitializedCount} daily match(es). All user, wallet & financial records preserved.`,
+            executedAtMs: now,
+          });
+        }
+        const upgraded: ServerTournamentState = {
+          version: 4,
+          matches: migrated.activeMatches,
+          archivedMatches: migrated.archivedMatches,
           participants,
+          roomSecrets,
+          refundRecords,
+          automationJobs: jobs.slice(0, 500),
+          paidTournamentsEnabled,
+          complianceNote,
+          updatedAtMs: now,
+        };
+        writeTournamentState(upgraded);
+        return upgraded;
+      }
+
+      if (existingMatches.length > 0) {
+        return {
+          version: 4,
+          matches: sortChronologicalIds(reconcileSequentialLocks(existingMatches, { now })),
+          archivedMatches: existingArchived,
+          participants,
+          roomSecrets,
+          refundRecords,
+          automationJobs,
+          paidTournamentsEnabled,
+          complianceNote,
           updatedAtMs: parsed.updatedAtMs || now,
         };
       }
@@ -702,9 +676,15 @@ function readTournamentState(): ServerTournamentState {
     // Re-seed safely if file unreadable
   }
   const initial: ServerTournamentState = {
-    version: 3,
+    version: 4,
     matches: buildInitialServerMatches(now),
+    archivedMatches: [],
     participants: [],
+    roomSecrets: {},
+    refundRecords: [],
+    automationJobs: [],
+    paidTournamentsEnabled: true,
+    complianceNote: 'Confirm regional eligibility before operating paid-entry cash-prize tournaments.',
     updatedAtMs: now,
   };
   writeTournamentState(initial);
@@ -2289,6 +2269,7 @@ async function startServer() {
   app.get('/api/settings/public', async (_req, res) => {
     const merchantCfg = getMerchantUpiServerConfig();
     const fin = await withFinanceLock(() => readFinanceState());
+    const tState = await withTournamentLock(() => readTournamentState());
     res.json({
       minDepositInr: Math.max(MIN_DEPOSIT_INR, Math.min(MAX_DEPOSIT_INR, fin.minDepositInr)),
       maxDepositInr: MAX_DEPOSIT_INR,
@@ -2296,6 +2277,8 @@ async function startServer() {
       merchantUpiName: merchantCfg.merchantName,
       whatsappSupportPhone: merchantCfg.whatsappPhone,
       paymentGatewaysEnabled: false,
+      paidTournamentsEnabled: tState.paidTournamentsEnabled,
+      complianceNote: tState.complianceNote,
     });
   });
 
@@ -2318,13 +2301,41 @@ async function startServer() {
         paymentGatewaysEnabled: false,
       };
     });
+    let paidTournamentsEnabled = true;
+    let complianceNote = '';
+    const complianceUpdated = await withTournamentLock(() => {
+      const tState = readTournamentState();
+      let changed = false;
+      if (typeof req.body?.paidTournamentsEnabled === 'boolean') {
+        tState.paidTournamentsEnabled = req.body.paidTournamentsEnabled;
+        changed = true;
+      }
+      if (typeof req.body?.complianceNote === 'string') {
+        tState.complianceNote = req.body.complianceNote.trim().slice(0, 400);
+        changed = true;
+      }
+      if (changed) {
+        tState.updatedAtMs = Date.now();
+        writeTournamentState(tState);
+      }
+      paidTournamentsEnabled = tState.paidTournamentsEnabled;
+      complianceNote = tState.complianceNote;
+      return changed;
+    });
     await appendAuditLog({
       actorUid: admin.email,
       actorRole: 'admin',
       action: 'SETTINGS_UPDATED',
-      details: `minDeposit=₹${updated.minDepositInr}`,
+      details: `minDeposit=₹${updated.minDepositInr}, paidTournamentsEnabled=${paidTournamentsEnabled}${complianceUpdated ? ' (compliance updated)' : ''}`,
     });
-    res.json(updated);
+    if (complianceUpdated) {
+      broadcastTournamentUpdate('compliance_settings_updated');
+    }
+    res.json({
+      ...updated,
+      paidTournamentsEnabled,
+      complianceNote,
+    });
   });
 
   app.get('/api/deposits', async (req, res) => {
@@ -4176,20 +4187,388 @@ async function startServer() {
     });
   });
 
+  async function executeAutomationSweep(reason: 'boot_catchup' | 'interval' | 'manual') {
+    const outcome = await withUsersLock(async () =>
+      withFinanceLock(async () =>
+        withTournamentLock(() => {
+          const now = Date.now();
+          const state = readTournamentState();
+          const uState = readUsersState();
+          const fin = readFinanceState();
+
+          const res = runTournamentAutomationSweep({
+            matches: state.matches,
+            participants: state.participants,
+            users: uState.users,
+            transactions: fin.transactions,
+            refundRecords: state.refundRecords,
+            roomSecrets: state.roomSecrets,
+            jobLogs: state.automationJobs,
+            now,
+            reason,
+            makeTxId: () => makeServerId('tx'),
+            makeRefundId: () => makeServerId('refd'),
+            makeJobId: () => makeServerId('job'),
+          });
+
+          if (res.usersChanged) {
+            uState.updatedAtMs = now;
+            writeUsersState(uState);
+          }
+          if (res.financeChanged) {
+            fin.updatedAtMs = now;
+            writeFinanceState(fin);
+          }
+          if (
+            res.matchesChanged ||
+            res.cancelledMatchIds.length > 0 ||
+            res.releasedMatchIds.length > 0 ||
+            res.missingCredentialMatchIds.length > 0 ||
+            res.confirmedMatchIds.length > 0
+          ) {
+            state.updatedAtMs = now;
+            writeTournamentState(state);
+          }
+          return res;
+        })
+      )
+    );
+
+    for (const n of outcome.notifications) {
+      await pushServerNotification(n);
+    }
+    if (
+      outcome.cancelledMatchIds.length > 0 ||
+      outcome.releasedMatchIds.length > 0 ||
+      outcome.confirmedMatchIds.length > 0 ||
+      outcome.matchesChanged
+    ) {
+      broadcastTournamentUpdate(`automation_${reason}`);
+    }
+    return outcome;
+  }
+
   app.get('/api/tournaments', async (req, res) => {
     const wantsHidden = req.query.includeHidden === '1';
     const authHeader = req.headers.authorization || '';
     const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
     const isAdminReq = wantsHidden && Boolean(bearer && verifyAdminToken(bearer));
-    const state = await withTournamentLock(() => {
-      const cur = readTournamentState();
-      return cur;
-    });
-    const list = isAdminReq ? state.matches : state.matches.filter((m) => !m.isHidden);
+    const state = await withTournamentLock(() => readTournamentState());
+    const activeOnly = state.matches.filter((m) => ACTIVE_PRESET_IDS.has(m.id) && !m.isHidden);
+    const list = isAdminReq ? [...activeOnly, ...state.archivedMatches] : activeOnly;
     res.json({
       matches: sortChronologicalIds(list),
+      paidTournamentsEnabled: state.paidTournamentsEnabled,
+      complianceNote: state.complianceNote,
       serverTimeMs: Date.now(),
     });
+  });
+
+  app.get('/api/tournaments/:id/room-credentials', async (req, res) => {
+    const authHeader = req.headers.authorization || '';
+    const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const verified = bearer ? await verifyFirebaseIdToken(bearer) : null;
+    if (!verified) {
+      res.status(401).json({
+        error: 'Valid sign-in is required to view custom room credentials.',
+        code: 'AUTH_REQUIRED',
+      });
+      return;
+    }
+
+    const matchId = req.params.id;
+    const access = await withTournamentLock(() => {
+      const now = Date.now();
+      const state = readTournamentState();
+      const match = state.matches.find((m) => m.id === matchId);
+      const participant = state.participants.find(
+        (p) => p.matchId === matchId && p.uid === verified.uid && p.paymentStatus === 'paid'
+      );
+      const secret = state.roomSecrets[matchId];
+      const check = canUserAccessRoomCredentials({ match, participant, secret, now });
+      if (!check.allowed) {
+        return { status: check.status, body: { error: check.reason, code: check.code, unlockAtMs: check.unlockAtMs } };
+      }
+      return {
+        status: 200,
+        body: {
+          roomId: secret.roomId,
+          roomPassword: secret.roomPassword,
+          updatedAtMs: secret.updatedAtMs,
+          releasedAtMs: match?.roomCredentialsReleasedAtMs || check.unlockAtMs || now,
+        },
+      };
+    });
+
+    res.status(access.status).json(access.body);
+  });
+
+  app.post('/api/tournaments/:id/room-credentials', async (req, res) => {
+    const admin = requireAdminAuth(req, res);
+    if (!admin) return;
+    const matchId = req.params.id;
+    const roomId = typeof req.body?.roomId === 'string' ? req.body.roomId.trim().slice(0, 64) : '';
+    const roomPassword =
+      typeof req.body?.roomPassword === 'string' ? req.body.roomPassword.trim().slice(0, 64) : '';
+    if (!roomId || !roomPassword) {
+      res.status(400).json({ error: 'Both Room ID and Room Password are required.' });
+      return;
+    }
+
+    const saved = await withTournamentLock(() => {
+      const now = Date.now();
+      const state = readTournamentState();
+      const mIdx = state.matches.findIndex((m) => m.id === matchId);
+      if (mIdx === -1) {
+        return { status: 404, body: { error: 'Tournament match not found.' }, matchTitle: '' };
+      }
+      state.roomSecrets[matchId] = {
+        roomId,
+        roomPassword,
+        updatedAtMs: now,
+        updatedBy: admin.email,
+      };
+      state.matches[mIdx].hasRoomCredentials = true;
+      state.matches[mIdx].roomMissingAlertSent = false;
+      state.matches[mIdx].updatedAtMs = now;
+      state.updatedAtMs = now;
+      writeTournamentState(state);
+      return {
+        status: 200,
+        body: { ok: true, matchId, hasRoomCredentials: true, updatedAtMs: now },
+        matchTitle: state.matches[mIdx].title,
+      };
+    });
+
+    if (saved.status === 200) {
+      await appendAuditLog({
+        actorUid: admin.email,
+        actorRole: 'admin',
+        action: 'ROOM_CREDENTIALS_SAVED',
+        targetId: matchId,
+        details: `Saved private room credentials for ${saved.matchTitle} (will auto-release to confirmed players 15 min before start).`,
+      });
+      // Immediately release if already inside 15-minute window for a confirmed match
+      await executeAutomationSweep('manual');
+      broadcastTournamentUpdate('room_credentials_saved', matchId);
+    }
+
+    res.status(saved.status).json(saved.body);
+  });
+
+  app.get('/api/admin/tournaments/overview', async (req, res) => {
+    if (!requireAdminAuth(req, res)) return;
+    const data = await withTournamentLock(() => {
+      const now = Date.now();
+      const state = readTournamentState();
+      const activeMatches = sortChronologicalIds(
+        state.matches.filter((m) => ACTIVE_PRESET_IDS.has(m.id) && !m.isHidden)
+      );
+      const missingCredentialMatchIds = activeMatches
+        .filter((m) => {
+          const confirmed =
+            m.lifecycleStatus === 'CONFIRMED' ||
+            m.lifecycleStatus === 'ROOM_DETAILS_RELEASED' ||
+            Boolean(m.confirmedAtMs) ||
+            m.slotsFilled >= m.maxSlots;
+          const releaseMs = getEffectiveRoomReleaseMs(m.scheduledAtMs);
+          const secret = state.roomSecrets[m.id];
+          return (
+            confirmed &&
+            m.status !== 'cancelled' &&
+            m.status !== 'completed' &&
+            now >= releaseMs &&
+            (!secret || !secret.roomId?.trim() || !secret.roomPassword?.trim())
+          );
+        })
+        .map((m) => m.id);
+
+      return {
+        activeMatches,
+        archivedMatches: state.archivedMatches,
+        refundRecords: state.refundRecords.slice(0, 200),
+        automationJobs: state.automationJobs.slice(0, 120),
+        missingCredentialMatchIds,
+        paidTournamentsEnabled: state.paidTournamentsEnabled,
+        complianceNote: state.complianceNote,
+        roomCredentialsByMatch: state.roomSecrets,
+        serverTimeMs: now,
+      };
+    });
+    res.json(data);
+  });
+
+  app.post('/api/admin/tournaments/run-automation', async (req, res) => {
+    const admin = requireAdminAuth(req, res);
+    if (!admin) return;
+    const outcome = await executeAutomationSweep('manual');
+    await appendAuditLog({
+      actorUid: admin.email,
+      actorRole: 'admin',
+      action: 'AUTOMATION_SWEEP_MANUAL',
+      details: `cancelled=${outcome.cancelledMatchIds.length}, released=${outcome.releasedMatchIds.length}, missingCreds=${outcome.missingCredentialMatchIds.length}, confirmed=${outcome.confirmedMatchIds.length}`,
+    });
+    res.json({ ok: true, ...outcome });
+  });
+
+  app.post('/api/admin/tournaments/archive-and-reset', async (req, res) => {
+    const admin = requireAdminAuth(req, res);
+    if (!admin) return;
+    const outcome = await withTournamentLock(() => {
+      const now = Date.now();
+      const state = readTournamentState();
+      const migrated = archiveOldAndInitializeSixDaily({
+        existingMatches: state.matches,
+        existingArchived: state.archivedMatches,
+        now,
+        timetable: DEFAULT_TIMETABLE_SLOTS,
+      });
+      state.matches = migrated.activeMatches;
+      state.archivedMatches = migrated.archivedMatches;
+      state.automationJobs.unshift({
+        id: makeServerId('job'),
+        jobType: 'archive_migration',
+        status: 'succeeded',
+        message: `Admin archive sync: archived=${migrated.newlyArchivedCount}, initialized=${migrated.newlyInitializedCount}`,
+        executedAtMs: now,
+      });
+      state.updatedAtMs = now;
+      writeTournamentState(state);
+      return {
+        newlyArchivedCount: migrated.newlyArchivedCount,
+        newlyInitializedCount: migrated.newlyInitializedCount,
+        activeCount: state.matches.length,
+        archivedCount: state.archivedMatches.length,
+      };
+    });
+    await appendAuditLog({
+      actorUid: admin.email,
+      actorRole: 'admin',
+      action: 'ARCHIVE_OLD_MATCHES',
+      details: JSON.stringify(outcome),
+    });
+    broadcastTournamentUpdate('archive_sync');
+    res.json({ ok: true, ...outcome });
+  });
+
+  app.post('/api/admin/tournaments/:id/retry-refunds', async (req, res) => {
+    const admin = requireAdminAuth(req, res);
+    if (!admin) return;
+    const matchId = req.params.id;
+    const result = await withUsersLock(async () =>
+      withFinanceLock(async () =>
+        withTournamentLock(() => {
+          const now = Date.now();
+          const state = readTournamentState();
+          const uState = readUsersState();
+          const fin = readFinanceState();
+          const match = state.matches.find((m) => m.id === matchId);
+          if (!match) {
+            return { status: 404, body: { error: 'Match not found.' }, notifications: [] };
+          }
+          const notifications: Array<{
+            userId: string;
+            title: string;
+            message: string;
+            category: 'match' | 'wallet' | 'room' | 'system';
+          }> = [];
+          const resRefund = processRefundsForMatch({
+            match,
+            participants: state.participants,
+            users: uState.users,
+            transactions: fin.transactions,
+            refundRecords: state.refundRecords,
+            reason: match.cancellationReason || 'Admin retry of failed refunds',
+            now,
+            makeTxId: () => makeServerId('tx'),
+            makeRefundId: () => makeServerId('refd'),
+            notifications,
+            jobLogs: state.automationJobs,
+            makeJobId: () => makeServerId('job'),
+            onlyRetryFailed: true,
+          });
+          if (resRefund.mutatedUsers) {
+            uState.updatedAtMs = now;
+            writeUsersState(uState);
+          }
+          if (resRefund.mutatedFinance) {
+            fin.updatedAtMs = now;
+            writeFinanceState(fin);
+          }
+          state.updatedAtMs = now;
+          writeTournamentState(state);
+          return {
+            status: 200,
+            body: { ok: true, ...resRefund, matchLifecycle: match.lifecycleStatus, refundStatus: match.refundStatus },
+            notifications,
+          };
+        })
+      )
+    );
+    if (result.status === 200) {
+      for (const n of result.notifications) {
+        await pushServerNotification(n);
+      }
+      await appendAuditLog({
+        actorUid: admin.email,
+        actorRole: 'admin',
+        action: 'RETRY_FAILED_REFUNDS',
+        targetId: matchId,
+        details: JSON.stringify(result.body),
+      });
+      broadcastTournamentUpdate('refund_retried', matchId);
+    }
+    res.status(result.status).json(result.body);
+  });
+
+  app.post('/api/admin/tournaments/:id/confirm', async (req, res) => {
+    const admin = requireAdminAuth(req, res);
+    if (!admin) return;
+    const matchId = req.params.id;
+    const outcome = await withTournamentLock(() => {
+      const now = Date.now();
+      const state = readTournamentState();
+      const match = state.matches.find((m) => m.id === matchId);
+      if (!match) return { status: 404, body: { error: 'Match not found.' }, notifs: [] as Array<{ userId: string; title: string; message: string; category: 'match' | 'wallet' | 'room' | 'system' }> };
+      if (match.status === 'cancelled' || match.status === 'completed') {
+        return { status: 400, body: { error: 'Cannot confirm a cancelled or completed match.' }, notifs: [] };
+      }
+      match.confirmedAtMs = match.confirmedAtMs || now;
+      match.lifecycleStatus =
+        match.roomCredentialsReleased && now >= getEffectiveRoomReleaseMs(match.scheduledAtMs)
+          ? 'ROOM_DETAILS_RELEASED'
+          : 'CONFIRMED';
+      match.registrationStatus = 'full';
+      match.updatedAtMs = now;
+      state.updatedAtMs = now;
+      writeTournamentState(state);
+
+      const notifs = state.participants
+        .filter((p) => p.matchId === match.id && p.paymentStatus === 'paid')
+        .map((p) => ({
+          userId: p.uid,
+          title: `Match Confirmed: ${match.title}`,
+          message: `Your match has been confirmed by admin! Room ID & Password unlock 15 minutes before start.`,
+          category: 'match' as const,
+        }));
+      return { status: 200, body: { ok: true, match }, notifs };
+    });
+
+    if (outcome.status === 200) {
+      for (const n of outcome.notifs) {
+        await pushServerNotification(n);
+      }
+      await appendAuditLog({
+        actorUid: admin.email,
+        actorRole: 'admin',
+        action: 'MATCH_CONFIRMED_ADMIN',
+        targetId: matchId,
+        details: `Manually confirmed match ${matchId}`,
+      });
+      await executeAutomationSweep('manual');
+      broadcastTournamentUpdate('match_confirmed', matchId);
+    }
+    res.status(outcome.status).json(outcome.body);
   });
 
   app.post('/api/tournaments/join', async (req, res) => {
@@ -4243,11 +4622,11 @@ async function startServer() {
             };
           }
 
-          const mIdx = state.matches.findIndex((m) => m.id === matchId);
+          const mIdx = state.matches.findIndex((m) => m.id === matchId && ACTIVE_PRESET_IDS.has(m.id));
           if (mIdx === -1) {
             return {
               status: 404,
-              body: { error: 'Tournament match not found.' },
+              body: { error: 'Tournament match not found in active daily schedule.' },
               notifs: [],
               becameFull: false,
               fullMatchTitle: '',
@@ -4257,7 +4636,26 @@ async function startServer() {
           }
 
           const curMatch = state.matches[mIdx];
-          const regStatus: MatchRegistrationStatus = curMatch.registrationStatus || 'locked';
+
+          // Compliance gate for paid-entry cash-prize tournaments
+          if (curMatch.entryFee > 0 && !state.paidTournamentsEnabled) {
+            return {
+              status: 403,
+              body: {
+                error:
+                  'Paid-entry tournaments are currently paused pending regional compliance verification.',
+                code: 'PAID_TOURNAMENTS_PAUSED',
+              },
+              notifs: [],
+              becameFull: false,
+              fullMatchTitle: '',
+              fullMatchId: '',
+              slotsDisplay: '',
+            };
+          }
+
+          const regStatus: MatchRegistrationStatus = curMatch.registrationStatus || 'open';
+          const deadlineMs = getEffectiveJoiningDeadlineMs(curMatch);
 
           if (curMatch.status === 'cancelled' || regStatus === 'cancelled') {
             return {
@@ -4292,13 +4690,10 @@ async function startServer() {
               slotsDisplay: '',
             };
           }
-          if (regStatus === 'locked') {
+          if (now >= deadlineMs) {
             return {
-              status: 403,
-              body: {
-                error:
-                  'Tournament is locked (Upcoming). Complete the currently active tournament first.',
-              },
+              status: 409,
+              body: { error: 'Joining deadline has passed for this match.' },
               notifs: [],
               becameFull: false,
               fullMatchTitle: '',
@@ -4328,10 +4723,10 @@ async function startServer() {
               slotsDisplay: '',
             };
           }
-          if (regStatus === 'full' || curMatch.slotsFilled >= curMatch.maxSlots) {
+          if (regStatus === 'full' || curMatch.slotsFilled >= curMatch.maxSlots || curMatch.confirmedAtMs) {
             return {
               status: 409,
-              body: { error: 'All slots in this tournament are FULL.' },
+              body: { error: 'All slots in this tournament are FULL / CONFIRMED.' },
               notifs: [],
               becameFull: false,
               fullMatchTitle: '',
@@ -4438,6 +4833,8 @@ async function startServer() {
           let becameFull = false;
           if (curMatch.slotsFilled >= curMatch.maxSlots) {
             curMatch.registrationStatus = 'full';
+            curMatch.lifecycleStatus = 'CONFIRMED';
+            curMatch.confirmedAtMs = now;
             becameFull = true;
           }
 
@@ -4458,11 +4855,7 @@ async function startServer() {
             joinedAtMs: now,
           };
           state.participants.unshift(participant);
-          // Hold queue when FULL — do NOT unlock next match until Admin marks COMPLETED
-          state.matches = reconcileSequentialLocks(state.matches, {
-            now,
-            allowAutoUnlock: false,
-          });
+          state.matches = sortChronologicalIds(reconcileSequentialLocks(state.matches, { now }));
           state.updatedAtMs = now;
           writeTournamentState(state);
 
@@ -4611,17 +5004,19 @@ async function startServer() {
         const mIdx = state.matches.findIndex((m) => m.id === slot.matchId);
         if (mIdx !== -1 && state.matches[mIdx].status === 'upcoming') {
           const schedMs = getIstDayEpochMs(now, slot.startMinutesIst);
+          const deadlineMs = schedMs - DEFAULT_JOINING_DEADLINE_LEAD_MS;
           state.matches[mIdx].scheduledAtMs = schedMs;
-          state.matches[mIdx].unlockAtMs = schedMs - 10 * 60 * 1000;
-          state.matches[mIdx].extraWindowEndMs = schedMs + EXTRA_JOINING_WINDOW_MS;
+          state.matches[mIdx].joiningDeadlineMs = deadlineMs;
+          state.matches[mIdx].unlockAtMs = schedMs - ROOM_RELEASE_LEAD_MS;
+          state.matches[mIdx].extraWindowEndMs = deadlineMs;
           state.matches[mIdx].sequenceOrder = slot.slotNumber;
           state.matches[mIdx].updatedAtMs = now;
         }
       }
-      state.matches = reconcileSequentialLocks(state.matches, { now });
+      state.matches = sortChronologicalIds(reconcileSequentialLocks(state.matches, { now }));
       state.updatedAtMs = now;
       writeTournamentState(state);
-      return sortChronologicalIds(state.matches);
+      return state.matches;
     });
     broadcastTournamentUpdate('timetable_synced');
     res.json({ matches: result });
@@ -4642,6 +5037,11 @@ async function startServer() {
       const rewardType: RewardType = input.rewardType === 'per_kill' ? 'per_kill' : 'top_prize';
       const teamRules = MODE_TEAM_RULES[matchType];
       const schedMs = Number(input.scheduledAtMs) || now + 3600_000;
+      const customDeadlineMs = Number(input.joiningDeadlineMs);
+      const joiningDeadlineMs =
+        Number.isFinite(customDeadlineMs) && customDeadlineMs > 0 && customDeadlineMs <= schedMs
+          ? customDeadlineMs
+          : schedMs - DEFAULT_JOINING_DEADLINE_LEAD_MS;
       const validGroups: TournamentGroup[] = [
         'bermuda_per_kill',
         'bermuda_top_prize',
@@ -4654,10 +5054,6 @@ async function startServer() {
         input.tournamentGroup as TournamentGroup
       )
         ? (input.tournamentGroup as TournamentGroup)
-        : matchType === '1v1' || matchType === '2v2'
-        ? 'lone_wolf'
-        : matchType === '4v4'
-        ? 'clash_squad_headshot'
         : rewardType === 'per_kill'
         ? 'bermuda_per_kill'
         : 'bermuda_top_prize';
@@ -4701,8 +5097,9 @@ async function startServer() {
             input.mapName || state.matches[existingIdx].mapName || 'Bermuda Classic'
           ).trim(),
           scheduledAtMs: schedMs,
-          unlockAtMs: schedMs - 10 * 60 * 1000,
-          extraWindowEndMs: schedMs + EXTRA_JOINING_WINDOW_MS,
+          joiningDeadlineMs,
+          unlockAtMs: schedMs - ROOM_RELEASE_LEAD_MS,
+          extraWindowEndMs: joiningDeadlineMs,
           entryFee: resolvedFee,
           perKillReward: resolvedPerKill,
           fixedPrizes: resolvedFixed,
@@ -4728,8 +5125,9 @@ async function startServer() {
           rewardType,
           mapName: String(input.mapName || 'Bermuda Classic').trim(),
           scheduledAtMs: schedMs,
-          unlockAtMs: schedMs - 10 * 60 * 1000,
-          extraWindowEndMs: schedMs + EXTRA_JOINING_WINDOW_MS,
+          joiningDeadlineMs,
+          unlockAtMs: schedMs - ROOM_RELEASE_LEAD_MS,
+          extraWindowEndMs: joiningDeadlineMs,
           entryFee: resolvedFee,
           perKillReward: resolvedPerKill,
           fixedPrizes: resolvedFixed,
@@ -4742,9 +5140,11 @@ async function startServer() {
           totalCollected: 0,
           totalPayout: 0,
           status: 'upcoming',
-          registrationStatus: 'locked',
+          lifecycleStatus: 'JOINING',
+          registrationStatus: 'open',
           sequenceOrder: maxSeq + 1,
           cycleNumber: 1,
+          roomCredentialsReleased: false,
           recoveryResolved: false,
           hasRoomCredentials: false,
           winnersSummary: '',
@@ -5021,66 +5421,63 @@ async function startServer() {
             }
 
             case 'save_room': {
-              cur.hasRoomCredentials = true;
+              const rId = typeof req.body?.roomId === 'string' ? req.body.roomId.trim().slice(0, 64) : '';
+              const rPw = typeof req.body?.roomPassword === 'string' ? req.body.roomPassword.trim().slice(0, 64) : '';
+              if (rId && rPw) {
+                state.roomSecrets[cur.id] = {
+                  roomId: rId,
+                  roomPassword: rPw,
+                  updatedAtMs: now,
+                  updatedBy: admin.email,
+                };
+                cur.hasRoomCredentials = true;
+                cur.roomMissingAlertSent = false;
+              }
               cur.updatedAtMs = now;
               allowAutoUnlock = false;
               break;
             }
 
             case 'cancel_match': {
+              const cancelReason =
+                typeof req.body?.reason === 'string' && req.body.reason.trim()
+                  ? req.body.reason.trim().slice(0, 200)
+                  : 'Cancelled by admin';
               cur.status = 'cancelled';
               cur.registrationStatus = 'cancelled';
-              cur.recoveryResolved = false;
+              cur.lifecycleStatus = 'REFUND_PROCESSING';
+              cur.cancelledAtMs = now;
+              cur.cancellationReason = cancelReason;
+              cur.refundStatus = 'processing';
+              cur.recoveryResolved = true;
               cur.updatedAtMs = now;
-              let refundedUsersCount = 0;
 
-              for (const p of state.participants) {
-                if (p.matchId === cur.id && p.paymentStatus === 'paid') {
-                  p.paymentStatus = 'refunded';
-                  refundedUsersCount += 1;
-                  const refundAmount = p.totalPaid || p.entryFee;
-                  if (refundAmount > 0) {
-                    const uIdx = uState.users.findIndex((u) => u.uid === p.uid);
-                    if (uIdx !== -1) {
-                      uState.users[uIdx].walletBalance =
-                        (uState.users[uIdx].walletBalance || 0) + refundAmount;
-                      uState.users[uIdx].updatedAtMs = now;
-                    }
-                    fin.transactions.unshift({
-                      id: makeServerId('tx'),
-                      userId: p.uid,
-                      userName: p.displayName,
-                      type: 'refund',
-                      amount: refundAmount,
-                      status: 'completed',
-                      description: `Match Cancelled Refund: ${cur.title}`,
-                      referenceId: cur.id,
-                      createdAtMs: now,
-                    });
-                    notifs.push({
-                      userId: p.uid,
-                      title: 'Match Cancelled — Refunded',
-                      message: `${cur.title} was cancelled. ₹${refundAmount} refunded to your wallet.`,
-                      category: 'match',
-                    });
-                  }
-                }
+              const refundOutcome = processRefundsForMatch({
+                match: cur,
+                participants: state.participants,
+                users: uState.users,
+                transactions: fin.transactions,
+                refundRecords: state.refundRecords,
+                reason: cancelReason,
+                now,
+                makeTxId: () => makeServerId('tx'),
+                makeRefundId: () => makeServerId('refd'),
+                notifications: notifs,
+                jobLogs: state.automationJobs,
+                makeJobId: () => makeServerId('job'),
+              });
+
+              if (refundOutcome.mutatedUsers) {
+                uState.updatedAtMs = now;
+                writeUsersState(uState);
+              }
+              if (refundOutcome.mutatedFinance) {
+                fin.updatedAtMs = now;
+                writeFinanceState(fin);
               }
 
-              uState.updatedAtMs = now;
-              fin.updatedAtMs = now;
-              writeUsersState(uState);
-              writeFinanceState(fin);
-
-              // Do NOT skip automatically; require admin recovery action
               allowAutoUnlock = false;
-              notifs.push({
-                userId: 'ADMIN_DEPOSITS',
-                title: `Cancelled Match Needs Recovery: ${cur.title}`,
-                message: `Refunded ${refundedUsersCount} participant(s). Sequence is held until you choose "Unlock Next Match" or "Re-create Same Mode Slot" in Admin Console.`,
-                category: 'match',
-              });
-              auditDetails += ` (refunded=${refundedUsersCount}, queue held for admin recovery)`;
+              auditDetails += ` (reason="${cancelReason}", refunded=${refundOutcome.processedCount}, skippedDup=${refundOutcome.skippedDuplicateCount}, failed=${refundOutcome.failedCount}, total=₹${refundOutcome.totalRefundedInr})`;
               break;
             }
 
@@ -5488,6 +5885,18 @@ self.addEventListener('activate', (event) => {
     res.status(500).json({ error: 'Internal server error.' });
   });
 
+  // Boot catch-up recovery for missed deadlines/refunds/room releases after server restart
+  void executeAutomationSweep('boot_catchup').catch((err) => {
+    console.warn('[JK ESPORTS] Initial automation catch-up sweep warning:', err);
+  });
+
+  const automationInterval = setInterval(() => {
+    void executeAutomationSweep('interval').catch((err) => {
+      console.warn('[JK ESPORTS] Automation sweep error:', err);
+    });
+  }, 15_000);
+  automationInterval.unref?.();
+
   const httpServer = app.listen(PORT, HOST, () => {
     console.log(
       `[JK ESPORTS] Express server listening on http://${HOST}:${PORT} (mode=${
@@ -5503,6 +5912,7 @@ self.addEventListener('activate', (event) => {
 
   const shutdown = (signal: string) => {
     console.log(`[JK ESPORTS] Received ${signal}, closing HTTP server...`);
+    clearInterval(automationInterval);
     httpServer.closeAllConnections?.();
     httpServer.close(() => {
       process.exit(0);

@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Copy, Flag, KeyRound, Lock, Trophy } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Copy, Flag, KeyRound, Lock, RefreshCw, Trophy } from 'lucide-react';
 import type { MatchParticipant, RoomSecret, TournamentMatch } from '../types';
 import { formatCountdown, formatIstDateTime } from '../lib/constants';
 import { fetchRoomSecret, submitPlayerReport } from '../services/localDatabase';
+import { getEffectiveRoomReleaseMs, getMatchDisplayStatus } from '../lib/sequentialEngine';
 import { useAuth } from '../context/AuthContext';
 import { InrAmount } from '../components/InrAmount';
 
@@ -12,6 +13,11 @@ interface MyMatchesPageProps {
   onNavigate: (tab: string) => void;
 }
 
+type SecretEntry =
+  | { kind: 'secret'; secret: RoomSecret }
+  | { kind: 'locked'; message?: string }
+  | { kind: 'missing'; message?: string };
+
 export function MyMatchesPage({
   matches,
   joinedMatches,
@@ -19,7 +25,8 @@ export function MyMatchesPage({
 }: MyMatchesPageProps) {
   const { profile, setAuthModalOpen } = useAuth();
   const [nowMs, setNowMs] = useState(Date.now());
-  const [secretsMap, setSecretsMap] = useState<Record<string, RoomSecret | 'locked' | 'pending'>>({});
+  const [secretsMap, setSecretsMap] = useState<Record<string, SecretEntry>>({});
+  const [checkingId, setCheckingId] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState('');
   const [reportOpen, setReportOpen] = useState(false);
   const [reportedUid, setReportedUid] = useState('');
@@ -36,29 +43,38 @@ export function MyMatchesPage({
   matches.forEach((m) => matchById.set(m.id, m));
 
   const handleCheckRoom = async (matchId: string) => {
-    const res = await fetchRoomSecret(matchId, profile?.uid);
-    if (res.locked) {
-      setSecretsMap((prev) => ({ ...prev, [matchId]: 'locked' }));
-    } else if (res.secret) {
-      setSecretsMap((prev) => ({ ...prev, [matchId]: res.secret! }));
-    } else {
-      setSecretsMap((prev) => ({ ...prev, [matchId]: 'pending' }));
+    setCheckingId(matchId);
+    try {
+      const res = await fetchRoomSecret(matchId, profile?.uid);
+      if (res.secret) {
+        setSecretsMap((prev) => ({ ...prev, [matchId]: { kind: 'secret', secret: res.secret! } }));
+      } else if (res.code === 'CREDENTIALS_NOT_SET') {
+        setSecretsMap((prev) => ({
+          ...prev,
+          [matchId]: { kind: 'missing', message: res.message || 'Room credentials are being prepared by admin.' },
+        }));
+      } else {
+        setSecretsMap((prev) => ({
+          ...prev,
+          [matchId]: { kind: 'locked', message: res.message || 'Room credentials are still locked.' },
+        }));
+      }
+    } finally {
+      setCheckingId(null);
     }
   };
 
-  // Auto-check unlocked matches once unlockAt has passed
+  // Auto-fetch room credentials once exact 15-minute unlock window is reached for confirmed matches
   useEffect(() => {
     if (!profile) return;
     joinedMatches.forEach((jm) => {
+      if (jm.paymentStatus === 'refunded') return;
       const m = matchById.get(jm.matchId);
-      const cached = secretsMap[m?.id || ''];
-      if (
-        m &&
-        m.hasRoomCredentials &&
-        m.status !== 'cancelled' &&
-        nowMs >= (m.unlockAt?.toMillis?.() || 0) &&
-        (!cached || cached === 'locked')
-      ) {
+      if (!m || m.status === 'cancelled' || !m.hasRoomCredentials) return;
+      const schedMs = m.scheduledAt?.toMillis?.() || 0;
+      const unlockMs = m.unlockAt?.toMillis?.() || getEffectiveRoomReleaseMs(schedMs);
+      const cached = secretsMap[m.id];
+      if (nowMs >= unlockMs && (!cached || cached.kind === 'locked')) {
         void handleCheckRoom(m.id);
       }
     });
@@ -90,7 +106,7 @@ export function MyMatchesPage({
         <KeyRound className="w-8 h-8 text-orange-400 mx-auto" />
         <h2 className="font-display text-xl font-bold text-white">Sign in to View Joined Matches</h2>
         <p className="text-[11px] text-zinc-400 max-w-xs mx-auto">
-          Your custom room IDs, passwords, countdown timers, and match results appear here.
+          Your custom room IDs, passwords, refund status, countdown timers, and match results appear here.
         </p>
         <button
           onClick={() => setAuthModalOpen(true)}
@@ -104,12 +120,22 @@ export function MyMatchesPage({
 
   const upcomingJoins = joinedMatches.filter((jm) => {
     const m = matchById.get(jm.matchId);
-    return !m || m.status === 'upcoming' || m.status === 'live';
+    return (!m || m.status === 'upcoming' || m.status === 'live') && jm.paymentStatus !== 'refunded';
   });
   const pastJoins = joinedMatches.filter((jm) => {
     const m = matchById.get(jm.matchId);
-    return m && (m.status === 'completed' || m.status === 'cancelled');
+    return jm.paymentStatus === 'refunded' || (m && (m.status === 'completed' || m.status === 'cancelled'));
   });
+
+  const getRefundBadge = (jm: MatchParticipant) => {
+    if (jm.refundStatus === 'failed') {
+      return { label: 'REFUND FAILED', cls: 'text-red-300 border-red-500/45 bg-red-950/75' };
+    }
+    if (jm.refundStatus === 'processing' || jm.refundStatus === 'pending') {
+      return { label: 'REFUND PROCESSING', cls: 'text-orange-300 border-orange-500/45 bg-orange-950/70' };
+    }
+    return { label: 'REFUNDED', cls: 'text-emerald-300 border-emerald-500/45 bg-emerald-950/75' };
+  };
 
   return (
     <div className="space-y-2.5 pb-4">
@@ -119,7 +145,7 @@ export function MyMatchesPage({
             My Rooms
           </h1>
           <p className="text-[11px] text-zinc-400 truncate">
-            Room ID &amp; Password unlock 10 mins before start
+            Room ID &amp; Password unlock strictly 15 mins before start
           </p>
         </div>
         <button
@@ -184,7 +210,7 @@ export function MyMatchesPage({
       {/* Upcoming Joined Matches */}
       <section className="space-y-1.5">
         <h2 className="font-display text-[15px] font-bold text-white">
-          Upcoming Rooms{upcomingJoins.length > 0 ? ` (${upcomingJoins.length})` : ''}
+          Active &amp; Upcoming Rooms{upcomingJoins.length > 0 ? ` (${upcomingJoins.length})` : ''}
         </h2>
         {upcomingJoins.length === 0 ? (
           <div className="p-5 rounded-[11px] bg-[#141418] border border-zinc-800 text-center space-y-2">
@@ -193,7 +219,7 @@ export function MyMatchesPage({
               onClick={() => onNavigate('matches')}
               className="h-8 px-4 bg-gradient-to-r from-red-600 to-orange-500 text-white text-[12px] font-semibold rounded-lg"
             >
-              Browse Matches
+              Browse Daily Matches
             </button>
           </div>
         ) : (
@@ -201,22 +227,45 @@ export function MyMatchesPage({
             {upcomingJoins.map((jm) => {
               const m = matchById.get(jm.matchId);
               const schedMs = m?.scheduledAt?.toMillis?.() || 0;
-              const unlockMs = m?.unlockAt?.toMillis?.() || 0;
-              const isUnlockedTime = m && unlockMs > 0 ? nowMs >= unlockMs : false;
+              const unlockMs = m?.unlockAt?.toMillis?.() || (schedMs ? getEffectiveRoomReleaseMs(schedMs) : 0);
+              const isUnlockedTime = unlockMs > 0 ? nowMs >= unlockMs : false;
               const secretState = secretsMap[jm.matchId];
+              const displayStatus = m ? getMatchDisplayStatus(m, nowMs) : 'open';
+              const isConfirmed =
+                displayStatus === 'confirmed' ||
+                displayStatus === 'room_released' ||
+                displayStatus === 'ongoing';
 
               return (
                 <div
                   key={jm.matchId}
-                  className="p-2.5 sm:p-3 rounded-[11px] bg-[#141418] border border-zinc-800 space-y-2 min-w-0"
+                  className={`p-2.5 sm:p-3 rounded-[11px] bg-[#141418] border space-y-2 min-w-0 ${
+                    isConfirmed ? 'border-emerald-500/45' : 'border-orange-500/40'
+                  }`}
                 >
                   <div className="flex items-start justify-between gap-2 min-w-0">
                     <div className="min-w-0 flex-1">
-                      <p className="text-[10px] text-orange-400 font-medium truncate">
-                        {jm.matchType} · {jm.rewardType === 'per_kill' ? 'Per Kill' : 'Top Prize'} ·
-                        Joined ({jm.slotsBooked || 1})
-                      </p>
-                      <h3 className="font-display text-[15px] font-bold text-white leading-tight truncate">
+                      <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                        <span
+                          className={`px-1.5 py-0.5 rounded border font-semibold ${
+                            isConfirmed
+                              ? 'bg-emerald-950/75 border-emerald-500/45 text-emerald-300'
+                              : 'bg-orange-950/70 border-orange-500/45 text-orange-300'
+                          }`}
+                        >
+                          {displayStatus === 'ongoing'
+                            ? 'LIVE'
+                            : displayStatus === 'room_released'
+                            ? 'ROOM READY'
+                            : isConfirmed
+                            ? 'CONFIRMED'
+                            : 'JOINING'}
+                        </span>
+                        <span className="text-zinc-400">
+                          {jm.matchType} · {jm.slotsBooked || 1} slot{(jm.slotsBooked || 1) > 1 ? 's' : ''}
+                        </span>
+                      </div>
+                      <h3 className="font-display text-[15px] font-bold text-white leading-tight truncate mt-0.5">
                         {jm.matchTitle}
                       </h3>
                       {m && schedMs > 0 && (
@@ -243,15 +292,13 @@ export function MyMatchesPage({
                             {formatCountdown(unlockMs, nowMs)}
                           </span>
                         </div>
-                      ) : !m.hasRoomCredentials ? (
-                        <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] text-amber-300">
-                          <span>Starts in {formatCountdown(schedMs, nowMs)}</span>
-                          <span>Waiting for admin Room ID...</span>
-                        </div>
-                      ) : secretState && typeof secretState === 'object' ? (
+                      ) : secretState?.kind === 'secret' ? (
                         <div className="space-y-1.5">
                           <div className="flex items-center justify-between gap-2 text-[10px] text-emerald-400 font-semibold">
-                            <span>Room Unlocked</span>
+                            <span className="inline-flex items-center gap-1">
+                              <CheckCircle2 className="w-3 h-3" />
+                              Room Unlocked
+                            </span>
                             <span>Starts in {formatCountdown(schedMs, nowMs)}</span>
                           </div>
                           <div className="grid grid-cols-2 gap-1.5">
@@ -259,11 +306,11 @@ export function MyMatchesPage({
                               <div className="min-w-0">
                                 <p className="text-[9px] text-zinc-500">Room ID</p>
                                 <p className="font-mono-num text-[12px] font-bold text-white truncate">
-                                  {secretState.roomId}
+                                  {secretState.secret.roomId}
                                 </p>
                               </div>
                               <button
-                                onClick={() => copyText(`id-${m.id}`, secretState.roomId)}
+                                onClick={() => copyText(`id-${m.id}`, secretState.secret.roomId)}
                                 className="h-7 w-7 flex items-center justify-center rounded bg-zinc-800 text-zinc-200 hover:bg-zinc-700 shrink-0"
                                 aria-label="Copy Room ID"
                               >
@@ -274,11 +321,11 @@ export function MyMatchesPage({
                               <div className="min-w-0">
                                 <p className="text-[9px] text-zinc-500">Password</p>
                                 <p className="font-mono-num text-[12px] font-bold text-white truncate">
-                                  {secretState.roomPassword}
+                                  {secretState.secret.roomPassword}
                                 </p>
                               </div>
                               <button
-                                onClick={() => copyText(`pw-${m.id}`, secretState.roomPassword)}
+                                onClick={() => copyText(`pw-${m.id}`, secretState.secret.roomPassword)}
                                 className="h-7 w-7 flex items-center justify-center rounded bg-zinc-800 text-zinc-200 hover:bg-zinc-700 shrink-0"
                                 aria-label="Copy Room Password"
                               >
@@ -290,13 +337,33 @@ export function MyMatchesPage({
                             <p className="text-[10px] text-emerald-400">Copied</p>
                           )}
                         </div>
+                      ) : secretState?.kind === 'missing' ? (
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10px] text-amber-300">
+                          <span className="inline-flex items-center gap-1">
+                            <AlertTriangle className="w-3 h-3 shrink-0" />
+                            {secretState.message}
+                          </span>
+                          <button
+                            onClick={() => void handleCheckRoom(m.id)}
+                            className="h-6 px-2 rounded bg-zinc-800 text-zinc-200 text-[10px] inline-flex items-center gap-1"
+                          >
+                            <RefreshCw className="w-2.5 h-2.5" />
+                            Retry
+                          </button>
+                        </div>
                       ) : (
-                        <button
-                          onClick={() => void handleCheckRoom(m.id)}
-                          className="w-full h-8 bg-orange-500 text-zinc-950 font-semibold text-[11px] rounded-lg"
-                        >
-                          Reveal Room ID &amp; Password
-                        </button>
+                        <div className="space-y-1.5">
+                          {secretState?.kind === 'locked' && secretState.message && (
+                            <p className="text-[10px] text-zinc-400">{secretState.message}</p>
+                          )}
+                          <button
+                            disabled={checkingId === m.id}
+                            onClick={() => void handleCheckRoom(m.id)}
+                            className="w-full h-8 bg-orange-500 text-zinc-950 font-semibold text-[11px] rounded-lg disabled:opacity-60"
+                          >
+                            {checkingId === m.id ? 'Checking server...' : 'Reveal Room ID & Password'}
+                          </button>
+                        </div>
                       )}
                     </div>
                   )}
@@ -312,46 +379,60 @@ export function MyMatchesPage({
         )}
       </section>
 
-      {/* Past Joined Matches */}
+      {/* Past / Cancelled & Refunded Matches */}
       <section className="space-y-1.5">
         <h2 className="font-display text-[15px] font-bold text-white">
-          Past Matches{pastJoins.length > 0 ? ` (${pastJoins.length})` : ''}
+          History &amp; Refunds{pastJoins.length > 0 ? ` (${pastJoins.length})` : ''}
         </h2>
         {pastJoins.length === 0 ? (
-          <p className="text-[11px] text-zinc-500">No completed or cancelled matches yet.</p>
+          <p className="text-[11px] text-zinc-500">No completed, cancelled, or refunded matches yet.</p>
         ) : (
           <div className="rounded-[11px] bg-[#141418] border border-zinc-800 divide-y divide-zinc-800/70 overflow-hidden">
             {pastJoins.map((jm) => {
               const m = matchById.get(jm.matchId);
+              const isRefund = jm.paymentStatus === 'refunded' || m?.status === 'cancelled';
+              const refundBadge = getRefundBadge(jm);
               return (
                 <div
                   key={jm.matchId}
-                  className="px-2.5 py-2 flex items-center justify-between gap-2 min-w-0"
+                  className="px-2.5 py-2 flex items-start justify-between gap-2 min-w-0"
                 >
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 space-y-0.5">
                     <p className="text-[11px] font-semibold text-white truncate">
                       {jm.matchTitle} · {jm.matchType} ({jm.slotsBooked || 1})
                     </p>
                     <p className="text-[10px] text-zinc-400 truncate">
-                      {m?.status === 'cancelled'
-                        ? 'Cancelled · Refunded'
+                      {isRefund
+                        ? m?.cancellationReason || 'Match cancelled — full entry refunded'
                         : jm.rewardType === 'per_kill'
                         ? `Kills: ${jm.confirmedKills || 0}`
                         : jm.resultPosition > 0
                         ? `Rank #${jm.resultPosition}`
                         : 'Completed'}
                     </p>
+                    {jm.refundTransactionId && (
+                      <p className="text-[9px] font-mono-num text-zinc-500 truncate">
+                        Refund Tx: {jm.refundTransactionId}
+                      </p>
+                    )}
                   </div>
-                  <div className="shrink-0">
+                  <div className="shrink-0 text-right space-y-0.5">
                     {jm.prizeWon > 0 ? (
                       <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400">
                         <Trophy className="w-3 h-3" />
                         <InrAmount amount={jm.prizeWon} />
                       </span>
-                    ) : (
-                      <span className="text-[10px] text-zinc-500">
-                        {jm.paymentStatus === 'refunded' ? 'Refunded' : 'Played'}
+                    ) : isRefund ? (
+                      <span className={`inline-flex px-1.5 py-0.5 rounded border text-[9px] font-semibold ${refundBadge.cls}`}>
+                        {refundBadge.label}
                       </span>
+                    ) : (
+                      <span className="text-[10px] text-zinc-500">Played</span>
+                    )}
+                    {isRefund && (
+                      <p className="text-[10px] font-mono-num text-emerald-300">
+                        +₹{jm.totalPaid || jm.entryFee}
+                      </p>
                     )}
                   </div>
                 </div>

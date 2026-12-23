@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Crosshair, Flame, Swords, Trophy } from 'lucide-react';
+import { Crosshair, Trophy } from 'lucide-react';
 import {
   TOURNAMENT_SECTIONS,
   getTournamentSectionId,
@@ -28,9 +28,7 @@ const MODE_ORDER: Record<MatchType, number> = {
 
 function SectionIcon({ id }: { id: ActiveMatchSectionId }) {
   if (id === 'bermuda_per_kill') return <Crosshair className="w-3.5 h-3.5" />;
-  if (id === 'bermuda_top_prize') return <Trophy className="w-3.5 h-3.5" />;
-  if (id === 'lone_wolf') return <Swords className="w-3.5 h-3.5" />;
-  return <Flame className="w-3.5 h-3.5" />;
+  return <Trophy className="w-3.5 h-3.5" />;
 }
 
 export function BurmundaClassicSection({
@@ -98,7 +96,7 @@ export function BurmundaClassicSection({
                   : 'bg-[#141418] border-zinc-800 text-zinc-300 hover:border-zinc-700'
               }`}
             >
-              {meta.title.replace('BERMUDA CLASSIC: ', '').replace(': HEADSHOT ONLY', '')} ({items.length})
+              {meta.title.replace('DAILY ', '')} ({items.length})
             </button>
           ))}
         </div>
@@ -115,11 +113,7 @@ export function BurmundaClassicSection({
                 className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${
                   meta.id === 'bermuda_per_kill'
                     ? 'bg-orange-500/15 border-orange-500/35 text-orange-400'
-                    : meta.id === 'bermuda_top_prize'
-                    ? 'bg-amber-500/15 border-amber-500/35 text-amber-300'
-                    : meta.id === 'lone_wolf'
-                    ? 'bg-cyan-500/15 border-cyan-500/35 text-cyan-300'
-                    : 'bg-red-500/15 border-red-500/35 text-red-400'
+                    : 'bg-amber-500/15 border-amber-500/35 text-amber-300'
                 }`}
               >
                 <SectionIcon id={meta.id} />

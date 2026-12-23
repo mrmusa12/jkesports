@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
+  Archive,
   ArrowLeft,
   Ban,
   BarChart3,
@@ -62,7 +63,6 @@ import {
   getMatchDisplayStatus,
   getMatchRegistrationState,
   getTournamentSequenceOverview,
-  isInExtraJoiningWindow,
 } from '../lib/sequentialEngine';
 import { InrAmount } from '../components/InrAmount';
 import { LevelBadge } from '../components/LevelBadge';
@@ -71,7 +71,9 @@ import {
   adminAdjustUserBalance,
   adminApproveDeposit,
   adminApproveWithdrawal,
+  adminArchiveOldMatches,
   adminCancelMatchWithRefund,
+  adminConfirmMatch,
   adminDeleteMatch,
   adminExportServerBackup,
   adminGetAllDeposits,
@@ -83,6 +85,7 @@ import {
   adminGetFraudAlerts,
   adminGetMatchParticipants,
   adminGetReferrals,
+  adminGetTournamentOverview,
   adminGetUserProfileChanges,
   adminPublishPerKillResults,
   adminPublishRoomCredentials,
@@ -91,6 +94,9 @@ import {
   adminRejectWithdrawal,
   adminResolveFraudAlert,
   adminResolveReport,
+  adminRetryFailedRefunds,
+  adminRunTournamentAutomation,
+  adminSaveComplianceSettings,
   adminSaveMatch,
   adminSaveTimetable,
   adminSendNotification,
@@ -103,6 +109,7 @@ import {
   getTimetable,
   saveModeArtwork,
   savePlatformSettings,
+  type AdminTournamentOverview,
 } from '../services/localDatabase';
 import type {
   AuditLogEntry,
@@ -346,8 +353,16 @@ export function AdminPage({
   const [sWhatsapp, setSWhatsapp] = useState(settings.whatsappUrl || '');
   const [sTelegram, setSTelegram] = useState(settings.telegramUrl || '');
 
-  // 12-Match IST Timetable Editor
+  // 6-Match Daily IST Timetable Editor
   const [timetableDraft, setTimetableDraft] = useState<TimetableSlot[]>([]);
+
+  // Tournament Automation & Compliance Console
+  const [autoOverview, setAutoOverview] = useState<AdminTournamentOverview | null>(null);
+  const [autoBusy, setAutoBusy] = useState<string | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<TournamentMatch | null>(null);
+  const [cancelReasonInput, setCancelReasonInput] = useState('Insufficient participants / cancelled by admin');
+  const [paidEnabledDraft, setPaidEnabledDraft] = useState(true);
+  const [complianceNoteDraft, setComplianceNoteDraft] = useState('');
 
   const notifyToast = (msg: string) => {
     setErrorToast('');
@@ -365,7 +380,7 @@ export function AdminPage({
     if (!isAdmin) return;
     setLoading(true);
     try {
-      const [dep, wd, usr, txs, reps, tt, refs, alerts, logs, champ] = await Promise.all([
+      const [dep, wd, usr, txs, reps, tt, refs, alerts, logs, champ, autoOv] = await Promise.all([
         adminGetAllDeposits(),
         adminGetAllWithdrawals(),
         adminGetAllUsers(),
@@ -376,6 +391,7 @@ export function AdminPage({
         adminGetFraudAlerts().catch(() => []),
         adminGetAuditLogs().catch(() => []),
         getChampionshipData().catch(() => null),
+        adminGetTournamentOverview().catch(() => null),
       ]);
       setDeposits(dep);
       setWithdrawals(wd);
@@ -386,6 +402,11 @@ export function AdminPage({
       setReferralsList(refs);
       setFraudAlerts(alerts);
       setAuditLogs(logs);
+      if (autoOv) {
+        setAutoOverview(autoOv);
+        setPaidEnabledDraft(autoOv.paidTournamentsEnabled);
+        setComplianceNoteDraft(autoOv.complianceNote || '');
+      }
       if (champ) {
         setChampState({
           config: champ.config,
@@ -413,7 +434,7 @@ export function AdminPage({
   }, [isAdmin]);
 
   useEffect(() => {
-    if (!isAdmin || tab !== 'users') return;
+    if (!isAdmin || (tab !== 'users' && tab !== 'matches' && tab !== 'timetable' && tab !== 'settings')) return;
     void loadAdminData();
     const onFocus = () => {
       void loadAdminData();
@@ -754,12 +775,16 @@ export function AdminPage({
   const handlePublishRoom = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeMatchPanel) return;
-    await adminPublishRoomCredentials(activeMatchPanel.match, roomIdInput, roomPassInput);
-    setRoomIdInput('');
-    setRoomPassInput('');
-    setActiveMatchPanel(null);
-    await onReloadMatches();
-    notifyToast('Room ID & Password published.');
+    try {
+      await adminPublishRoomCredentials(activeMatchPanel.match, roomIdInput, roomPassInput);
+      setRoomIdInput('');
+      setRoomPassInput('');
+      setActiveMatchPanel(null);
+      await Promise.all([onReloadMatches(), loadAdminData()]);
+      notifyToast('Room ID & Password saved. Unlocks automatically 15 min before start.');
+    } catch (err) {
+      notifyError(err, 'Failed to publish Room ID & Password.');
+    }
   };
 
   const handlePublishResults = async (e: React.FormEvent) => {
@@ -803,10 +828,94 @@ export function AdminPage({
     }
   };
 
-  const handleCancelMatch = async (m: TournamentMatch) => {
-    const refundedCount = await adminCancelMatchWithRefund(m);
-    await Promise.all([onReloadMatches(), loadAdminData()]);
-    notifyToast(`Cancelled ${m.title}. Auto-refunded ${refundedCount} player(s).`);
+  const handleCancelMatch = async (m: TournamentMatch, customReason?: string) => {
+    const cleanReason = (customReason || 'Cancelled by admin').trim();
+    setAutoBusy(`cancel_${m.id}`);
+    try {
+      const refundedCount = await adminCancelMatchWithRefund(m, cleanReason);
+      setCancelTarget(null);
+      await Promise.all([onReloadMatches(), loadAdminData()]);
+      notifyToast(`Cancelled ${m.title}. Auto-refunded ${refundedCount} player(s).`);
+    } catch (err) {
+      notifyError(err, 'Failed to cancel match.');
+    } finally {
+      setAutoBusy(null);
+    }
+  };
+
+  const handleRunAutomation = async () => {
+    setAutoBusy('run');
+    try {
+      const res = await adminRunTournamentAutomation();
+      await Promise.all([onReloadMatches(), loadAdminData()]);
+      const summaryText = Object.entries(res.summary || {})
+        .filter(([, v]) => typeof v === 'number' && v > 0)
+        .map(([k, v]) => `${k}: ${v}`)
+        .join(', ');
+      notifyToast(summaryText ? `Automation sweep complete (${summaryText}).` : 'Automation sweep complete — all 6 matches up to date.');
+    } catch (err) {
+      notifyError(err, 'Failed to run automation sweep.');
+    } finally {
+      setAutoBusy(null);
+    }
+  };
+
+  const handleArchiveOldMatches = async () => {
+    setAutoBusy('archive');
+    try {
+      const res = await adminArchiveOldMatches();
+      await Promise.all([onReloadMatches(), loadAdminData()]);
+      notifyToast(`Archive complete: ${res.archivedCount} old match(es) archived. Active schedule synced to 6 daily matches.`);
+    } catch (err) {
+      notifyError(err, 'Failed to archive old matches.');
+    } finally {
+      setAutoBusy(null);
+    }
+  };
+
+  const handleConfirmMatch = async (matchId: string) => {
+    setAutoBusy(`confirm_${matchId}`);
+    try {
+      await adminConfirmMatch(matchId);
+      await Promise.all([onReloadMatches(), loadAdminData()]);
+      notifyToast('Match confirmed. It will NOT auto-cancel at joining deadline.');
+    } catch (err) {
+      notifyError(err, 'Failed to confirm match.');
+    } finally {
+      setAutoBusy(null);
+    }
+  };
+
+  const handleRetryRefunds = async (matchId: string) => {
+    setAutoBusy(`retry_${matchId}`);
+    try {
+      const res = await adminRetryFailedRefunds(matchId);
+      await Promise.all([onReloadMatches(), loadAdminData()]);
+      notifyToast(
+        `Refund retry done: ${res.refundedCount} refunded, ${res.failedCount} failed, ${res.skippedCount} skipped.`
+      );
+    } catch (err) {
+      notifyError(err, 'Failed to retry refunds.');
+    } finally {
+      setAutoBusy(null);
+    }
+  };
+
+  const handleSaveCompliance = async () => {
+    setAutoBusy('compliance');
+    try {
+      await adminSaveComplianceSettings(paidEnabledDraft, complianceNoteDraft);
+      await Promise.all([refreshSettings(), loadAdminData()]);
+      notifyToast(
+        paidEnabledDraft
+          ? 'Paid-entry tournaments enabled.'
+          : 'Paid-entry tournaments paused for compliance.'
+      );
+    } catch (err) {
+      notifyError(err, 'Could not update compliance setting.');
+    } finally {
+      setAutoBusy(null);
+    }
   };
 
   const handleSeqControl = async (
@@ -1354,20 +1463,118 @@ export function AdminPage({
         <div className="space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="font-display text-2xl font-bold text-white">
-                BURMUNDA CLASSIC &amp; Matches Manager
+              <h2 className="font-display text-xl sm:text-2xl font-bold text-white">
+                6 Daily Scheduled Matches &amp; Automation
               </h2>
               <p className="text-xs text-zinc-400">
-                Manage Solo, Duo &amp; Squad rooms · Enter verified kills or Top Prize ranks · Track collections &amp; payouts
+                10 AM–8 PM IST (Solo · Duo · Squad) · 15-min joining deadline &amp; room release · Automatic cancellation &amp; refunds
               </p>
             </div>
             <button
               onClick={openCreateMatch}
-              className="min-h-[44px] px-4 bg-gradient-to-r from-red-600 to-orange-500 text-white text-xs font-semibold rounded-xl inline-flex items-center gap-1.5"
+              className="min-h-[40px] px-4 bg-gradient-to-r from-red-600 to-orange-500 text-white text-xs font-semibold rounded-xl inline-flex items-center gap-1.5"
             >
               <Plus className="w-4 h-4" />
               Create Match
             </button>
+          </div>
+
+          {/* URGENT Missing Room Credentials Alert */}
+          {autoOverview && autoOverview.missingRoomAlerts.length > 0 && (
+            <div className="p-3.5 rounded-2xl bg-red-950/60 border border-red-500/70 space-y-2.5">
+              <div className="flex items-center gap-2 text-red-300 text-xs font-bold uppercase tracking-wide">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                Missing Room Credentials Alert ({autoOverview.missingRoomAlerts.length})
+              </div>
+              <div className="space-y-1.5">
+                {autoOverview.missingRoomAlerts.map((alert) => {
+                  const target = matches.find((item) => item.id === alert.matchId);
+                  return (
+                    <div
+                      key={alert.matchId}
+                      className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-black/40 border border-red-500/30 text-xs"
+                    >
+                      <div>
+                        <p className="font-semibold text-white">{alert.title}</p>
+                        <p className="text-[11px] text-red-200/80">
+                          Release window open (15m prior) — room NOT published yet! Start: {formatIstDateTime(new Date(alert.scheduledAtMs))}
+                        </p>
+                      </div>
+                      {target && (
+                        <button
+                          type="button"
+                          onClick={() => void openMatchSubpanel('room', target)}
+                          className="min-h-[34px] px-3 rounded-lg bg-red-600 hover:bg-red-500 text-white font-semibold inline-flex items-center gap-1.5"
+                        >
+                          <KeyRound className="w-3.5 h-3.5" />
+                          Set Room ID/Pass
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Automation, Archive & Paid-Entry Compliance Bar */}
+          <div className="p-4 rounded-2xl bg-[#141418] border border-zinc-800 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={autoBusy !== null}
+                  onClick={() => void handleRunAutomation()}
+                  className="min-h-[36px] px-3 rounded-xl bg-emerald-600/20 border border-emerald-500/50 text-emerald-300 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-emerald-600/30 disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${autoBusy === 'run' ? 'animate-spin' : ''}`} />
+                  {autoBusy === 'run' ? 'Running...' : 'Run Automation Now'}
+                </button>
+                <button
+                  type="button"
+                  disabled={autoBusy !== null}
+                  onClick={() => void handleArchiveOldMatches()}
+                  className="min-h-[36px] px-3 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-200 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-zinc-800 disabled:opacity-50"
+                >
+                  <Archive className="w-3.5 h-3.5 text-orange-400" />
+                  {autoBusy === 'archive' ? 'Archiving...' : 'Archive Old Matches'}
+                </button>
+              </div>
+              {autoOverview && (
+                <span className="text-[11px] text-zinc-400 font-mono-num">
+                  Archived: <strong className="text-zinc-200">{autoOverview.archivedMatches.length}</strong> ·
+                  Refunds: <strong className="text-zinc-200">{autoOverview.refundRecords.length}</strong> ·
+                  Jobs: <strong className="text-zinc-200">{autoOverview.automationJobs.length}</strong>
+                </span>
+              )}
+            </div>
+
+            <div className="pt-2.5 border-t border-zinc-800/80 flex flex-col sm:flex-row sm:items-center gap-2.5 text-xs">
+              <label className="inline-flex items-center gap-2 shrink-0 cursor-pointer text-zinc-200 font-medium">
+                <input
+                  type="checkbox"
+                  checked={paidEnabledDraft}
+                  onChange={(e) => setPaidEnabledDraft(e.target.checked)}
+                  className="rounded border-zinc-600 accent-orange-500"
+                />
+                Paid-Entry Tournaments Enabled
+              </label>
+              <input
+                type="text"
+                value={complianceNoteDraft}
+                onChange={(e) => setComplianceNoteDraft(e.target.value)}
+                placeholder="Compliance pause note shown to players when disabled..."
+                className="flex-1 min-h-[36px] px-3 bg-zinc-900 border border-zinc-800 rounded-xl text-xs text-white"
+              />
+              <button
+                type="button"
+                disabled={autoBusy !== null}
+                onClick={() => void handleSaveCompliance()}
+                className="min-h-[36px] px-3.5 rounded-xl bg-zinc-800 border border-zinc-700 text-zinc-100 font-semibold hover:bg-zinc-700 disabled:opacity-50 shrink-0"
+              >
+                {autoBusy === 'compliance' ? 'Saving...' : 'Save Compliance'}
+              </button>
+            </div>
           </div>
 
           {/* Collections & Payouts Summary */}
@@ -1558,7 +1765,7 @@ export function AdminPage({
                     Next Match in Queue
                   </span>
                   <span className="px-2 py-0.5 rounded bg-zinc-950 border border-zinc-700 text-zinc-300 font-bold uppercase text-[10px]">
-                    Locked Until Completed
+                    15m Joining Cutoff
                   </span>
                 </div>
                 {sequenceOverview.nextMatch ? (
@@ -1577,7 +1784,7 @@ export function AdminPage({
                     </p>
                   </>
                 ) : (
-                  <p className="text-zinc-400">Next Solo → Duo → Squad cycle auto-generates upon completion.</p>
+                  <p className="text-zinc-400">All 6 daily IST matches are independently scheduled (10 AM–8 PM IST).</p>
                 )}
               </div>
             </div>
@@ -1699,7 +1906,6 @@ export function AdminPage({
               const t3 = m.fixedPrizes?.[3] ?? 0;
               const regState = getMatchRegistrationState(m);
               const displayStatus = getMatchDisplayStatus(m);
-              const extraInfo = isInExtraJoiningWindow(m);
               const capVal = capacityDrafts[m.id] ?? String(m.maxSlots);
               const isBusy = seqBusyId === m.id;
               return (
@@ -1742,17 +1948,14 @@ export function AdminPage({
                             }`}
                           >
                             {displayStatus === 'ongoing' && <Radio className="w-3 h-3 animate-pulse" />}
-                            {displayStatus === 'ongoing'
-                              ? 'LIVE · ONGOING'
-                              : regState === 'open' && (extraInfo.activeInWindow || extraInfo.pastStartExtended)
-                              ? 'OPEN (+10m EXTRA)'
-                              : regState}
+                            {m.lifecycleStatus ||
+                              (displayStatus === 'ongoing' ? 'LIVE' : regState)}
                           </span>
                           <p className="text-xs text-orange-400 font-medium">
                             {m.matchType} ·{' '}
                             {m.rewardType === 'per_kill' ? 'Per Kill Match' : 'Top 1 / 2 / 3 Match'} ·{' '}
                             {m.mapName}
-                            {m.hasRoomCredentials ? ' · Room Published' : ''}
+                            {m.hasRoomCredentials ? ' · Room Saved' : ' · No Room'}
                           </p>
                         </div>
                         <h3 className="font-display text-xl font-bold text-white truncate mt-0.5">
@@ -1766,9 +1969,12 @@ export function AdminPage({
                             : `🥇 ₹${t1} · 🥈 ₹${t2} · 🥉 ₹${t3}`}{' '}
                           · Slots: {m.slotsFilled}/{m.maxSlots}
                         </p>
-                        <p className="text-xs text-zinc-500 mt-1">
+                        <p className="text-[11px] text-zinc-500 mt-1">
                           Collected: <span className="text-emerald-400 font-semibold">₹{collected}</span> ·
                           Payouts: <span className="text-orange-400 font-semibold">₹{payout}</span>
+                          {m.cancellationReason ? (
+                            <span className="text-red-300"> · Reason: {m.cancellationReason}</span>
+                          ) : null}
                         </p>
                       </div>
                     </div>
@@ -1779,7 +1985,7 @@ export function AdminPage({
                         className="min-h-[38px] px-3 bg-zinc-900 border border-zinc-700 rounded-xl text-xs text-zinc-200 inline-flex items-center gap-1.5"
                       >
                         <Users className="w-3.5 h-3.5" />
-                        View Joined Players ({m.slotsFilled})
+                        Players ({m.slotsFilled})
                       </button>
                       <button
                         onClick={() => void openMatchSubpanel('room', m)}
@@ -1790,6 +1996,19 @@ export function AdminPage({
                       </button>
                       {m.status !== 'completed' && m.status !== 'cancelled' && (
                         <>
+                          {m.lifecycleStatus !== 'CONFIRMED' &&
+                            m.lifecycleStatus !== 'ROOM_DETAILS_RELEASED' &&
+                            m.lifecycleStatus !== 'LIVE' && (
+                              <button
+                                type="button"
+                                disabled={autoBusy === `confirm_${m.id}`}
+                                onClick={() => void handleConfirmMatch(m.id)}
+                                className="min-h-[38px] px-3 bg-emerald-600/20 border border-emerald-500/60 rounded-xl text-xs text-emerald-300 inline-flex items-center gap-1.5 hover:bg-emerald-600/30 disabled:opacity-50"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                {autoBusy === `confirm_${m.id}` ? 'Confirming...' : 'Confirm Match'}
+                              </button>
+                            )}
                           <button
                             onClick={() => void openMatchSubpanel('results', m)}
                             className="min-h-[38px] px-3 bg-emerald-600/20 border border-emerald-600/50 rounded-xl text-xs text-emerald-300 inline-flex items-center gap-1.5"
@@ -1798,7 +2017,10 @@ export function AdminPage({
                             {m.rewardType === 'per_kill' ? 'Verify Kills & Pay' : 'Publish Ranks & Pay'}
                           </button>
                           <button
-                            onClick={() => void handleCancelMatch(m)}
+                            onClick={() => {
+                              setCancelTarget(m);
+                              setCancelReasonInput('Insufficient participants / cancelled by admin');
+                            }}
                             className="min-h-[38px] px-3 bg-red-600/20 border border-red-600/50 rounded-xl text-xs text-red-300"
                           >
                             Cancel &amp; Refund
@@ -2016,41 +2238,254 @@ export function AdminPage({
               );
             })}
           </div>
+          {/* Inline Cancel & Refund Confirmation Modal (no window.prompt) */}
+          {cancelTarget && (
+            <div className="p-4 rounded-2xl bg-red-950/50 border border-red-500/60 space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="text-xs font-bold uppercase text-red-300">Confirm Cancellation &amp; Full Refund</p>
+                  <p className="text-sm font-semibold text-white">{cancelTarget.title}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCancelTarget(null)}
+                  className="text-zinc-400 hover:text-white p-1"
+                  aria-label="Close cancel modal"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <input
+                type="text"
+                value={cancelReasonInput}
+                onChange={(e) => setCancelReasonInput(e.target.value)}
+                placeholder="Reason for cancellation (shown to players)..."
+                className="w-full min-h-[40px] px-3 bg-black/50 border border-red-500/40 rounded-xl text-xs text-white"
+              />
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={autoBusy !== null}
+                  onClick={() => void handleCancelMatch(cancelTarget, cancelReasonInput)}
+                  className="min-h-[38px] px-4 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-semibold disabled:opacity-50"
+                >
+                  {autoBusy === `cancel_${cancelTarget.id}` ? 'Refunding...' : 'Cancel Match & Refund Players'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCancelTarget(null)}
+                  className="min-h-[38px] px-4 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-200 text-xs font-semibold"
+                >
+                  Keep Match
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Refund Monitor */}
+          {autoOverview && (
+            <div className="p-4 rounded-2xl bg-[#141418] border border-zinc-800 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-display text-base font-bold text-white">
+                  Refund Monitor ({autoOverview.refundRecords.length})
+                </h3>
+                {(() => {
+                  const failedMatchIds = Array.from(
+                    new Set(
+                      autoOverview.refundRecords
+                        .filter((r) => r.status === 'failed')
+                        .map((r) => r.matchId)
+                    )
+                  );
+                  return failedMatchIds.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {failedMatchIds.map((fid) => (
+                        <button
+                          key={fid}
+                          type="button"
+                          disabled={autoBusy !== null}
+                          onClick={() => void handleRetryRefunds(fid)}
+                          className="min-h-[32px] px-3 rounded-lg bg-red-600/20 border border-red-500/60 text-red-200 text-[11px] font-semibold hover:bg-red-600/30 disabled:opacity-50"
+                        >
+                          Retry Failed ({fid.slice(0, 12)})
+                        </button>
+                      ))}
+                    </div>
+                  ) : null;
+                })()}
+              </div>
+              {autoOverview.refundRecords.length === 0 ? (
+                <p className="text-xs text-zinc-500">No refunds recorded yet.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-[11px]">
+                    <thead>
+                      <tr className="border-b border-zinc-800 text-zinc-400">
+                        <th className="py-2 pr-3 font-medium">Match</th>
+                        <th className="py-2 pr-3 font-medium">Player</th>
+                        <th className="py-2 pr-3 font-medium">Amount</th>
+                        <th className="py-2 pr-3 font-medium">Status</th>
+                        <th className="py-2 pr-3 font-medium">Tx ID / Attempts</th>
+                        <th className="py-2 font-medium">Reason / Error</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-800/70">
+                      {autoOverview.refundRecords.slice(0, 40).map((r) => (
+                        <tr key={r.id}>
+                          <td className="py-2 pr-3 font-mono-num text-zinc-300">{r.matchTitle || r.matchId}</td>
+                          <td className="py-2 pr-3 font-mono-num text-zinc-400">{r.uid.slice(0, 10)}</td>
+                          <td className="py-2 pr-3 font-mono-num text-emerald-400">₹{r.amount}</td>
+                          <td className="py-2 pr-3">
+                            <span
+                              className={`px-1.5 py-0.5 rounded uppercase font-bold text-[10px] ${
+                                r.status === 'completed'
+                                  ? 'bg-emerald-500/20 text-emerald-300'
+                                  : r.status === 'failed'
+                                  ? 'bg-red-500/20 text-red-300'
+                                  : 'bg-orange-500/20 text-orange-300'
+                              }`}
+                            >
+                              {r.status}
+                            </span>
+                          </td>
+                          <td className="py-2 pr-3 font-mono-num text-zinc-400">
+                            {r.refundTransactionId || '—'} ({r.attempts || 1})
+                          </td>
+                          <td className="py-2 text-zinc-400">{r.lastError || r.reason || '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Automation Jobs Log */}
+          {autoOverview && (
+            <div className="p-4 rounded-2xl bg-[#141418] border border-zinc-800 space-y-2.5">
+              <h3 className="font-display text-base font-bold text-white">
+                Automation Jobs &amp; Logs ({autoOverview.automationJobs.length})
+              </h3>
+              {autoOverview.automationJobs.length === 0 ? (
+                <p className="text-xs text-zinc-500">No automation runs logged yet.</p>
+              ) : (
+                <div className="overflow-x-auto max-h-56 overflow-y-auto">
+                  <table className="w-full text-left border-collapse text-[11px]">
+                    <thead>
+                      <tr className="border-b border-zinc-800 text-zinc-400">
+                        <th className="py-1.5 pr-3 font-medium">Time (IST)</th>
+                        <th className="py-1.5 pr-3 font-medium">Job</th>
+                        <th className="py-1.5 pr-3 font-medium">Match</th>
+                        <th className="py-1.5 pr-3 font-medium">Status</th>
+                        <th className="py-1.5 font-medium">Detail</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-800/70">
+                      {autoOverview.automationJobs.slice(0, 40).map((job) => (
+                        <tr key={job.id}>
+                          <td className="py-1.5 pr-3 font-mono-num text-zinc-400 whitespace-nowrap">
+                            {formatIstDateTime(new Date(job.executedAtMs))}
+                          </td>
+                          <td className="py-1.5 pr-3 font-mono-num text-zinc-200">{job.jobType}</td>
+                          <td className="py-1.5 pr-3 font-mono-num text-zinc-400">{job.matchId || '—'}</td>
+                          <td className="py-1.5 pr-3">
+                            <span
+                              className={`px-1.5 py-0.5 rounded uppercase font-bold text-[10px] ${
+                                job.status === 'failed'
+                                  ? 'bg-red-500/20 text-red-300'
+                                  : job.status === 'warning'
+                                  ? 'bg-orange-500/20 text-orange-300'
+                                  : 'bg-emerald-500/20 text-emerald-300'
+                              }`}
+                            >
+                              {job.status}
+                            </span>
+                          </td>
+                          <td className="py-1.5 text-zinc-300">{job.message}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Archived Matches Read-Only Summary */}
+          {autoOverview && (
+            <div className="p-4 rounded-2xl bg-[#141418] border border-zinc-800 space-y-2.5">
+              <h3 className="font-display text-base font-bold text-white">
+                Archived Legacy Matches ({autoOverview.archivedMatches.length})
+              </h3>
+              {autoOverview.archivedMatches.length === 0 ? (
+                <p className="text-xs text-zinc-500">No archived legacy matches recorded yet.</p>
+              ) : (
+                <div className="overflow-x-auto max-h-52 overflow-y-auto">
+                  <table className="w-full text-left border-collapse text-[11px]">
+                    <thead>
+                      <tr className="border-b border-zinc-800 text-zinc-400">
+                        <th className="py-1.5 pr-3 font-medium">ID</th>
+                        <th className="py-1.5 pr-3 font-medium">Title</th>
+                        <th className="py-1.5 pr-3 font-medium">Mode</th>
+                        <th className="py-1.5 pr-3 font-medium">Original Status</th>
+                        <th className="py-1.5 pr-3 font-medium">Archive Reason</th>
+                        <th className="py-1.5 font-medium">Archived At</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-800/70">
+                      {autoOverview.archivedMatches.slice(0, 50).map((am) => (
+                        <tr key={am.id}>
+                          <td className="py-1.5 pr-3 font-mono-num text-zinc-400">{am.id}</td>
+                          <td className="py-1.5 pr-3 text-zinc-200">{am.title}</td>
+                          <td className="py-1.5 pr-3 text-zinc-300">{am.matchType}</td>
+                          <td className="py-1.5 pr-3 text-zinc-400">{am.status}</td>
+                          <td className="py-1.5 pr-3 text-zinc-400">{am.archivedReason}</td>
+                          <td className="py-1.5 font-mono-num text-zinc-500 whitespace-nowrap">
+                            {formatIstDateTime(new Date(am.archivedAtMs))}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 
-      {/* 12-MATCH IST TIMETABLE EDITOR */}
+      {/* 6-MATCH DAILY IST TIMETABLE EDITOR */}
       {tab === 'timetable' && (
         <div className="space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="font-display text-2xl font-bold text-white">
-                JK ESPORTS – 12 Matches Timetable (IST)
+                JK ESPORTS – 6-Match Daily Schedule (IST)
               </h2>
               <p className="text-xs text-zinc-400">
-                4 Solo, 4 Duo &amp; 4 Squad · Equal 90-min intervals · Max 60 min/match · 30-min rest gap · Finish before/at 11:00 PM IST
+                2 Solo, 2 Duo &amp; 2 Squad · 10:00 AM – 8:00 PM IST · Equal 120-min intervals · Joining closes &amp; Room releases 15 min prior
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => {
-                  const base = timetableDraft[0]?.startMinutesIst ?? 360;
+                  const base = timetableDraft[0]?.startMinutesIst ?? 600;
                   setTimetableDraft((prev) =>
                     prev.map((s, idx) => {
-                      const start = base + idx * 90;
-                      const maxDur = idx === prev.length - 1 ? Math.min(s.durationMinutes, 1380 - start) : s.durationMinutes;
+                      const start = base + idx * 120;
                       return {
                         ...s,
                         startMinutesIst: start,
-                        durationMinutes: Math.max(15, Math.min(60, maxDur)),
+                        durationMinutes: Math.max(15, Math.min(60, s.durationMinutes)),
                       };
                     })
                   );
                 }}
                 className="min-h-[40px] px-3.5 bg-zinc-900 border border-zinc-700 text-xs font-semibold text-zinc-200 rounded-xl hover:bg-zinc-800"
               >
-                Auto-Space 90m from Match 1
+                Auto-Space 120m from Match 1
               </button>
               <button
                 type="button"
@@ -2058,7 +2493,7 @@ export function AdminPage({
                 className="min-h-[40px] px-3.5 bg-zinc-900 border border-zinc-700 text-xs font-semibold text-zinc-200 rounded-xl inline-flex items-center gap-1.5 hover:bg-zinc-800"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                Reset Official (6 AM – 11 PM)
+                Reset Official (10 AM – 8 PM IST)
               </button>
               <button
                 type="button"
@@ -2066,7 +2501,7 @@ export function AdminPage({
                   try {
                     await adminSaveTimetable(timetableDraft);
                     await onReloadMatches();
-                    notifyToast('12-Match IST Timetable saved and synced across matches.');
+                    notifyToast('6-Match Daily IST Timetable saved and synced across matches.');
                   } catch (err) {
                     notifyError(err, 'Invalid timetable configuration.');
                   }
@@ -2086,7 +2521,7 @@ export function AdminPage({
               </div>
             ) : (
               <div className="p-3.5 rounded-xl bg-emerald-950/40 border border-emerald-700/50 text-xs text-emerald-200">
-                All timetable rules satisfied: 4 Solo · 4 Duo · 4 Squad · 90-min start intervals · Max 60-min duration · 30-min rest gap · Finishes by 11:00 PM IST.
+                All timetable rules satisfied: 6 daily matches (2 Solo · 2 Duo · 2 Squad) · 10:00 AM – 8:00 PM IST · 15-min joining cutoff &amp; room release window.
               </div>
             );
           })()}
@@ -3658,7 +4093,7 @@ export function AdminPage({
             {activeMatchPanel.mode === 'room' && (
               <form onSubmit={handlePublishRoom} className="space-y-4">
                 <p className="text-xs text-zinc-400">
-                  Unlocks 10 minutes before {formatIstDateTime(activeMatchPanel.match.scheduledAt.toDate())}.
+                  Unlocks 15 minutes before {formatIstDateTime(activeMatchPanel.match.scheduledAt.toDate())}.
                 </p>
                 <input
                   type="text"

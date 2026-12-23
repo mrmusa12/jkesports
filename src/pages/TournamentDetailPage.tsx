@@ -382,7 +382,7 @@ export function TournamentDetailPage({
                 {match.maxSlotsPerUser} slot{match.maxSlotsPerUser > 1 ? 's' : ''}/booking.
               </li>
               <li>
-                Room ID unlocks 10 mins before start ({formatIstDateTime(match.unlockAt.toDate())}).
+                Room ID unlocks 15 mins before start ({formatIstDateTime(match.unlockAt.toDate())}).
               </li>
               <li>Zero tolerance for hacks, panels, emulators, or teaming.</li>
             </ul>

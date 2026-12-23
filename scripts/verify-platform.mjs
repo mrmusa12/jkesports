@@ -44,31 +44,38 @@ async function run() {
     assert.equal(body.paymentGatewaysEnabled, false);
   });
 
-  // 3. Tournament catalog integrity (17 matches across 4 sections, no hidden matches leaked)
-  await test('GET /api/tournaments returns 17 active matches across 4 sections', async () => {
+  // 3. Tournament catalog integrity (strictly 6 daily IST matches across 2 sections, no hidden/legacy matches leaked)
+  await test('GET /api/tournaments returns strictly 6 daily IST matches across 2 sections', async () => {
     const res = await fetch(`${BASE}/api/tournaments`);
     assert.equal(res.status, 200);
     const body = await res.json();
     assert.ok(Array.isArray(body.matches));
-    assert.equal(body.matches.length, 17, `Expected 17 matches, got ${body.matches.length}`);
+    assert.equal(body.matches.length, 6, `Expected 6 matches, got ${body.matches.length}`);
     assert.ok(body.matches.every((m) => !m.isHidden), 'Hidden match leaked to public list');
+    const ids = new Set(body.matches.map((m) => m.id));
+    for (const expectedId of [
+      'daily_solo_per_kill',
+      'daily_duo_per_kill',
+      'daily_squad_per_kill',
+      'daily_solo_top_prize',
+      'daily_duo_top_prize',
+      'daily_squad_top_prize',
+    ]) {
+      assert.ok(ids.has(expectedId), `Missing expected daily match ${expectedId}`);
+    }
     const groups = new Set(body.matches.map((m) => m.tournamentGroup));
     assert.ok(groups.has('bermuda_per_kill'));
     assert.ok(groups.has('bermuda_top_prize'));
-    assert.ok(groups.has('lone_wolf'));
-    assert.ok(groups.has('clash_squad_headshot'));
-    const cs = body.matches.find((m) => m.tournamentGroup === 'clash_squad_headshot');
-    assert.equal(cs.entryFee, 120);
-    assert.equal(cs.prizePool, 750);
-    assert.equal(cs.matchType, '4v4');
-    assert.equal(cs.maxSlots, 8);
   });
 
   // 4. Unauthenticated access enforcement (critical security gate)
   await test('Private, financial, admin, and join endpoints reject unauthenticated requests with 401', async () => {
     const checks = [
-      ['POST', '/api/tournaments/join', { matchId: 'bm_pk_solo_30', uid: 'spoof', ffUid: '123456', mobileNumber: '9876543210' }],
+      ['POST', '/api/tournaments/join', { matchId: 'daily_solo_per_kill', uid: 'spoof', ffUid: '123456', mobileNumber: '9876543210' }],
       ['GET', '/api/tournaments/my-matches', null],
+      ['GET', '/api/tournaments/daily_solo_per_kill/room-credentials', null],
+      ['POST', '/api/tournaments/daily_solo_per_kill/room-credentials', { roomId: '123', roomPassword: 'abc' }],
+      ['POST', '/api/admin/tournaments/daily_solo_per_kill/confirm', {}],
       ['GET', '/api/deposits', null],
       ['POST', '/api/deposits/upi', { amount: 100, utrNumber: '123456789012' }],
       ['GET', '/api/withdrawals', null],
@@ -80,6 +87,10 @@ async function run() {
       ['GET', '/api/admin/withdrawals', null],
       ['POST', '/api/admin/deposits/fake/verify', { decision: 'approve' }],
       ['POST', '/api/admin/withdrawals/fake/verify', { decision: 'approve' }],
+      ['GET', '/api/admin/tournaments/overview', null],
+      ['POST', '/api/admin/tournaments/run-automation', {}],
+      ['POST', '/api/admin/tournaments/archive-and-reset', {}],
+      ['POST', '/api/admin/tournaments/daily_solo_per_kill/retry-refunds', {}],
       ['GET', '/api/admin/backup/export', null],
       ['POST', '/api/admin/backup/restore', { files: {} }],
       ['GET', '/api/admin/payment-bridge', null],
@@ -241,6 +252,9 @@ async function run() {
       '/withdrawals/{withdrawalId}',
       '/transactions/{txId}',
       '/matches/{matchId}',
+      '/archived_matches/{matchId}',
+      '/refund_records/{refundId}',
+      '/automation_jobs/{jobId}',
       '/championships/{champId}',
       '/notifications/{notifId}',
       '/security_sessions/{sessionId}',

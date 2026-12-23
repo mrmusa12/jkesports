@@ -123,6 +123,21 @@ function buildMigrationPlan(backupData) {
       data: { ...p, matchId, uid },
     });
   }
+  for (const am of Array.isArray(tour.archivedMatches) ? tour.archivedMatches : []) {
+    if (!am?.id) continue;
+    const id = safeDocId(am.id, 'arch');
+    docs.push({ collection: 'archived_matches', id, path: `archived_matches/${id}`, data: { ...am, id } });
+  }
+  for (const rr of Array.isArray(tour.refundRecords) ? tour.refundRecords : []) {
+    if (!rr?.id) continue;
+    const id = safeDocId(rr.id, 'ref');
+    docs.push({ collection: 'refund_records', id, path: `refund_records/${id}`, data: { ...rr, id } });
+  }
+  for (const aj of Array.isArray(tour.automationJobs) ? tour.automationJobs : []) {
+    if (!aj?.id) continue;
+    const id = safeDocId(aj.id, 'job');
+    docs.push({ collection: 'automation_jobs', id, path: `automation_jobs/${id}`, data: { ...aj, id } });
+  }
 
   const champ = files['championship-state.json']?.data;
   if (champ && typeof champ === 'object') {

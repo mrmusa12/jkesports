@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { CalendarClock, Clock, Lock, ShieldCheck } from 'lucide-react';
-import { formatMinutesAsIst12h } from '../lib/timetableConfig';
+import { CalendarClock, Clock, ShieldCheck } from 'lucide-react';
+import { DEFAULT_TIMETABLE_SLOTS, formatMinutesAsIst12h } from '../lib/timetableConfig';
 import {
+  getEffectiveJoiningDeadlineMs,
   getMatchDisplayStatus,
   getMatchRegistrationState,
-  isInExtraJoiningWindow,
 } from '../lib/sequentialEngine';
 import { getTimetable } from '../services/localDatabase';
 import type { MatchParticipant, TimetableSlot, TournamentMatch } from '../types';
@@ -22,18 +22,72 @@ export function TimetableSection({
   onJoinClick,
   onViewRoomClick,
 }: TimetableSectionProps) {
-  const [slots, setSlots] = useState<TimetableSlot[]>([]);
+  const [slots, setSlots] = useState<TimetableSlot[]>(DEFAULT_TIMETABLE_SLOTS);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
-    void getTimetable().then(setSlots);
+    void getTimetable().then((list) => {
+      if (list.length > 0) setSlots(list.slice(0, 6));
+    });
   }, [matches]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 15_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   if (slots.length === 0) return null;
 
   const matchById = new Map(matches.map((m) => [m.id, m]));
   const startStr = formatMinutesAsIst12h(slots[0].startMinutesIst);
   const lastSlot = slots[slots.length - 1];
-  const endStr = formatMinutesAsIst12h(lastSlot.startMinutesIst + lastSlot.durationMinutes);
+  const endStr = formatMinutesAsIst12h(lastSlot.startMinutesIst);
+
+  const renderStatus = (match?: TournamentMatch) => {
+    if (!match) return { label: 'UPCOMING', cls: 'bg-orange-500/15 border-orange-500/40 text-orange-300', canJoin: false };
+    const regState = getMatchRegistrationState(match, nowMs);
+    const displayStatus = getMatchDisplayStatus(match, nowMs);
+    const deadlineMs = getEffectiveJoiningDeadlineMs({
+      scheduledAtMs: match.scheduledAt.toMillis(),
+      joiningDeadlineMs: match.joiningDeadline?.toMillis(),
+    });
+    const deadlinePassed = nowMs >= deadlineMs;
+
+    if (
+      regState === 'cancelled' ||
+      displayStatus === 'cancelled' ||
+      displayStatus === 'refund_processing' ||
+      displayStatus === 'refunded'
+    ) {
+      return {
+        label:
+          displayStatus === 'refunded'
+            ? 'REFUNDED'
+            : displayStatus === 'refund_processing'
+            ? 'REFUNDING'
+            : 'CANCELLED',
+        cls: 'bg-red-950/75 border-red-500/45 text-red-300',
+        canJoin: false,
+      };
+    }
+    if (displayStatus === 'ongoing') {
+      return { label: 'LIVE', cls: 'bg-emerald-950/80 border-emerald-400/50 text-emerald-300', canJoin: false };
+    }
+    if (displayStatus === 'confirmed' || displayStatus === 'room_released' || regState === 'full') {
+      return {
+        label: displayStatus === 'room_released' ? 'ROOM READY' : 'CONFIRMED',
+        cls: 'bg-emerald-950/75 border-emerald-500/45 text-emerald-300',
+        canJoin: false,
+      };
+    }
+    if (regState === 'completed') {
+      return { label: 'DONE', cls: 'bg-zinc-900 border-zinc-700 text-zinc-400', canJoin: false };
+    }
+    if (deadlinePassed || regState === 'closed') {
+      return { label: 'CLOSED', cls: 'bg-red-950/60 border-red-500/40 text-red-300', canJoin: false };
+    }
+    return { label: 'JOINING', cls: 'bg-orange-950/70 border-orange-500/45 text-orange-300', canJoin: regState === 'open' };
+  };
 
   return (
     <section className="rounded-[11px] bg-[#141418] border border-zinc-800 p-2.5 sm:p-3 space-y-2">
@@ -44,10 +98,10 @@ export function TimetableSection({
           </div>
           <div className="min-w-0">
             <h2 className="font-display text-[15px] sm:text-base font-bold text-white leading-tight truncate">
-              Daily Schedule (IST)
+              Daily 6-Match Schedule (IST)
             </h2>
             <p className="text-[10px] text-zinc-400 truncate">
-              {startStr} – {endStr} · {slots.length} matches · 4 categories
+              {startStr} – {endStr} · Room & deadline 15 min before start
             </p>
           </div>
         </div>
@@ -58,16 +112,17 @@ export function TimetableSection({
         </span>
       </div>
 
-      {/* Desktop Compact Timetable Table */}
+      {/* Desktop Compact Schedule Table */}
       <div className="hidden md:block overflow-x-auto rounded-lg border border-zinc-800/90">
         <table className="w-full text-left text-[11px]">
           <thead className="bg-zinc-900/90 text-zinc-400 border-b border-zinc-800 text-[10px] uppercase tracking-wider">
             <tr>
               <th className="py-1.5 px-2.5 font-semibold">#</th>
               <th className="py-1.5 px-2.5 font-semibold">Mode</th>
+              <th className="py-1.5 px-2.5 font-semibold">Type</th>
               <th className="py-1.5 px-2.5 font-semibold">Start (IST)</th>
-              <th className="py-1.5 px-2.5 font-semibold">End (IST)</th>
-              <th className="py-1.5 px-2.5 font-semibold">Details</th>
+              <th className="py-1.5 px-2.5 font-semibold">Deadline</th>
+              <th className="py-1.5 px-2.5 font-semibold">Slots</th>
               <th className="py-1.5 px-2.5 font-semibold text-right">Status</th>
             </tr>
           </thead>
@@ -75,10 +130,8 @@ export function TimetableSection({
             {slots.map((slot) => {
               const match = matchById.get(slot.matchId);
               const joined = match ? joinedMap.has(match.id) : false;
-              const regState = match ? getMatchRegistrationState(match) : 'locked';
-              const displayStatus = match ? getMatchDisplayStatus(match) : 'upcoming';
-              const extraInfo = match ? isInExtraJoiningWindow(match) : null;
-              const endMin = slot.startMinutesIst + slot.durationMinutes;
+              const status = renderStatus(match);
+              const deadlineMin = slot.startMinutesIst - 15;
               return (
                 <tr key={slot.slotNumber} className="hover:bg-zinc-900/40 transition-colors">
                   <td className="py-1.5 px-2.5 font-mono-num font-semibold text-white whitespace-nowrap">
@@ -91,81 +144,48 @@ export function TimetableSection({
                           ? 'bg-orange-500/15 text-orange-300'
                           : slot.matchType === 'Duo'
                           ? 'bg-amber-500/15 text-amber-300'
-                          : slot.matchType === 'Squad'
-                          ? 'bg-red-500/15 text-red-300'
-                          : slot.matchType === '1v1' || slot.matchType === '2v2'
-                          ? 'bg-cyan-500/15 text-cyan-300'
-                          : 'bg-rose-500/15 text-rose-300'
+                          : 'bg-red-500/15 text-red-300'
                       }`}
                     >
                       {slot.matchType}
                     </span>
                   </td>
+                  <td className="py-1.5 px-2.5 text-zinc-300 whitespace-nowrap">
+                    {match?.rewardType === 'per_kill' || slot.slotNumber <= 3
+                      ? 'Per Kill'
+                      : 'Top Prize'}
+                  </td>
                   <td className="py-1.5 px-2.5 font-mono-num font-semibold text-white whitespace-nowrap">
                     {formatMinutesAsIst12h(slot.startMinutesIst)}
                   </td>
                   <td className="py-1.5 px-2.5 font-mono-num text-zinc-400 whitespace-nowrap">
-                    {formatMinutesAsIst12h(endMin)}
+                    {formatMinutesAsIst12h(deadlineMin)}
                   </td>
-                  <td className="py-1.5 px-2.5 text-zinc-300 truncate max-w-[320px]">
-                    {match ? (
-                      <span>
-                        {match.rewardType === 'per_kill'
-                          ? `₹${match.perKillReward}/kill`
-                          : match.prizeMode === 'winner_per_player' && match.winnerPerPlayer
-                          ? `Win ₹${match.winnerPerPlayer}/pl`
-                          : match.prizeMode === 'team_winner'
-                          ? `Squad ₹${match.prizePool}`
-                          : `Top ₹${match.prizePool}`}
-                        {' · '}
-                        <span className="font-mono-num text-orange-400">₹{match.entryFee}</span>
-                        {' · '}
-                        <span className="text-zinc-400 font-mono-num">
-                          {match.slotsFilled}/{match.maxSlots}
-                        </span>
-                      </span>
-                    ) : (
-                      `${slot.durationMinutes}m play`
-                    )}
+                  <td className="py-1.5 px-2.5 font-mono-num text-zinc-200 whitespace-nowrap">
+                    {match ? `${match.slotsFilled}/${match.maxSlots}` : '0/48'}
                   </td>
                   <td className="py-1.5 px-2.5 text-right whitespace-nowrap">
-                    {!match ? (
-                      <span className="text-[10px] text-zinc-500">Soon</span>
-                    ) : joined ? (
+                    {joined ? (
                       <button
                         type="button"
                         onClick={onViewRoomClick}
-                        className="h-7 px-2.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[11px] font-semibold inline-flex items-center gap-1"
+                        className="h-7 px-2.5 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[10px] font-semibold inline-flex items-center gap-1"
                       >
                         <ShieldCheck className="w-3 h-3" />
                         Joined
                       </button>
-                    ) : regState === 'open' ? (
+                    ) : match && status.canJoin ? (
                       <button
                         type="button"
                         onClick={() => onJoinClick(match)}
-                        className="h-7 px-2.5 rounded-md bg-gradient-to-r from-red-600 to-orange-500 text-white text-[11px] font-semibold hover:opacity-95 inline-flex items-center gap-1"
+                        className="h-7 px-2.5 rounded-md bg-gradient-to-r from-red-600 to-orange-500 text-white text-[10px] font-semibold hover:opacity-95"
                       >
-                        <span>Join ₹{match.entryFee}</span>
-                        {extraInfo && (extraInfo.activeInWindow || extraInfo.pastStartExtended) && (
-                          <span className="text-[9px] px-1 rounded bg-black/30">+10m</span>
-                        )}
+                        Join ₹{match.entryFee}
                       </button>
-                    ) : displayStatus === 'ongoing' ? (
-                      <span className="inline-flex px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 text-[10px] font-semibold">
-                        LIVE
-                      </span>
-                    ) : regState === 'locked' ? (
-                      <span className="inline-flex items-center gap-1 text-[10px] text-zinc-400 font-medium">
-                        <Lock className="w-2.5 h-2.5" />
-                        Locked
-                      </span>
-                    ) : regState === 'full' ? (
-                      <span className="inline-flex px-2 py-0.5 rounded bg-amber-950/60 border border-amber-700/40 text-amber-300 text-[10px] font-semibold">
-                        FULL
-                      </span>
                     ) : (
-                      <span className="text-[10px] text-zinc-500 capitalize">{regState}</span>
+                      <span className={`inline-flex px-2 py-0.5 rounded border text-[10px] font-semibold ${status.cls}`}>
+                        {status.label}
+                      </span>
                     )}
                   </td>
                 </tr>
@@ -180,17 +200,14 @@ export function TimetableSection({
         {slots.map((slot) => {
           const match = matchById.get(slot.matchId);
           const joined = match ? joinedMap.has(match.id) : false;
-          const regState = match ? getMatchRegistrationState(match) : 'locked';
-          const displayStatus = match ? getMatchDisplayStatus(match) : 'upcoming';
+          const status = renderStatus(match);
           return (
             <div
               key={slot.slotNumber}
-              className={`px-2 py-1.5 flex items-center justify-between gap-2 min-w-0 ${
-                regState === 'open' ? 'bg-orange-500/[0.06]' : ''
-              }`}
+              className="px-2 py-1.5 flex items-center justify-between gap-2 min-w-0"
             >
               <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                <span className="font-mono-num text-[10px] font-semibold text-zinc-400 w-6 shrink-0">
+                <span className="font-mono-num text-[10px] font-semibold text-zinc-400 w-5 shrink-0">
                   M{slot.slotNumber}
                 </span>
                 <span
@@ -199,11 +216,7 @@ export function TimetableSection({
                       ? 'bg-orange-500/15 text-orange-300'
                       : slot.matchType === 'Duo'
                       ? 'bg-amber-500/15 text-amber-300'
-                      : slot.matchType === 'Squad'
-                      ? 'bg-red-500/15 text-red-300'
-                      : slot.matchType === '1v1' || slot.matchType === '2v2'
-                      ? 'bg-cyan-500/15 text-cyan-300'
-                      : 'bg-rose-500/15 text-rose-300'
+                      : 'bg-red-500/15 text-red-300'
                   }`}
                 >
                   {slot.matchType}
@@ -212,42 +225,33 @@ export function TimetableSection({
                   {formatMinutesAsIst12h(slot.startMinutesIst).replace(' ', '')}
                 </span>
                 {match && (
-                  <span className="font-mono-num text-[10px] text-orange-300/90 whitespace-nowrap truncate">
-                    ₹{match.entryFee}
+                  <span className="font-mono-num text-[10px] text-zinc-400 whitespace-nowrap truncate">
+                    {match.slotsFilled}/{match.maxSlots}
                   </span>
                 )}
               </div>
 
               <div className="shrink-0">
-                {!match ? (
-                  <span className="text-[10px] text-zinc-500">Soon</span>
-                ) : joined ? (
+                {joined ? (
                   <button
                     type="button"
                     onClick={onViewRoomClick}
-                    className="h-7 px-2 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-emerald-400 text-[10px] font-semibold"
+                    className="h-6 px-2 rounded bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[10px] font-semibold"
                   >
                     Joined
                   </button>
-                ) : regState === 'open' ? (
+                ) : match && status.canJoin ? (
                   <button
                     type="button"
                     onClick={() => onJoinClick(match)}
-                    className="h-7 px-2.5 rounded-md bg-gradient-to-r from-red-600 to-orange-500 text-white text-[10px] font-semibold"
+                    className="h-6 px-2 rounded bg-gradient-to-r from-red-600 to-orange-500 text-white text-[10px] font-semibold"
                   >
                     Join
                   </button>
-                ) : displayStatus === 'ongoing' ? (
-                  <span className="text-[10px] text-emerald-300 font-semibold">LIVE</span>
-                ) : regState === 'locked' ? (
-                  <span className="inline-flex items-center gap-0.5 text-[10px] text-zinc-500 font-medium">
-                    <Lock className="w-2.5 h-2.5" />
-                    Locked
-                  </span>
-                ) : regState === 'full' ? (
-                  <span className="text-[10px] text-amber-300 font-semibold">FULL</span>
                 ) : (
-                  <span className="text-[10px] text-zinc-500 capitalize">{regState}</span>
+                  <span className={`inline-flex px-1.5 py-0.5 rounded border text-[9px] font-semibold ${status.cls}`}>
+                    {status.label}
+                  </span>
                 )}
               </div>
             </div>
