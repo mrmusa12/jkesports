@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { X, AlertTriangle, Wallet, CheckCircle2, Users, Lock, Clock } from 'lucide-react';
+import { X, AlertTriangle, Wallet, CheckCircle2, Users, Lock } from 'lucide-react';
 import type { MatchParticipant, TournamentMatch } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { formatIstDateTime } from '../lib/constants';
@@ -10,7 +10,7 @@ import {
   getTeamEntryTotal,
   MODE_TEAM_RULES,
 } from '../lib/burmundaConfig';
-import { getMatchRegistrationState, isInExtraJoiningWindow } from '../lib/sequentialEngine';
+import { getMatchRegistrationState } from '../lib/sequentialEngine';
 import { InrAmount } from './InrAmount';
 import { joinMatch } from '../services/localDatabase';
 
@@ -39,24 +39,26 @@ export function JoinMatchModal({
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
 
+  const isExactFourPlayerTeam = match?.matchType === '4v4';
+
   useEffect(() => {
-    setSlotsBooked(1);
+    setSlotsBooked(match?.matchType === '4v4' ? 4 : 1);
     setTeammateUids(['', '', '']);
     setAgreed(false);
     setError('');
     setSuccess(false);
-  }, [match?.id]);
+  }, [match?.id, match?.matchType]);
 
   if (!match) return null;
 
   const regState = getMatchRegistrationState(match);
-  const extraInfo = isInExtraJoiningWindow(match);
   const availableSlots = Math.max(0, match.maxSlots - match.slotsFilled);
   const maxBookable = Math.min(
     match.maxSlotsPerUser || MODE_TEAM_RULES[match.matchType].maxSlotsPerUser,
     Math.max(1, availableSlots)
   );
-  const totalFee = calculateBookingFee(match.entryFee, slotsBooked);
+  const effectiveSlotsBooked = isExactFourPlayerTeam ? 4 : slotsBooked;
+  const totalFee = calculateBookingFee(match.entryFee, effectiveSlotsBooked);
 
   const hasProfileInfo =
     Boolean(profile?.ffUid && profile.ffUid.length >= 5) &&
@@ -96,14 +98,35 @@ export function JoinMatchModal({
       setError('Please tick "I agree to rules" before joining.');
       return;
     }
+    if (isExactFourPlayerTeam) {
+      if (availableSlots < 4) {
+        setError('Clash Squad 4v4 requires 4 open slots for a complete squad.');
+        return;
+      }
+      const trimmed = teammateUids.slice(0, 3).map((u) => u.trim());
+      if (trimmed.some((u) => !/^\d{5,20}$/.test(u))) {
+        setError('Enter all 3 valid numeric teammate Free Fire UIDs (5–20 digits each).');
+        return;
+      }
+      const captainUid = (profile.ffUid || '').trim();
+      if (!/^\d{5,20}$/.test(captainUid)) {
+        setError('Your profile Free Fire UID must be a valid numeric ID (5–20 digits).');
+        return;
+      }
+      const allFour = new Set([captainUid, ...trimmed]);
+      if (allFour.size !== 4) {
+        setError('Duplicate Free Fire UID detected. Captain and all 3 teammates must be unique.');
+        return;
+      }
+    }
     setError('');
     setJoining(true);
     try {
       const joinedParticipant = await joinMatch(
         profile,
         match,
-        slotsBooked,
-        teammateUids.slice(0, Math.max(0, slotsBooked - 1))
+        effectiveSlotsBooked,
+        teammateUids.slice(0, Math.max(0, effectiveSlotsBooked - 1)).map((u) => u.trim())
       );
       setSuccess(true);
       onJoined(joinedParticipant);
@@ -129,7 +152,7 @@ export function JoinMatchModal({
                 : match.prizeMode === 'winner_per_player'
                 ? 'Lone Wolf Winner Prize'
                 : match.prizeMode === 'team_winner'
-                ? 'Headshot Only · Winning Squad'
+                ? 'Winning Team Prize'
                 : '1st Place Top Prize'}{' '}
               · {match.mapName}
             </p>
@@ -157,10 +180,10 @@ export function JoinMatchModal({
             <div>
               <h3 className="font-display text-2xl font-bold text-white">Joined ✅</h3>
               <p className="text-sm text-zinc-400 mt-1">
-                {slotsBooked} slot{slotsBooked > 1 ? 's' : ''} locked for{' '}
+                {effectiveSlotsBooked} slot{effectiveSlotsBooked > 1 ? 's' : ''} locked for{' '}
                 <span className="text-zinc-200">{match.title}</span> (Paid{' '}
-                <InrAmount amount={totalFee} />). Room ID &amp; Password unlock 10 minutes before
-                match time in My Matches.
+                <InrAmount amount={totalFee} />). Room ID &amp; Password unlock 15 minutes before
+                match start in My Matches.
               </p>
             </div>
             <div className="flex flex-col sm:flex-row gap-2.5">
@@ -193,21 +216,12 @@ export function JoinMatchModal({
               </div>
             )}
 
-            {regState === 'open' && (extraInfo.activeInWindow || extraInfo.pastStartExtended) && (
-              <div className="p-3.5 rounded-xl bg-emerald-950/35 border border-emerald-700/50 text-xs text-emerald-200 flex items-start gap-2.5">
-                <Clock className="w-4 h-4 shrink-0 text-emerald-400 mt-0.5" />
-                <span>
-                  10-Minute Extra Joining Window active — slots are still available so you can still join.
-                </span>
-              </div>
-            )}
-
             <div className="grid grid-cols-2 gap-3 p-4 rounded-xl bg-zinc-900/80 border border-zinc-800">
               <div className="min-w-0">
                 <p className="text-xs text-zinc-400">Entry Fee (Per Player)</p>
                 <p className="text-lg font-bold text-white mt-0.5">
                   <InrAmount amount={match.entryFee} />{' '}
-                  <span className="text-xs font-normal text-zinc-400">× {slotsBooked}</span>
+                  <span className="text-xs font-normal text-zinc-400">× {effectiveSlotsBooked}</span>
                 </p>
                 {(match.playersPerTeam || MODE_TEAM_RULES[match.matchType].playersPerTeam) > 1 && (
                   <p className="text-[11px] text-orange-300 font-mono-num mt-0.5">
@@ -248,15 +262,16 @@ export function JoinMatchModal({
                   </p>
                 ) : match.prizeMode === 'team_winner' ? (
                   <p>
-                    <span className="text-red-300 font-semibold">Winning Squad Prize:</span>{' '}
-                    {formatInrExact(match.fixedPrizes?.[1] ?? match.prizePool)} total (
+                    <span className="text-red-300 font-semibold">Winning Team Prize:</span>{' '}
+                    {formatInrExact(match.fixedPrizes?.[1] ?? match.prizePool)} per match (NOT{' '}
+                    {formatInrExact(match.fixedPrizes?.[1] ?? match.prizePool)}/player ·{' '}
                     {formatInrExact(
                       getPerPlayerPrizeShare(
                         match.fixedPrizes?.[1] ?? match.prizePool,
                         match.playersPerTeam || 4
                       )
                     )}
-                    /player)
+                    /player shared)
                   </p>
                 ) : (match.fixedPrizes?.[2] ?? 0) === 0 && (match.fixedPrizes?.[3] ?? 0) === 0 ? (
                   <p>
@@ -293,8 +308,43 @@ export function JoinMatchModal({
               </div>
             </div>
 
-            {/* Slot Quantity Selector for Duo (max 2) & Squad (max 4) */}
-            {regState === 'open' && maxBookable > 1 && (
+            {/* Slot Quantity Selector (Locked to 4 players for Clash Squad 4v4) */}
+            {regState === 'open' && isExactFourPlayerTeam && (
+              <div className="p-4 rounded-xl bg-zinc-900 border border-orange-500/40 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-zinc-100 inline-flex items-center gap-1.5">
+                    <Users className="w-4 h-4 text-orange-400 shrink-0" />
+                    Full Squad Required (4 Players)
+                  </span>
+                  <span className="text-xs text-orange-400 font-bold">
+                    Total Team: <InrAmount amount={totalFee} />
+                  </span>
+                </div>
+                <p className="text-[11px] text-zinc-400 leading-snug">
+                  Clash Squad 4v4 enforces exactly 4 distinct players per team (₹{match.entryFee}/player × 4 = ₹{totalFee} total). Enter all 3 teammate Free Fire UIDs below:
+                </p>
+                <div className="space-y-2">
+                  {[0, 1, 2].map((i) => (
+                    <input
+                      key={i}
+                      type="text"
+                      inputMode="numeric"
+                      required
+                      placeholder={`Teammate #${i + 2} Free Fire UID (required, 5–20 digits)`}
+                      value={teammateUids[i] || ''}
+                      onChange={(e) =>
+                        setTeammateUids((prev) =>
+                          prev.map((v, idx) => (idx === i ? e.target.value.replace(/\D/g, '').slice(0, 20) : v))
+                        )
+                      }
+                      className="w-full min-h-[44px] px-3 bg-[#141418] border border-zinc-700 focus:border-orange-500 focus:outline-none rounded-xl text-base sm:text-xs text-white font-mono-num"
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {regState === 'open' && !isExactFourPlayerTeam && maxBookable > 1 && (
               <div className="p-4 rounded-xl bg-zinc-900 border border-zinc-800 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-zinc-200 inline-flex items-center gap-1.5">
@@ -448,7 +498,9 @@ export function JoinMatchModal({
               >
                 {joining
                   ? 'Locking Slot(s)...'
-                  : `Confirm & Pay ₹${totalFee} (${slotsBooked} slot${slotsBooked > 1 ? 's' : ''})`}
+                  : isExactFourPlayerTeam
+                  ? `Confirm Full Squad · Pay ₹${totalFee} (4 Players)`
+                  : `Confirm & Pay ₹${totalFee} (${effectiveSlotsBooked} slot${effectiveSlotsBooked > 1 ? 's' : ''})`}
               </button>
             )}
           </>

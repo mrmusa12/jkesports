@@ -198,8 +198,8 @@ export function HomePage({
               {SEO_PAGES['/'].h1}
             </h1>
             <p className="text-[11px] sm:text-xs text-zinc-300 max-w-2xl leading-snug line-clamp-2">
-              6 daily Solo, Duo &amp; Squad rooms (10 AM–8 PM IST) with automated confirmations,
-              15-minute Room ID release, and ₹ INR wallet payouts.
+              3 daily matches (5 PM &amp; 6 PM Clash Squad 4v4 · 7 PM Bermuda Solo Per Kill) with
+              15-minute Room ID release and ₹ INR wallet payouts.
             </p>
             <div className="flex flex-wrap items-center gap-2 pt-0.5">
               <button

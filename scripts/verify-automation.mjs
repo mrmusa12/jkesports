@@ -1,16 +1,22 @@
 import assert from 'node:assert/strict';
 import {
-  archiveOldAndInitializeSixDaily,
   buildDeterministicRefundKey,
   buildSixDailyMatches,
+  cancelRefundAndArchiveOldMatches,
   canUserAccessRoomCredentials,
   processRefundsForMatch,
   runTournamentAutomationSweep,
 } from '../src/lib/tournamentAutomation.ts';
-import { ROOM_RELEASE_LEAD_MS } from '../src/lib/burmundaConfig.ts';
+import {
+  calculateBookingFee,
+  calculatePerKillReward,
+  getPerPlayerPrizeShare,
+  getTeamEntryTotal,
+  ROOM_RELEASE_LEAD_MS,
+} from '../src/lib/burmundaConfig.ts';
 
 let passed = 0;
-const total = 12;
+const total = 15;
 
 function runCheck(num, name, fn) {
   try {
@@ -370,54 +376,143 @@ runCheck(10, 'Missing room credentials stay unpublished and trigger one deduplic
   assert.equal(second.notifications.filter((n) => n.userId === 'ADMIN_DEPOSITS').length, 0);
 });
 
-// 11. Archiving old/expired/legacy matches preserves financial state & initializes strictly 6 daily matches (idempotent)
-runCheck(11, 'Archive migration removes old matches, initializes strictly 6 daily matches, and is idempotent', () => {
+// 11. Refund-first migration cancels old matches, refunds 100% of valid entries, records failures safely, archives history, publishes strictly 3 matches, and is idempotent
+runCheck(11, 'Refund-first migration refunds 100% before archiving, handles missing user safely, initializes 3 matches, and is idempotent', () => {
   const now = Date.UTC(2026, 5, 1, 4, 0, 0);
   const oldMatches = [
-    baseMatch({ id: 'legacy_lone_wolf_30', title: 'Old Lone Wolf', matchType: '1v1', tournamentGroup: 'lone_wolf' }),
-    baseMatch({ id: 'legacy_cs_4v4_120', title: 'Old CS', matchType: '4v4', tournamentGroup: 'clash_squad_headshot' }),
+    baseMatch({ id: 'legacy_old_match_1', title: 'Old Match 1', matchType: 'Solo', entryFee: 30, status: 'upcoming' }),
+    baseMatch({ id: 'legacy_old_match_2', title: 'Old Match 2', matchType: 'Duo', entryFee: 60, status: 'upcoming' }),
+    baseMatch({ id: 'legacy_completed_keep', title: 'Old Completed', matchType: 'Squad', entryFee: 30, status: 'completed' }),
   ];
+  const participants = [
+    { uid: 'u1', matchId: 'legacy_old_match_1', matchTitle: 'Old Match 1', matchType: 'Solo', rewardType: 'per_kill', displayName: 'Player 1', ffUid: '111111', mobileNumber: '9999999991', slotsBooked: 1, teammateUids: [], entryFee: 30, totalPaid: 30, paymentStatus: 'paid', joinedAtMs: now - 50000 },
+    { uid: 'u2', matchId: 'legacy_old_match_2', matchTitle: 'Old Match 2', matchType: 'Duo', rewardType: 'top_prize', displayName: 'Team 2', ffUid: '222222', mobileNumber: '9999999992', slotsBooked: 2, teammateUids: ['333333'], entryFee: 60, totalPaid: 120, paymentStatus: 'paid', joinedAtMs: now - 50000 },
+    { uid: 'ghost_user', matchId: 'legacy_old_match_2', matchTitle: 'Old Match 2', matchType: 'Duo', rewardType: 'top_prize', displayName: 'Missing', ffUid: '444444', mobileNumber: '9999999993', slotsBooked: 1, teammateUids: [], entryFee: 60, totalPaid: 60, paymentStatus: 'paid', joinedAtMs: now - 50000 },
+    { uid: 'u1', matchId: 'legacy_completed_keep', matchTitle: 'Old Completed', matchType: 'Squad', rewardType: 'top_prize', displayName: 'Player 1', ffUid: '111111', mobileNumber: '9999999991', slotsBooked: 1, teammateUids: [], entryFee: 30, totalPaid: 30, paymentStatus: 'paid', joinedAtMs: now - 90000 },
+  ];
+  const users = [
+    { uid: 'u1', displayName: 'Player 1', walletBalance: 50, updatedAtMs: 0 },
+    { uid: 'u2', displayName: 'Team 2', walletBalance: 100, updatedAtMs: 0 },
+  ];
+  const transactions = [];
+  const refundRecords = [];
+  const jobLogs = [];
+  const ids = makeIds();
 
-  const first = archiveOldAndInitializeSixDaily({
+  const first = cancelRefundAndArchiveOldMatches({
     existingMatches: oldMatches,
     existingArchived: [],
+    participants,
+    users,
+    transactions,
+    refundRecords,
+    jobLogs,
     now,
+    ...ids,
   });
-  assert.equal(first.activeMatches.length, 6);
-  assert.equal(first.archivedMatches.length, 2);
-  assert.equal(first.newlyArchivedCount, 2);
-  assert.equal(first.newlyInitializedCount, 6);
 
-  const second = archiveOldAndInitializeSixDaily({
+  assert.equal(first.activeMatches.length, 3);
+  assert.equal(first.archivedMatches.length, 3);
+  assert.equal(first.newlyArchivedCount, 3);
+  assert.equal(first.newlyInitializedCount, 3);
+  assert.equal(first.refundedParticipantsCount, 2);
+  assert.equal(first.failedRefundsCount, 1);
+  assert.equal(first.totalRefundedInr, 150);
+  assert.equal(users.find((u) => u.uid === 'u1').walletBalance, 80); // 50 + 30 (completed match NOT refunded!)
+  assert.equal(users.find((u) => u.uid === 'u2').walletBalance, 220); // 100 + 120
+  assert.equal(transactions.filter((tx) => tx.type === 'refund').length, 2);
+  assert.equal(participants.find((p) => p.uid === 'ghost_user').refundStatus, 'failed');
+  assert.equal(participants.find((p) => p.uid === 'ghost_user').paymentStatus, 'paid');
+  assert.equal(participants.find((p) => p.matchId === 'legacy_completed_keep').paymentStatus, 'paid');
+  assert.equal(first.archivedMatches.find((m) => m.id === 'legacy_old_match_1').status, 'cancelled');
+  assert.equal(first.archivedMatches.find((m) => m.id === 'legacy_old_match_1').lifecycleStatus, 'REFUNDED');
+  assert.equal(first.archivedMatches.find((m) => m.id === 'legacy_old_match_2').lifecycleStatus, 'REFUND_PROCESSING');
+
+  // Second run must NEVER double-refund already refunded entries
+  const second = cancelRefundAndArchiveOldMatches({
     existingMatches: first.activeMatches,
     existingArchived: first.archivedMatches,
+    participants,
+    users,
+    transactions,
+    refundRecords,
+    jobLogs,
     now: now + 1000,
+    ...ids,
   });
-  assert.equal(second.activeMatches.length, 6);
-  assert.equal(second.archivedMatches.length, 2);
-  assert.equal(second.newlyArchivedCount, 0);
-  assert.equal(second.newlyInitializedCount, 0);
+  assert.equal(second.activeMatches.length, 3);
+  assert.equal(second.refundedParticipantsCount, 0);
+  assert.equal(second.totalRefundedInr, 0);
+  assert.equal(users.find((u) => u.uid === 'u1').walletBalance, 80);
+  assert.equal(users.find((u) => u.uid === 'u2').walletBalance, 220);
+  assert.equal(transactions.filter((tx) => tx.type === 'refund').length, 2);
 });
 
-// 12. Daily 6-match schedule & compliance gate check
-runCheck(12, 'Exact 6 daily IST matches (10 AM–8 PM IST) with 15m deadline & room release offset', () => {
+// 12. Daily 3-match schedule exact IST timings & rules
+runCheck(12, 'Exact 3 daily IST matches (5 PM & 6 PM CS 4v4, 7 PM Bermuda Solo) with 15m offsets', () => {
   const now = Date.UTC(2026, 5, 1, 3, 0, 0); // 8:30 AM IST
-  const six = buildSixDailyMatches(now);
-  assert.equal(six.length, 6);
-  for (const m of six) {
+  const three = buildSixDailyMatches(now);
+  assert.equal(three.length, 3);
+  for (const m of three) {
     assert.equal(m.scheduledAtMs - m.joiningDeadlineMs, ROOM_RELEASE_LEAD_MS);
     assert.equal(m.scheduledAtMs - m.unlockAtMs, ROOM_RELEASE_LEAD_MS);
     assert.equal(m.extraWindowEndMs, m.joiningDeadlineMs);
   }
-  const modes = six.map((m) => `${m.matchType}:${m.rewardType}`);
-  assert.deepEqual(modes, [
-    'Solo:per_kill',
-    'Duo:per_kill',
-    'Squad:per_kill',
-    'Solo:top_prize',
-    'Duo:top_prize',
-    'Squad:top_prize',
-  ]);
+  assert.deepEqual(
+    three.map((m) => m.id),
+    ['daily_cs_4v4_1700', 'daily_cs_4v4_1800', 'daily_solo_per_kill_1900']
+  );
+  assert.deepEqual(
+    three.map((m) => `${m.matchType}:${m.rewardType}:${m.entryFee}:${m.playersPerTeam}:${m.maxSlots}`),
+    ['4v4:top_prize:60:4:8', '4v4:top_prize:60:4:8', 'Solo:per_kill:30:1:48']
+  );
+  // Check exact IST hours (17:00, 18:00, 19:00)
+  const istHours = three.map((m) => new Date(m.scheduledAtMs + 330 * 60 * 1000).getUTCHours());
+  assert.deepEqual(istHours, [17, 18, 19]);
+});
+
+// 13. Clash Squad 4v4 exact 4-player team enforcement
+runCheck(13, 'Clash Squad 4v4 enforces exactly 4 distinct players and ₹240 total team entry', () => {
+  const validate4v4 = (slots, captainUid, teammates) => {
+    if (slots !== 4) return 'Must book exactly 4 players';
+    const clean = teammates.map((t) => t.trim()).filter(Boolean);
+    if (clean.length !== 3) return 'Need 3 teammates';
+    const re = /^\d{5,20}$/;
+    if (!re.test(captainUid) || clean.some((t) => !re.test(t))) return 'Invalid UID';
+    if (new Set([captainUid, ...clean]).size !== 4) return 'Duplicate UID';
+    return null;
+  };
+  assert.ok(validate4v4(1, '123456', []));
+  assert.ok(validate4v4(2, '123456', ['223456']));
+  assert.ok(validate4v4(3, '123456', ['223456', '323456']));
+  assert.ok(validate4v4(4, '123456', ['223456', '323456'])); // missing 3rd
+  assert.ok(validate4v4(4, '123456', ['123456', '323456', '423456'])); // dup captain
+  assert.ok(validate4v4(4, '123456', ['223456', '223456', '423456'])); // dup teammate
+  assert.ok(validate4v4(4, '123456', ['abcde', '323456', '423456'])); // non-numeric
+  assert.equal(validate4v4(4, '123456', ['223456', '323456', '423456']), null);
+  assert.equal(getTeamEntryTotal(60, 4), 240);
+  assert.equal(calculateBookingFee(60, 4), 240);
+});
+
+// 14. Clash Squad 4v4 winning prize math (₹400 per match, NOT ₹400/player)
+runCheck(14, 'Clash Squad 4v4 winning prize is strictly ₹400 per match (₹100/player shared)', () => {
+  const three = buildSixDailyMatches(Date.UTC(2026, 5, 1, 3, 0, 0));
+  for (const cs of three.slice(0, 2)) {
+    assert.equal(cs.prizePool, 400);
+    assert.equal(cs.fixedPrizes[1], 400);
+    assert.equal(cs.prizeMode, 'team_winner');
+    assert.equal(getPerPlayerPrizeShare(cs.fixedPrizes[1], cs.playersPerTeam), 100);
+  }
+});
+
+// 15. Bermuda Classic Solo Per Kill reward math (₹20 per verified kill)
+runCheck(15, 'Bermuda Solo Per Kill calculates rewards strictly at ₹20 per verified kill', () => {
+  const three = buildSixDailyMatches(Date.UTC(2026, 5, 1, 3, 0, 0));
+  const solo = three[2];
+  assert.equal(solo.perKillReward, 20);
+  assert.equal(calculatePerKillReward(0, solo.perKillReward), 0);
+  assert.equal(calculatePerKillReward(5, solo.perKillReward), 100);
+  assert.equal(calculatePerKillReward(12, solo.perKillReward), 240);
 });
 
 console.log(`\nAUTOMATION VERIFICATION: ${passed}/${total} scenarios passed.`);

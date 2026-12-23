@@ -27,7 +27,7 @@ export function TimetableSection({
 
   useEffect(() => {
     void getTimetable().then((list) => {
-      if (list.length > 0) setSlots(list.slice(0, 6));
+      if (list.length > 0) setSlots(list.slice(0, 3));
     });
   }, [matches]);
 
@@ -98,10 +98,10 @@ export function TimetableSection({
           </div>
           <div className="min-w-0">
             <h2 className="font-display text-[15px] sm:text-base font-bold text-white leading-tight truncate">
-              Daily 6-Match Schedule (IST)
+              Daily 3-Match Schedule (IST)
             </h2>
             <p className="text-[10px] text-zinc-400 truncate">
-              {startStr} – {endStr} · Room & deadline 15 min before start
+              {startStr} – {endStr} · Room &amp; deadline 15 min before start
             </p>
           </div>
         </div>
@@ -151,9 +151,9 @@ export function TimetableSection({
                     </span>
                   </td>
                   <td className="py-1.5 px-2.5 text-zinc-300 whitespace-nowrap">
-                    {match?.rewardType === 'per_kill' || slot.slotNumber <= 3
+                    {match?.rewardType === 'per_kill' || slot.matchType === 'Solo'
                       ? 'Per Kill'
-                      : 'Top Prize'}
+                      : '4v4 Team'}
                   </td>
                   <td className="py-1.5 px-2.5 font-mono-num font-semibold text-white whitespace-nowrap">
                     {formatMinutesAsIst12h(slot.startMinutesIst)}
@@ -214,9 +214,9 @@ export function TimetableSection({
                   className={`px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0 leading-none ${
                     slot.matchType === 'Solo'
                       ? 'bg-orange-500/15 text-orange-300'
-                      : slot.matchType === 'Duo'
-                      ? 'bg-amber-500/15 text-amber-300'
-                      : 'bg-red-500/15 text-red-300'
+                      : slot.matchType === '4v4'
+                      ? 'bg-red-500/15 text-red-300'
+                      : 'bg-amber-500/15 text-amber-300'
                   }`}
                 >
                   {slot.matchType}

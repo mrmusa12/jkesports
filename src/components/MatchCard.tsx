@@ -313,16 +313,24 @@ export function MatchCard({
                 ₹{match.perKillReward}
                 <span className="text-[10px] font-normal text-orange-200">/kill</span>
               </p>
+              <p className="text-[10px] text-orange-200/80 leading-tight truncate">
+                Verified kills
+              </p>
             </>
           ) : (
             <>
-              <p className="text-[10px] text-amber-300 leading-tight">1st Place Prize</p>
+              <p className="text-[10px] text-amber-300 leading-tight">
+                {match.prizeMode === 'team_winner' ? 'Winning Team Prize' : '1st Place Prize'}
+              </p>
               <p className="font-mono-num text-[12px] font-semibold text-white leading-tight mt-0.5 truncate">
                 {formatInrExact(top1)}
+                {match.prizeMode === 'team_winner' && (
+                  <span className="text-[10px] font-normal text-amber-200">/match</span>
+                )}
               </p>
               {isTeamMode && (
                 <p className="text-[10px] font-mono-num text-amber-300/90 leading-tight truncate">
-                  {formatInrExact(perPlayerPrize)}/pl
+                  {formatInrExact(perPlayerPrize)}/pl share
                 </p>
               )}
             </>

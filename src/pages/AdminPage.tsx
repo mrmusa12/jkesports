@@ -852,7 +852,7 @@ export function AdminPage({
         .filter(([, v]) => typeof v === 'number' && v > 0)
         .map(([k, v]) => `${k}: ${v}`)
         .join(', ');
-      notifyToast(summaryText ? `Automation sweep complete (${summaryText}).` : 'Automation sweep complete — all 6 matches up to date.');
+      notifyToast(summaryText ? `Automation sweep complete (${summaryText}).` : 'Automation sweep complete — all 3 matches up to date.');
     } catch (err) {
       notifyError(err, 'Failed to run automation sweep.');
     } finally {
@@ -865,7 +865,11 @@ export function AdminPage({
     try {
       const res = await adminArchiveOldMatches();
       await Promise.all([onReloadMatches(), loadAdminData()]);
-      notifyToast(`Archive complete: ${res.archivedCount} old match(es) archived. Active schedule synced to 6 daily matches.`);
+      const refundNote =
+        res.refundedParticipantsCount > 0 || res.failedRefundsCount > 0
+          ? ` Refunded ${res.refundedParticipantsCount} player(s) (₹${res.totalRefundedInr})${res.failedRefundsCount > 0 ? `, ${res.failedRefundsCount} failed` : ''}.`
+          : '';
+      notifyToast(`Archive complete: ${res.archivedCount} old match(es) archived.${refundNote} Active schedule synced to 3 daily matches.`);
     } catch (err) {
       notifyError(err, 'Failed to archive old matches.');
     } finally {
@@ -1464,10 +1468,10 @@ export function AdminPage({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="font-display text-xl sm:text-2xl font-bold text-white">
-                6 Daily Scheduled Matches &amp; Automation
+                3 Daily Scheduled Matches &amp; Automation
               </h2>
               <p className="text-xs text-zinc-400">
-                10 AM–8 PM IST (Solo · Duo · Squad) · 15-min joining deadline &amp; room release · Automatic cancellation &amp; refunds
+                5:00 PM &amp; 6:00 PM Clash Squad 4v4 · 7:00 PM Bermuda Solo Per Kill · 15-min deadline &amp; room release · Automatic refunds
               </p>
             </div>
             <button
@@ -1784,7 +1788,7 @@ export function AdminPage({
                     </p>
                   </>
                 ) : (
-                  <p className="text-zinc-400">All 6 daily IST matches are independently scheduled (10 AM–8 PM IST).</p>
+                  <p className="text-zinc-400">All 3 daily IST matches are independently scheduled (5:00 PM–7:00 PM IST).</p>
                 )}
               </div>
             </div>
@@ -2455,26 +2459,26 @@ export function AdminPage({
         </div>
       )}
 
-      {/* 6-MATCH DAILY IST TIMETABLE EDITOR */}
+      {/* 3-MATCH DAILY IST TIMETABLE EDITOR */}
       {tab === 'timetable' && (
         <div className="space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="font-display text-2xl font-bold text-white">
-                JK ESPORTS – 6-Match Daily Schedule (IST)
+                JK ESPORTS – 3-Match Daily Schedule (IST)
               </h2>
               <p className="text-xs text-zinc-400">
-                2 Solo, 2 Duo &amp; 2 Squad · 10:00 AM – 8:00 PM IST · Equal 120-min intervals · Joining closes &amp; Room releases 15 min prior
+                2 Clash Squad (4v4) &amp; 1 Bermuda Solo Per Kill · 5:00 PM – 7:00 PM IST · 60-min intervals · Joining closes &amp; Room releases 15 min prior
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => {
-                  const base = timetableDraft[0]?.startMinutesIst ?? 600;
+                  const base = timetableDraft[0]?.startMinutesIst ?? 17 * 60;
                   setTimetableDraft((prev) =>
                     prev.map((s, idx) => {
-                      const start = base + idx * 120;
+                      const start = base + idx * 60;
                       return {
                         ...s,
                         startMinutesIst: start,
@@ -2485,7 +2489,7 @@ export function AdminPage({
                 }}
                 className="min-h-[40px] px-3.5 bg-zinc-900 border border-zinc-700 text-xs font-semibold text-zinc-200 rounded-xl hover:bg-zinc-800"
               >
-                Auto-Space 120m from Match 1
+                Auto-Space 60m from Match 1
               </button>
               <button
                 type="button"
@@ -2493,7 +2497,7 @@ export function AdminPage({
                 className="min-h-[40px] px-3.5 bg-zinc-900 border border-zinc-700 text-xs font-semibold text-zinc-200 rounded-xl inline-flex items-center gap-1.5 hover:bg-zinc-800"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                Reset Official (10 AM – 8 PM IST)
+                Reset Official (5 PM – 7 PM IST)
               </button>
               <button
                 type="button"
@@ -2501,7 +2505,7 @@ export function AdminPage({
                   try {
                     await adminSaveTimetable(timetableDraft);
                     await onReloadMatches();
-                    notifyToast('6-Match Daily IST Timetable saved and synced across matches.');
+                    notifyToast('3-Match Daily IST Timetable saved and synced across matches.');
                   } catch (err) {
                     notifyError(err, 'Invalid timetable configuration.');
                   }
@@ -2521,7 +2525,7 @@ export function AdminPage({
               </div>
             ) : (
               <div className="p-3.5 rounded-xl bg-emerald-950/40 border border-emerald-700/50 text-xs text-emerald-200">
-                All timetable rules satisfied: 6 daily matches (2 Solo · 2 Duo · 2 Squad) · 10:00 AM – 8:00 PM IST · 15-min joining cutoff &amp; room release window.
+                All timetable rules satisfied: 3 daily matches (2 Clash Squad 4v4 · 1 Bermuda Solo Per Kill) · 5:00 PM – 7:00 PM IST · 15-min joining cutoff &amp; room release window.
               </div>
             );
           })()}
@@ -2557,6 +2561,7 @@ export function AdminPage({
                       }}
                       className="w-full min-h-[40px] px-3 bg-zinc-900 border border-zinc-800 rounded-xl text-xs text-white"
                     >
+                      <option value="4v4">Clash Squad 4v4</option>
                       <option value="Solo">Solo</option>
                       <option value="Duo">Duo</option>
                       <option value="Squad">Squad</option>

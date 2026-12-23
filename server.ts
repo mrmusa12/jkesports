@@ -31,8 +31,8 @@ import {
   type SequentialMatchLike,
 } from './src/lib/sequentialEngine.ts';
 import {
-  archiveOldAndInitializeSixDaily,
   buildSixDailyMatches,
+  cancelRefundAndArchiveOldMatches,
   canUserAccessRoomCredentials,
   processRefundsForMatch,
   runTournamentAutomationSweep,
@@ -624,43 +624,12 @@ function readTournamentState(): ServerTournamentState {
           ? parsed.complianceNote
           : 'Confirm regional eligibility before operating paid-entry cash-prize tournaments.';
 
-      if ((parsed.version || 0) < 4 || existingMatches.some((m) => !ACTIVE_PRESET_IDS.has(m.id))) {
-        const migrated = archiveOldAndInitializeSixDaily({
-          existingMatches: existingMatches as ServerStoredMatch[],
-          existingArchived: existingArchived as ServerStoredMatch[],
-          now,
-          timetable: DEFAULT_TIMETABLE_SLOTS,
-        });
-        const jobs: AutomationJobLog[] = [...automationJobs];
-        if (migrated.newlyArchivedCount > 0 || migrated.newlyInitializedCount > 0) {
-          jobs.unshift({
-            id: makeServerId('job'),
-            jobType: 'archive_migration',
-            status: 'succeeded',
-            message: `Archived ${migrated.newlyArchivedCount} old/legacy match(es); initialized ${migrated.newlyInitializedCount} daily match(es). All user, wallet & financial records preserved.`,
-            executedAtMs: now,
-          });
-        }
-        const upgraded: ServerTournamentState = {
-          version: 4,
-          matches: migrated.activeMatches,
-          archivedMatches: migrated.archivedMatches,
-          participants,
-          roomSecrets,
-          refundRecords,
-          automationJobs: jobs.slice(0, 500),
-          paidTournamentsEnabled,
-          complianceNote,
-          updatedAtMs: now,
-        };
-        writeTournamentState(upgraded);
-        return upgraded;
-      }
-
-      if (existingMatches.length > 0) {
+      // Do NOT archive or drop old matches inside readTournamentState() because refunds
+      // must run atomically inside users + finance + tournament locks during sweep/migration.
+      if (existingMatches.length > 0 || existingArchived.length > 0) {
         return {
-          version: 4,
-          matches: sortChronologicalIds(reconcileSequentialLocks(existingMatches, { now })),
+          version: parsed.version || 4,
+          matches: existingMatches,
           archivedMatches: existingArchived,
           participants,
           roomSecrets,
@@ -676,7 +645,7 @@ function readTournamentState(): ServerTournamentState {
     // Re-seed safely if file unreadable
   }
   const initial: ServerTournamentState = {
-    version: 4,
+    version: 5,
     matches: buildInitialServerMatches(now),
     archivedMatches: [],
     participants: [],
@@ -3636,18 +3605,58 @@ async function startServer() {
           const fin = readFinanceState();
           const tState = readTournamentState();
           const now = Date.now();
-          const mIdx = tState.matches.findIndex((m) => m.id === matchId);
-          const matchTitle = mIdx !== -1 ? tState.matches[mIdx].title : 'Tournament Match';
+          const curMatch =
+            tState.matches.find((m) => m.id === matchId) ||
+            tState.archivedMatches.find((m) => m.id === matchId);
+          const matchTitle = curMatch ? curMatch.title : 'Tournament Match';
+          const isPerKill = curMatch?.rewardType === 'per_kill';
+          const perKillRate = curMatch ? Math.max(0, Math.round(curMatch.perKillReward || 20)) : 20;
+          const matchTopPrizeCap =
+            curMatch && curMatch.rewardType === 'top_prize'
+              ? Math.max(0, Math.round(curMatch.fixedPrizes?.[1] ?? curMatch.prizePool ?? 400))
+              : Number.MAX_SAFE_INTEGER;
+          const alreadyPaidTotal = fin.transactions
+            .filter((tx) => tx.type === 'win' && tx.status === 'completed' && tx.referenceId === matchId)
+            .reduce((sum, tx) => sum + Math.max(0, tx.amount || 0), 0);
+          let remainingTopPrizeCap = Math.max(0, matchTopPrizeCap - alreadyPaidTotal);
+
           const levelUps: Array<{ uid: string; level: string; matches: number }> = [];
           const anomalies: Array<{ uid: string; name: string; kills: number }> = [];
           const touchedUids = new Set<string>();
+          let totalCreditedInr = 0;
 
           // Credit every verified participant match completion (+1 verified match & kills)
+          // Server-authoritative reward calculation:
+          // - Bermuda Solo Per Kill: strictly verifiedKills * ₹20/kill
+          // - Clash Squad 4v4 Top Prize: total winning team prize capped at ₹400/match (never ₹400/player)
           for (const e of entries) {
             if (!e.uid || touchedUids.has(e.uid)) continue;
             touchedUids.add(e.uid);
             const kills = Math.max(0, Math.min(60, Math.floor(Number(e.confirmedKills) || 0)));
-            const prize = Math.max(0, Math.round(Number(e.prizeAmount) || 0));
+            const alreadyPaidWinForUser = fin.transactions.some(
+              (tx) =>
+                tx.type === 'win' &&
+                tx.status === 'completed' &&
+                tx.referenceId === matchId &&
+                tx.userId === e.uid
+            );
+            let prize = 0;
+            if (!alreadyPaidWinForUser) {
+              if (isPerKill) {
+                prize = kills * perKillRate;
+              } else if (curMatch?.rewardType === 'top_prize') {
+                const requested = Math.max(0, Math.round(Number(e.prizeAmount) || 0));
+                const rank = Math.floor(Number(e.resultPosition) || 0);
+                const rankPrize =
+                  rank > 0 && curMatch.fixedPrizes?.[rank]
+                    ? Math.max(0, Math.round(curMatch.fixedPrizes[rank]))
+                    : requested;
+                prize = Math.min(rankPrize, remainingTopPrizeCap);
+                remainingTopPrizeCap = Math.max(0, remainingTopPrizeCap - prize);
+              } else {
+                prize = Math.max(0, Math.round(Number(e.prizeAmount) || 0));
+              }
+            }
             const uIdx = uState.users.findIndex((u) => u.uid === e.uid);
             if (uIdx !== -1) {
               const cur = syncUserTierFields(uState.users[uIdx]);
@@ -3672,6 +3681,7 @@ async function startServer() {
                 anomalies.push({ uid: nextUser.uid, name: nextUser.displayName, kills });
               }
               if (prize > 0) {
+                totalCreditedInr += prize;
                 fin.transactions.unshift({
                   id: makeServerId('tx'),
                   userId: nextUser.uid,
@@ -3679,8 +3689,11 @@ async function startServer() {
                   type: 'win',
                   amount: prize,
                   status: 'completed',
-                  description: `Verified Match Reward in ${matchTitle}`,
+                  description: isPerKill
+                    ? `Per-Kill Reward (${kills} kills × ₹${perKillRate}) in ${matchTitle}`
+                    : `Verified Match Reward in ${matchTitle}`,
                   referenceId: matchId,
+                  idempotencyKey: `win_${matchId}_${nextUser.uid}`,
                   createdAtMs: now,
                 });
               }
@@ -3692,7 +3705,7 @@ async function startServer() {
           fin.updatedAtMs = now;
           writeUsersState(uState);
           writeFinanceState(fin);
-          return { levelUps, anomalies, processed: touchedUids.size, matchTitle };
+          return { levelUps, anomalies, processed: touchedUids.size, totalCreditedInr, matchTitle };
         })
       )
     );
@@ -4196,6 +4209,59 @@ async function startServer() {
           const uState = readUsersState();
           const fin = readFinanceState();
 
+          let migrationChanged = false;
+          let migUsersChanged = false;
+          let migFinanceChanged = false;
+          const allNotifications: Array<{
+            userId: string;
+            title: string;
+            message: string;
+            category: 'match' | 'wallet' | 'room' | 'system';
+          }> = [];
+
+          const hasLegacyOrHidden = state.matches.some(
+            (m) => !ACTIVE_PRESET_IDS.has(m.id) || Boolean(m.isHidden)
+          );
+          const hasMissingActive = BURMUNDA_PRESETS.some(
+            (p) => !state.matches.some((m) => m.id === p.id && !m.isHidden)
+          );
+          const hasUnrefundedArchivedOld = state.archivedMatches.some(
+            (a) =>
+              !ACTIVE_PRESET_IDS.has(a.id) &&
+              a.status !== 'completed' &&
+              state.participants.some(
+                (p) =>
+                  p.matchId === a.id &&
+                  (p.paymentStatus === 'paid' ||
+                    p.refundStatus === 'failed' ||
+                    p.refundStatus === 'processing')
+              )
+          );
+
+          if (hasLegacyOrHidden || hasMissingActive || hasUnrefundedArchivedOld || (state.version || 0) < 5) {
+            const mig = cancelRefundAndArchiveOldMatches({
+              existingMatches: state.matches,
+              existingArchived: state.archivedMatches,
+              participants: state.participants,
+              users: uState.users,
+              transactions: fin.transactions,
+              refundRecords: state.refundRecords,
+              jobLogs: state.automationJobs,
+              now,
+              timetable: DEFAULT_TIMETABLE_SLOTS,
+              makeTxId: () => makeServerId('tx'),
+              makeRefundId: () => makeServerId('refd'),
+              makeJobId: () => makeServerId('job'),
+            });
+            state.matches = mig.activeMatches;
+            state.archivedMatches = mig.archivedMatches;
+            state.version = 5;
+            migrationChanged = true;
+            if (mig.usersChanged) migUsersChanged = true;
+            if (mig.financeChanged) migFinanceChanged = true;
+            allNotifications.push(...mig.notifications);
+          }
+
           const res = runTournamentAutomationSweep({
             matches: state.matches,
             participants: state.participants,
@@ -4210,16 +4276,18 @@ async function startServer() {
             makeRefundId: () => makeServerId('refd'),
             makeJobId: () => makeServerId('job'),
           });
+          allNotifications.push(...res.notifications);
 
-          if (res.usersChanged) {
+          if (migUsersChanged || res.usersChanged) {
             uState.updatedAtMs = now;
             writeUsersState(uState);
           }
-          if (res.financeChanged) {
+          if (migFinanceChanged || res.financeChanged) {
             fin.updatedAtMs = now;
             writeFinanceState(fin);
           }
           if (
+            migrationChanged ||
             res.matchesChanged ||
             res.cancelledMatchIds.length > 0 ||
             res.releasedMatchIds.length > 0 ||
@@ -4229,7 +4297,13 @@ async function startServer() {
             state.updatedAtMs = now;
             writeTournamentState(state);
           }
-          return res;
+          return {
+            ...res,
+            matchesChanged: res.matchesChanged || migrationChanged,
+            usersChanged: res.usersChanged || migUsersChanged,
+            financeChanged: res.financeChanged || migFinanceChanged,
+            notifications: allNotifications,
+          };
         })
       )
     );
@@ -4414,41 +4488,73 @@ async function startServer() {
   app.post('/api/admin/tournaments/archive-and-reset', async (req, res) => {
     const admin = requireAdminAuth(req, res);
     if (!admin) return;
-    const outcome = await withTournamentLock(() => {
-      const now = Date.now();
-      const state = readTournamentState();
-      const migrated = archiveOldAndInitializeSixDaily({
-        existingMatches: state.matches,
-        existingArchived: state.archivedMatches,
-        now,
-        timetable: DEFAULT_TIMETABLE_SLOTS,
-      });
-      state.matches = migrated.activeMatches;
-      state.archivedMatches = migrated.archivedMatches;
-      state.automationJobs.unshift({
-        id: makeServerId('job'),
-        jobType: 'archive_migration',
-        status: 'succeeded',
-        message: `Admin archive sync: archived=${migrated.newlyArchivedCount}, initialized=${migrated.newlyInitializedCount}`,
-        executedAtMs: now,
-      });
-      state.updatedAtMs = now;
-      writeTournamentState(state);
-      return {
-        newlyArchivedCount: migrated.newlyArchivedCount,
-        newlyInitializedCount: migrated.newlyInitializedCount,
-        activeCount: state.matches.length,
-        archivedCount: state.archivedMatches.length,
-      };
-    });
+    const outcome = await withUsersLock(async () =>
+      withFinanceLock(async () =>
+        withTournamentLock(() => {
+          const now = Date.now();
+          const state = readTournamentState();
+          const uState = readUsersState();
+          const fin = readFinanceState();
+          const migrated = cancelRefundAndArchiveOldMatches({
+            existingMatches: state.matches,
+            existingArchived: state.archivedMatches,
+            participants: state.participants,
+            users: uState.users,
+            transactions: fin.transactions,
+            refundRecords: state.refundRecords,
+            jobLogs: state.automationJobs,
+            now,
+            timetable: DEFAULT_TIMETABLE_SLOTS,
+            makeTxId: () => makeServerId('tx'),
+            makeRefundId: () => makeServerId('refd'),
+            makeJobId: () => makeServerId('job'),
+          });
+          state.matches = migrated.activeMatches;
+          state.archivedMatches = migrated.archivedMatches;
+          state.version = 5;
+          if (migrated.usersChanged) {
+            uState.updatedAtMs = now;
+            writeUsersState(uState);
+          }
+          if (migrated.financeChanged) {
+            fin.updatedAtMs = now;
+            writeFinanceState(fin);
+          }
+          state.updatedAtMs = now;
+          writeTournamentState(state);
+          return {
+            newlyArchivedCount: migrated.newlyArchivedCount,
+            newlyInitializedCount: migrated.newlyInitializedCount,
+            activeCount: state.matches.length,
+            archivedCount: state.archivedMatches.length,
+            refundedParticipantsCount: migrated.refundedParticipantsCount,
+            skippedDuplicateRefundsCount: migrated.skippedDuplicateRefundsCount,
+            failedRefundsCount: migrated.failedRefundsCount,
+            totalRefundedInr: migrated.totalRefundedInr,
+            notifications: migrated.notifications,
+            matches: state.matches,
+          };
+        })
+      )
+    );
+    for (const n of outcome.notifications) {
+      await pushServerNotification(n);
+    }
+    const { notifications: _dropNotifs, ...responseBody } = outcome;
     await appendAuditLog({
       actorUid: admin.email,
       actorRole: 'admin',
       action: 'ARCHIVE_OLD_MATCHES',
-      details: JSON.stringify(outcome),
+      details: JSON.stringify({
+        newlyArchivedCount: responseBody.newlyArchivedCount,
+        newlyInitializedCount: responseBody.newlyInitializedCount,
+        refundedParticipantsCount: responseBody.refundedParticipantsCount,
+        totalRefundedInr: responseBody.totalRefundedInr,
+        failedRefundsCount: responseBody.failedRefundsCount,
+      }),
     });
     broadcastTournamentUpdate('archive_sync');
-    res.json({ ok: true, ...outcome });
+    res.json({ ok: true, ...responseBody });
   });
 
   app.post('/api/admin/tournaments/:id/retry-refunds', async (req, res) => {
@@ -4737,7 +4843,22 @@ async function startServer() {
 
           const maxAllowed =
             curMatch.maxSlotsPerUser || MODE_TEAM_RULES[curMatch.matchType].maxSlotsPerUser;
-          if (!Number.isFinite(slotsRequested) || slotsRequested < 1 || slotsRequested > maxAllowed) {
+          if (curMatch.matchType === '4v4') {
+            if (!Number.isFinite(slotsRequested) || slotsRequested !== 4) {
+              return {
+                status: 400,
+                body: {
+                  error:
+                    'Clash Squad 4v4 requires exactly 4 players per team (₹60/player · ₹240 total team entry).',
+                },
+                notifs: [],
+                becameFull: false,
+                fullMatchTitle: '',
+                fullMatchId: '',
+                slotsDisplay: '',
+              };
+            }
+          } else if (!Number.isFinite(slotsRequested) || slotsRequested < 1 || slotsRequested > maxAllowed) {
             return {
               status: 400,
               body: {
@@ -4825,6 +4946,53 @@ async function startServer() {
             .map((id: string) => id.trim().slice(0, 24))
             .filter(Boolean)
             .slice(0, Math.max(0, slotsRequested - 1));
+
+          if (curMatch.matchType === '4v4') {
+            if (cleanTeammates.length !== 3) {
+              return {
+                status: 400,
+                body: {
+                  error:
+                    'Clash Squad 4v4 requires all 3 teammate Free Fire UIDs (4 distinct players total).',
+                },
+                notifs: [],
+                becameFull: false,
+                fullMatchTitle: '',
+                fullMatchId: '',
+                slotsDisplay: '',
+              };
+            }
+            const uidPattern = /^\d{5,20}$/;
+            if (!uidPattern.test(ffUid) || cleanTeammates.some((t: string) => !uidPattern.test(t))) {
+              return {
+                status: 400,
+                body: {
+                  error:
+                    'All 4 Free Fire UIDs (captain + 3 teammates) must be valid numeric IDs (5–20 digits).',
+                },
+                notifs: [],
+                becameFull: false,
+                fullMatchTitle: '',
+                fullMatchId: '',
+                slotsDisplay: '',
+              };
+            }
+            const allFour = new Set([ffUid, ...cleanTeammates]);
+            if (allFour.size !== 4) {
+              return {
+                status: 400,
+                body: {
+                  error:
+                    'Duplicate Free Fire UID detected. Captain and all 3 teammates must have unique UIDs.',
+                },
+                notifs: [],
+                becameFull: false,
+                fullMatchTitle: '',
+                fullMatchId: '',
+                slotsDisplay: '',
+              };
+            }
+          }
 
           curMatch.slotsFilled += slotsRequested;
           curMatch.totalCollected = (curMatch.totalCollected || 0) + totalFee;

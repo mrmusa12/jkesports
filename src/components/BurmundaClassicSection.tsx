@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Crosshair, Trophy } from 'lucide-react';
+import { Crosshair, Swords, Trophy } from 'lucide-react';
 import {
   TOURNAMENT_SECTIONS,
   getTournamentSectionId,
@@ -28,6 +28,7 @@ const MODE_ORDER: Record<MatchType, number> = {
 
 function SectionIcon({ id }: { id: ActiveMatchSectionId }) {
   if (id === 'bermuda_per_kill') return <Crosshair className="w-3.5 h-3.5" />;
+  if (id === 'clash_squad_headshot') return <Swords className="w-3.5 h-3.5" />;
   return <Trophy className="w-3.5 h-3.5" />;
 }
 

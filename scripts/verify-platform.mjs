@@ -44,38 +44,50 @@ async function run() {
     assert.equal(body.paymentGatewaysEnabled, false);
   });
 
-  // 3. Tournament catalog integrity (strictly 6 daily IST matches across 2 sections, no hidden/legacy matches leaked)
-  await test('GET /api/tournaments returns strictly 6 daily IST matches across 2 sections', async () => {
+  // 3. Tournament catalog integrity (strictly 3 daily IST matches across 2 sections, no hidden/legacy matches leaked)
+  await test('GET /api/tournaments returns strictly 3 daily IST matches with exact rules', async () => {
     const res = await fetch(`${BASE}/api/tournaments`);
     assert.equal(res.status, 200);
     const body = await res.json();
     assert.ok(Array.isArray(body.matches));
-    assert.equal(body.matches.length, 6, `Expected 6 matches, got ${body.matches.length}`);
+    assert.equal(body.matches.length, 3, `Expected 3 matches, got ${body.matches.length}`);
     assert.ok(body.matches.every((m) => !m.isHidden), 'Hidden match leaked to public list');
-    const ids = new Set(body.matches.map((m) => m.id));
-    for (const expectedId of [
-      'daily_solo_per_kill',
-      'daily_duo_per_kill',
-      'daily_squad_per_kill',
-      'daily_solo_top_prize',
-      'daily_duo_top_prize',
-      'daily_squad_top_prize',
-    ]) {
-      assert.ok(ids.has(expectedId), `Missing expected daily match ${expectedId}`);
+
+    const byId = new Map(body.matches.map((m) => [m.id, m]));
+    for (const id of ['daily_cs_4v4_1700', 'daily_cs_4v4_1800']) {
+      const m = byId.get(id);
+      assert.ok(m, `Missing Clash Squad match ${id}`);
+      assert.equal(m.matchType, '4v4');
+      assert.equal(m.entryFee, 60);
+      assert.equal(m.playersPerTeam, 4);
+      assert.equal(m.maxSlots, 8);
+      assert.equal(m.prizePool, 400);
+      assert.equal(m.fixedPrizes?.[1], 400);
+      assert.equal(m.prizeMode, 'team_winner');
     }
+
+    const solo = byId.get('daily_solo_per_kill_1900');
+    assert.ok(solo, 'Missing Bermuda Solo match daily_solo_per_kill_1900');
+    assert.equal(solo.matchType, 'Solo');
+    assert.equal(solo.rewardType, 'per_kill');
+    assert.equal(solo.entryFee, 30);
+    assert.equal(solo.playersPerTeam, 1);
+    assert.equal(solo.perKillReward, 20);
+    assert.equal(solo.maxSlots, 48);
+
     const groups = new Set(body.matches.map((m) => m.tournamentGroup));
+    assert.ok(groups.has('clash_squad_headshot'));
     assert.ok(groups.has('bermuda_per_kill'));
-    assert.ok(groups.has('bermuda_top_prize'));
   });
 
   // 4. Unauthenticated access enforcement (critical security gate)
   await test('Private, financial, admin, and join endpoints reject unauthenticated requests with 401', async () => {
     const checks = [
-      ['POST', '/api/tournaments/join', { matchId: 'daily_solo_per_kill', uid: 'spoof', ffUid: '123456', mobileNumber: '9876543210' }],
+      ['POST', '/api/tournaments/join', { matchId: 'daily_cs_4v4_1700', uid: 'spoof', ffUid: '123456', mobileNumber: '9876543210' }],
       ['GET', '/api/tournaments/my-matches', null],
-      ['GET', '/api/tournaments/daily_solo_per_kill/room-credentials', null],
-      ['POST', '/api/tournaments/daily_solo_per_kill/room-credentials', { roomId: '123', roomPassword: 'abc' }],
-      ['POST', '/api/admin/tournaments/daily_solo_per_kill/confirm', {}],
+      ['GET', '/api/tournaments/daily_cs_4v4_1700/room-credentials', null],
+      ['POST', '/api/tournaments/daily_cs_4v4_1700/room-credentials', { roomId: '123', roomPassword: 'abc' }],
+      ['POST', '/api/admin/tournaments/daily_cs_4v4_1700/confirm', {}],
       ['GET', '/api/deposits', null],
       ['POST', '/api/deposits/upi', { amount: 100, utrNumber: '123456789012' }],
       ['GET', '/api/withdrawals', null],
@@ -90,7 +102,7 @@ async function run() {
       ['GET', '/api/admin/tournaments/overview', null],
       ['POST', '/api/admin/tournaments/run-automation', {}],
       ['POST', '/api/admin/tournaments/archive-and-reset', {}],
-      ['POST', '/api/admin/tournaments/daily_solo_per_kill/retry-refunds', {}],
+      ['POST', '/api/admin/tournaments/daily_solo_per_kill_1900/retry-refunds', {}],
       ['GET', '/api/admin/backup/export', null],
       ['POST', '/api/admin/backup/restore', { files: {} }],
       ['GET', '/api/admin/payment-bridge', null],

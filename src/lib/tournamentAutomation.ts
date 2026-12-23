@@ -197,9 +197,9 @@ export function archiveOldAndInitializeSixDaily<T extends AutomatableMatch>(para
   let newlyArchivedCount = 0;
 
   for (const m of existingMatches) {
-    const isDaily6 = ACTIVE_PRESET_IDS.has(m.id);
+    const isActiveDaily = ACTIVE_PRESET_IDS.has(m.id);
     const isExpiredOld =
-      !isDaily6 ||
+      !isActiveDaily ||
       Boolean(m.isHidden) ||
       (Boolean(params.forceArchiveCompletedOrCancelled) &&
         (m.status === 'cancelled' || m.status === 'completed'));
@@ -213,7 +213,7 @@ export function archiveOldAndInitializeSixDaily<T extends AutomatableMatch>(para
           archivedAtMs: m.archivedAtMs || now,
           archivedReason:
             m.archivedReason ||
-            'Archived legacy/expired match during 6-match daily schedule upgrade. Financial & participant records preserved.',
+            'Archived legacy/expired match during 3-match daily schedule upgrade. Financial & participant records preserved.',
           updatedAtMs: now,
         });
         newlyArchivedCount += 1;
@@ -221,7 +221,7 @@ export function archiveOldAndInitializeSixDaily<T extends AutomatableMatch>(para
       continue;
     }
 
-    // Active daily 6 match — ensure required timestamps & fields are normalized
+    // Active daily match — ensure required timestamps & fields are normalized
     const normalized: T = {
       ...m,
       joiningDeadlineMs: getEffectiveJoiningDeadlineMs(m),
@@ -233,18 +233,18 @@ export function archiveOldAndInitializeSixDaily<T extends AutomatableMatch>(para
   }
 
   const keptIds = new Set(keptActive.map((m) => m.id));
-  const seeded6 = buildSixDailyMatches(now, timetable, { useNextUpcomingOccurrence: true });
+  const seeded = buildSixDailyMatches(now, timetable, { useNextUpcomingOccurrence: true });
   let newlyInitializedCount = 0;
 
-  for (const s of seeded6) {
+  for (const s of seeded) {
     if (!keptIds.has(s.id)) {
       keptActive.push(s as T);
       newlyInitializedCount += 1;
     }
   }
 
-  // Strictly keep ONLY the 6 daily schedule matches in activeMatches
-  const strictlySix = sortChronologicalIds(
+  // Strictly keep ONLY the active daily schedule matches in activeMatches
+  const strictlyActive = sortChronologicalIds(
     reconcileSequentialLocks(
       keptActive.filter((m) => ACTIVE_PRESET_IDS.has(m.id)),
       { now }
@@ -252,12 +252,172 @@ export function archiveOldAndInitializeSixDaily<T extends AutomatableMatch>(para
   );
 
   return {
-    activeMatches: strictlySix,
+    activeMatches: strictlyActive,
     archivedMatches: Array.from(archivedById.values()).sort(
       (a, b) => (b.archivedAtMs || b.updatedAtMs || 0) - (a.archivedAtMs || a.updatedAtMs || 0)
     ),
     newlyArchivedCount,
     newlyInitializedCount,
+  };
+}
+
+/**
+ * Refund-first atomic upgrade helper:
+ * 1. Finds EVERY old/non-active match (including already-cancelled or hidden matches with unrefunded paid entries).
+ * 2. Cancels non-completed old matches to permanently block new registrations.
+ * 3. Credits 100% entry fee refunds to original players' wallets with deterministic tx idempotency keys
+ *    (`refund_${matchId}_${uid}`). Never marks a refund completed unless the wallet credit & tx succeed.
+ * 4. Archives old matches safely (preserving all participant & financial history).
+ * 5. Publishes strictly the 3 new active matches (5 PM CS 4v4, 6 PM CS 4v4, 7 PM Bermuda Solo Per Kill).
+ */
+export function cancelRefundAndArchiveOldMatches<T extends AutomatableMatch>(params: {
+  existingMatches: T[];
+  existingArchived: T[];
+  participants: AutomatableParticipant[];
+  users: AutomatableUser[];
+  transactions: AutomatableTransaction[];
+  refundRecords: RefundRecord[];
+  jobLogs: AutomationJobLog[];
+  now: number;
+  timetable?: TimetableSlot[];
+  makeTxId: () => string;
+  makeRefundId: () => string;
+  makeJobId: () => string;
+  cancelReason?: string;
+}): {
+  activeMatches: T[];
+  archivedMatches: T[];
+  newlyArchivedCount: number;
+  newlyInitializedCount: number;
+  refundedParticipantsCount: number;
+  skippedDuplicateRefundsCount: number;
+  failedRefundsCount: number;
+  totalRefundedInr: number;
+  usersChanged: boolean;
+  financeChanged: boolean;
+  notifications: AutomationNotification[];
+} {
+  const {
+    existingMatches,
+    existingArchived,
+    participants,
+    users,
+    transactions,
+    refundRecords,
+    jobLogs,
+    now,
+    timetable = DEFAULT_TIMETABLE_SLOTS,
+    makeTxId,
+    makeRefundId,
+    makeJobId,
+    cancelReason = 'Replaced by updated 3-match daily schedule (5 PM CS 4v4, 6 PM CS 4v4, 7 PM Bermuda Solo)',
+  } = params;
+
+  const notifications: AutomationNotification[] = [];
+  let refundedParticipantsCount = 0;
+  let skippedDuplicateRefundsCount = 0;
+  let failedRefundsCount = 0;
+  let totalRefundedInr = 0;
+  let usersChanged = false;
+  let financeChanged = false;
+
+  // Step 1: Identify & refund EVERY non-completed old match BEFORE archiving/removing from active list
+  const oldTargets = new Map<string, AutomatableMatch>();
+  for (const m of existingMatches) {
+    if (!ACTIVE_PRESET_IDS.has(m.id) || Boolean(m.isHidden)) {
+      oldTargets.set(m.id, m);
+    }
+  }
+  // Also catch any archived non-active match that still has paid unrefunded participants
+  for (const a of existingArchived) {
+    if (!ACTIVE_PRESET_IDS.has(a.id) && !oldTargets.has(a.id) && a.status !== 'completed') {
+      const hasPaid = participants.some((p) => p.matchId === a.id && p.paymentStatus === 'paid');
+      if (hasPaid) {
+        oldTargets.set(a.id, a);
+      }
+    }
+  }
+
+  for (const oldMatch of oldTargets.values()) {
+    if (oldMatch.status === 'completed') {
+      continue; // Completed matches already played & settled; preserve history untouched
+    }
+
+    const matchParts = participants.filter((p) => p.matchId === oldMatch.id);
+    const hasPaidOrFailed = matchParts.some(
+      (p) => p.paymentStatus === 'paid' || p.refundStatus === 'failed' || p.refundStatus === 'processing'
+    );
+
+    if (oldMatch.status !== 'cancelled') {
+      oldMatch.status = 'cancelled';
+      oldMatch.registrationStatus = 'cancelled';
+      oldMatch.cancelledAtMs = oldMatch.cancelledAtMs || now;
+      oldMatch.cancellationReason = oldMatch.cancellationReason || cancelReason;
+      oldMatch.lifecycleStatus = hasPaidOrFailed ? 'REFUND_PROCESSING' : 'CANCELLED';
+      oldMatch.refundStatus = hasPaidOrFailed ? 'processing' : oldMatch.refundStatus;
+      oldMatch.updatedAtMs = now;
+    }
+
+    if (matchParts.length > 0 && hasPaidOrFailed) {
+      const rOut = processRefundsForMatch({
+        match: oldMatch,
+        participants,
+        users,
+        transactions,
+        refundRecords,
+        reason: oldMatch.cancellationReason || cancelReason,
+        now,
+        makeTxId,
+        makeRefundId,
+        notifications,
+        jobLogs,
+        makeJobId,
+      });
+      refundedParticipantsCount += rOut.processedCount;
+      skippedDuplicateRefundsCount += rOut.skippedDuplicateCount;
+      failedRefundsCount += rOut.failedCount;
+      totalRefundedInr += rOut.totalRefundedInr;
+      if (rOut.mutatedUsers) usersChanged = true;
+      if (rOut.mutatedFinance) financeChanged = true;
+    }
+  }
+
+  // Step 2: Archive old matches safely and initialize strictly the 3 new active matches
+  const migrated = archiveOldAndInitializeSixDaily({
+    existingMatches,
+    existingArchived,
+    now,
+    timetable,
+  });
+
+  if (
+    migrated.newlyArchivedCount > 0 ||
+    migrated.newlyInitializedCount > 0 ||
+    refundedParticipantsCount > 0 ||
+    failedRefundsCount > 0
+  ) {
+    jobLogs.unshift({
+      id: makeJobId(),
+      jobType: 'archive_migration',
+      status: failedRefundsCount > 0 ? 'warning' : 'succeeded',
+      message: `3-match upgrade: archived=${migrated.newlyArchivedCount}, initialized=${migrated.newlyInitializedCount}, refunded=${refundedParticipantsCount} (₹${totalRefundedInr}), skippedDup=${skippedDuplicateRefundsCount}, failed=${failedRefundsCount}`,
+      error:
+        failedRefundsCount > 0
+          ? `${failedRefundsCount} old-match refund(s) failed and require retry.`
+          : undefined,
+      executedAtMs: now,
+    });
+  }
+
+  return {
+    ...migrated,
+    refundedParticipantsCount,
+    skippedDuplicateRefundsCount,
+    failedRefundsCount,
+    totalRefundedInr,
+    usersChanged,
+    financeChanged,
+    notifications,
   };
 }
 

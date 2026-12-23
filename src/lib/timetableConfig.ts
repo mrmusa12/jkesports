@@ -1,29 +1,23 @@
 import type { MatchType, TimetableSlot } from '../types/index.ts';
 
-export const TOURNAMENT_START_MINUTES_IST = 10 * 60; // 10:00 AM IST (600)
-export const TOURNAMENT_END_MINUTES_IST = 22 * 60; // 10:00 PM IST (1320)
-export const REQUIRED_TOTAL_MATCHES = 6;
-export const REQUIRED_START_INTERVAL_MINUTES = 120;
-export const MAX_MATCH_DURATION_MINUTES = 90;
-export const MIN_COMPLETION_GAP_MINUTES = 15;
+export const TOURNAMENT_START_MINUTES_IST = 17 * 60; // 5:00 PM IST (1020)
+export const TOURNAMENT_END_MINUTES_IST = 20 * 60; // 8:00 PM IST (1200)
+export const REQUIRED_TOTAL_MATCHES = 3;
+export const REQUIRED_START_INTERVAL_MINUTES = 60;
+export const MAX_MATCH_DURATION_MINUTES = 60;
+export const MIN_COMPLETION_GAP_MINUTES = 0;
 const IST_OFFSET_MS = 330 * 60 * 1000;
 
 /**
- * Exact 6-match daily schedule (Asia/Kolkata IST):
- * 1. Solo  Per Kill  — 10:00 AM IST
- * 2. Duo   Per Kill  — 12:00 PM IST
- * 3. Squad Per Kill  —  2:00 PM IST
- * 4. Solo  Top Prize —  4:00 PM IST
- * 5. Duo   Top Prize —  6:00 PM IST
- * 6. Squad Top Prize —  8:00 PM IST
+ * Exact 3-match daily schedule (Asia/Kolkata IST):
+ * 1. Clash Squad – 4v4              — 5:00 PM IST
+ * 2. Clash Squad – 4v4              — 6:00 PM IST
+ * 3. Bermuda Classic – Solo PerKill — 7:00 PM IST
  */
 export const DEFAULT_TIMETABLE_SLOTS: TimetableSlot[] = [
-  { slotNumber: 1, matchId: 'daily_solo_per_kill', matchType: 'Solo', startMinutesIst: 10 * 60, durationMinutes: 60, gapAfterMinutes: 60 },
-  { slotNumber: 2, matchId: 'daily_duo_per_kill', matchType: 'Duo', startMinutesIst: 12 * 60, durationMinutes: 60, gapAfterMinutes: 60 },
-  { slotNumber: 3, matchId: 'daily_squad_per_kill', matchType: 'Squad', startMinutesIst: 14 * 60, durationMinutes: 60, gapAfterMinutes: 60 },
-  { slotNumber: 4, matchId: 'daily_solo_top_prize', matchType: 'Solo', startMinutesIst: 16 * 60, durationMinutes: 60, gapAfterMinutes: 60 },
-  { slotNumber: 5, matchId: 'daily_duo_top_prize', matchType: 'Duo', startMinutesIst: 18 * 60, durationMinutes: 60, gapAfterMinutes: 60 },
-  { slotNumber: 6, matchId: 'daily_squad_top_prize', matchType: 'Squad', startMinutesIst: 20 * 60, durationMinutes: 60, gapAfterMinutes: 0 },
+  { slotNumber: 1, matchId: 'daily_cs_4v4_1700', matchType: '4v4', startMinutesIst: 17 * 60, durationMinutes: 45, gapAfterMinutes: 15 },
+  { slotNumber: 2, matchId: 'daily_cs_4v4_1800', matchType: '4v4', startMinutesIst: 18 * 60, durationMinutes: 45, gapAfterMinutes: 15 },
+  { slotNumber: 3, matchId: 'daily_solo_per_kill_1900', matchType: 'Solo', startMinutesIst: 19 * 60, durationMinutes: 45, gapAfterMinutes: 0 },
 ];
 
 export function formatMinutesAsIst12h(minutesFromMidnight: number): string {
@@ -128,8 +122,8 @@ export function validateTimetableSlots(slots: TimetableSlot[]): string | null {
     }
   }
 
-  if (counts.Solo !== 2 || counts.Duo !== 2 || counts.Squad !== 2) {
-    return 'Daily schedule must include exactly 2 Solo, 2 Duo, and 2 Squad matches.';
+  if (counts['4v4'] !== 2 || counts.Solo !== 1) {
+    return 'Daily schedule must include exactly 2 Clash Squad (4v4) matches and 1 Bermuda Classic Solo match.';
   }
 
   return null;

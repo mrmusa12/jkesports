@@ -33,7 +33,12 @@ import {
   ROOM_RELEASE_LEAD_MS,
   sortChronologicalIds,
 } from '../lib/sequentialEngine';
-import { buildSixDailyMatches } from '../lib/tournamentAutomation';
+import {
+  buildSixDailyMatches,
+  cancelRefundAndArchiveOldMatches,
+  type AutomatableMatch,
+  type AutomatableParticipant,
+} from '../lib/tournamentAutomation';
 import {
   resolveMonotonicLevel,
   LEADERBOARD_UNLOCK_MATCHES,
@@ -450,7 +455,7 @@ function createInitialDb(): LocalDbState {
   const initialMatches = buildBurmundaInitialMatches(now, initialTimetable);
 
   return {
-    burmundaSeedVersion: 12,
+    burmundaSeedVersion: 13,
     users: [],
     settings: {
       ...DEFAULT_SETTINGS,
@@ -470,7 +475,7 @@ function createInitialDb(): LocalDbState {
         id: 'notif_welcome',
         userId: 'ALL',
         title: 'Welcome to JK ESPORTS',
-        message: '6 daily Free Fire India matches live (10 AM–8 PM IST)! Room ID & Password unlock 15 minutes before match start.',
+        message: '3 daily Free Fire India matches live (5 PM & 6 PM Clash Squad 4v4 · 7 PM Bermuda Solo Per Kill)! Room ID & Password unlock 15 minutes before match start.',
         category: 'system',
         isRead: false,
         createdAtMs: now - 3600 * 1000,
@@ -827,6 +832,53 @@ function migrateDbNonDestructively(db: LocalDbState): boolean {
       complianceNote: db.settings.complianceNote || '',
     };
     db.burmundaSeedVersion = 12;
+    changed = true;
+  }
+
+  if ((db.burmundaSeedVersion || 0) < 13) {
+    const now = Date.now();
+    const localRefundRecords: RefundRecord[] = [];
+    const localJobs: AutomationJobLog[] = [];
+    const mig = cancelRefundAndArchiveOldMatches({
+      existingMatches: db.matches as unknown as AutomatableMatch[],
+      existingArchived: [],
+      participants: db.participants as unknown as AutomatableParticipant[],
+      users: db.users,
+      transactions: db.transactions,
+      refundRecords: localRefundRecords,
+      jobLogs: localJobs,
+      now,
+      timetable: DEFAULT_TIMETABLE_SLOTS,
+      makeTxId: () => makeId('tx'),
+      makeRefundId: () => makeId('refd'),
+      makeJobId: () => makeId('job'),
+    });
+    for (const n of mig.notifications) {
+      db.notifications.unshift({
+        id: makeId('notif'),
+        userId: n.userId,
+        title: n.title,
+        message: n.message,
+        category: n.category,
+        isRead: false,
+        createdAtMs: now,
+      });
+    }
+    const keptArchivedWithActivity = mig.archivedMatches.filter(
+      (m) =>
+        bookedMatchIds.has(m.id) ||
+        (m.slotsFilled || 0) > 0 ||
+        (m.totalCollected || 0) > 0 ||
+        (m.totalPayout || 0) > 0 ||
+        m.status === 'completed' ||
+        m.status === 'cancelled'
+    ) as StoredMatch[];
+    db.timetable = DEFAULT_TIMETABLE_SLOTS.map((s) => ({ ...s }));
+    db.matches = reconcileSequentialLocks(
+      [...keptArchivedWithActivity, ...(mig.activeMatches as StoredMatch[])],
+      { now }
+    );
+    db.burmundaSeedVersion = 13;
     changed = true;
   }
 
@@ -2483,7 +2535,13 @@ export async function joinMatch(
 
   const slots = Math.floor(slotsRequested);
   const maxAllowed = curMatch.maxSlotsPerUser || MODE_TEAM_RULES[curMatch.matchType].maxSlotsPerUser;
-  if (!Number.isFinite(slots) || slots < 1 || slots > maxAllowed) {
+  if (curMatch.matchType === '4v4') {
+    if (!Number.isFinite(slots) || slots !== 4) {
+      throw new Error(
+        'Clash Squad 4v4 requires exactly 4 players per team (₹60/player · ₹240 total team entry).'
+      );
+    }
+  } else if (!Number.isFinite(slots) || slots < 1 || slots > maxAllowed) {
     throw new Error(
       `For ${curMatch.matchType} matches, you can book between 1 and ${maxAllowed} slot(s).`
     );
@@ -2534,6 +2592,26 @@ export async function joinMatch(
     .map((id) => id.trim().slice(0, 24))
     .filter(Boolean)
     .slice(0, Math.max(0, slots - 1));
+
+  if (curMatch.matchType === '4v4') {
+    if (cleanTeammates.length !== 3) {
+      throw new Error(
+        'Clash Squad 4v4 requires all 3 teammate Free Fire UIDs (4 distinct players total).'
+      );
+    }
+    const uidPattern = /^\d{5,20}$/;
+    const captainUid = (curUser.ffUid || '').trim();
+    if (!uidPattern.test(captainUid) || cleanTeammates.some((t) => !uidPattern.test(t))) {
+      throw new Error(
+        'All 4 Free Fire UIDs (captain + 3 teammates) must be valid numeric IDs (5–20 digits).'
+      );
+    }
+    if (new Set([captainUid, ...cleanTeammates]).size !== 4) {
+      throw new Error(
+        'Duplicate Free Fire UID detected. Captain and all 3 teammates must be unique.'
+      );
+    }
+  }
 
   // Authoritative backend atomic booking lock when running in browser
   let serverMatchesSnapshot: StoredMatch[] | null = null;
@@ -2635,7 +2713,7 @@ export async function joinMatch(
   return toParticipant(savedParticipant);
 }
 
-// --- 6-Match Daily IST Schedule ---
+// --- 3-Match Daily IST Schedule ---
 
 export async function getTimetable(): Promise<TimetableSlot[]> {
   const db = loadDb();
@@ -2665,7 +2743,7 @@ export async function adminSaveTimetable(slots: TimetableSlot[]): Promise<void> 
 
   db.timetable = normalized;
 
-  // Sync the 6 daily IST matches' scheduled timestamps & 15m joining/room deadlines cleanly
+  // Sync the 3 daily IST matches' scheduled timestamps & 15m joining/room deadlines cleanly
   for (const slot of normalized) {
     const mIdx = db.matches.findIndex((m) => m.id === slot.matchId);
     if (mIdx !== -1 && db.matches[mIdx].status === 'upcoming') {
@@ -3756,6 +3834,9 @@ export async function adminRunTournamentAutomation(): Promise<{
 
 export async function adminArchiveOldMatches(): Promise<{
   archivedCount: number;
+  refundedParticipantsCount: number;
+  totalRefundedInr: number;
+  failedRefundsCount: number;
   matches: TournamentMatch[];
 }> {
   if (!inMemoryAdminToken) throw new Error('Admin session token missing.');
@@ -3766,6 +3847,10 @@ export async function adminArchiveOldMatches(): Promise<{
   const data = (await res.json().catch(() => ({}))) as {
     error?: string;
     archivedCount?: number;
+    newlyArchivedCount?: number;
+    refundedParticipantsCount?: number;
+    totalRefundedInr?: number;
+    failedRefundsCount?: number;
     matches?: StoredMatch[];
   };
   if (!res.ok) throw new Error(data.error || 'Archive sync failed.');
@@ -3773,7 +3858,13 @@ export async function adminArchiveOldMatches(): Promise<{
   const db = loadDb();
   mergeServerMatchesIntoLocal(db, rawMatches);
   saveDb(db);
-  return { archivedCount: data.archivedCount || 0, matches: rawMatches.map(toMatch) };
+  return {
+    archivedCount: data.newlyArchivedCount ?? data.archivedCount ?? 0,
+    refundedParticipantsCount: data.refundedParticipantsCount || 0,
+    totalRefundedInr: data.totalRefundedInr || 0,
+    failedRefundsCount: data.failedRefundsCount || 0,
+    matches: rawMatches.map(toMatch),
+  };
 }
 
 export async function adminRetryFailedRefunds(matchId: string): Promise<{

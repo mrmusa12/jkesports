@@ -52,9 +52,9 @@ export const DEFAULT_SETTINGS = {
   whatsappUrl: WHATSAPP_SUPPORT_URL,
   telegramUrl: 'https://t.me/jkesportsindia',
   supportEmail: 'support@jkesports.in',
-  dailyScheduleNote: '6 daily IST matches (10 AM–8 PM IST): Solo, Duo & Squad across Per Kill & Top Prize formats. Entry fees are per player.',
-  prizeTemplates: 'Daily Per Kill (10 AM, 12 PM, 2 PM IST): ₹20/kill (₹30 entry) | Daily Top Prize (4 PM, 6 PM, 8 PM IST): ₹1,000 Top Prize (₹30 entry)',
-  heroNotice: '6 DAILY IST MATCHES (10 AM–8 PM IST) · SOLO · DUO · SQUAD · PER KILL & TOP PRIZE · 100% ₹ INR Payouts',
+  dailyScheduleNote: '3 daily IST matches: Clash Squad 4v4 (5:00 PM & 6:00 PM IST, ₹60/pl · ₹240/team · ₹400 winning team prize) & Bermuda Classic Solo Per Kill (7:00 PM IST, ₹30 entry · ₹20/verified kill).',
+  prizeTemplates: 'Clash Squad 4v4 (5 PM & 6 PM IST): ₹400 winning team prize per match (₹100/pl) | Bermuda Classic Solo (7 PM IST): ₹20 per verified kill',
+  heroNotice: '5 PM & 6 PM IST CLASH SQUAD 4v4 (₹400/match) · 7 PM IST BERMUDA SOLO PER KILL (₹20/kill) · 100% ₹ INR Payouts',
   modeArtwork: {} as NonNullable<PlatformSettings['modeArtwork']>,
 };
 

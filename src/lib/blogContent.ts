@@ -46,9 +46,9 @@ export const BLOG_ARTICLES: FullBlogArticle[] = [
         ],
       },
       {
-        heading: 'Step 4: Unlock Custom Room ID & Password 10 Minutes Before Match',
+        heading: 'Step 4: Unlock Custom Room ID & Password 15 Minutes Before Match',
         paragraphs: [
-          'Exactly 10 minutes before scheduled start time (IST), open My Matches to copy the Custom Room ID and Password. Enter your assigned slot promptly and wait for the moderator to start the match.',
+          'Exactly 15 minutes before scheduled start time (IST), open My Matches to copy the Custom Room ID and Password. Enter your assigned slot promptly and wait for the moderator to start the match.',
         ],
       },
     ],
@@ -61,20 +61,20 @@ export const BLOG_ARTICLES: FullBlogArticle[] = [
   {
     ...BLOG_ARTICLES_META[1],
     intro:
-      'Custom room tournaments are the backbone of competitive Free Fire India esports. Knowing how JK ESPORTS structures its 12-match IST timetable, sequential unlocks, and room moderation keeps your match day stress-free.',
+      'Custom room tournaments are the backbone of competitive Free Fire India esports. Knowing how JK ESPORTS structures its daily IST timetable, match confirmations, and room moderation keeps your match day stress-free.',
     hinglishSummary:
-      'Har roz 12 scheduled custom rooms subah 6:00 AM IST se raat 11:00 PM IST tak 90-minute ke gap par chalte hain — Room ID 10 minute pehle sirf joined players ko milti hai.',
+      'Har roz scheduled custom rooms IST mein chalte hain — Room ID 15 minute pehle sirf confirmed joined players ko milti hai.',
     sections: [
       {
-        heading: 'Fixed 12-Match Daily IST Timetable',
+        heading: 'Fixed Daily IST Timetable',
         paragraphs: [
-          'JK ESPORTS runs 12 structured custom rooms daily between 6:00 AM IST and 11:00 PM IST: 4 morning Solo lobbies, 4 afternoon Duo lobbies, and 4 evening/night Squad lobbies. Each match begins cleanly 90 minutes apart with up to 60 minutes playtime and a 30-minute buffer between rooms.',
+          'JK ESPORTS runs 3 structured custom rooms daily between 5:00 PM IST and 7:00 PM IST: two Clash Squad 4v4 matches (5:00 PM & 6:00 PM IST) and one Bermuda Classic Solo Per Kill match (7:00 PM IST).',
         ],
       },
       {
-        heading: 'Sequential Unlock & Private 10-Minute Room ID Reveal',
+        heading: 'Confirmed Lobbies & Private 15-Minute Room ID Reveal',
         paragraphs: [
-          'Rooms unlock sequentially so active lobbies fill reliably before the next slot opens. To prevent stream-sniping or slot leaks, Room IDs and Passwords remain hidden until 10 minutes before match start—and appear strictly inside My Matches for paid participants.',
+          'To prevent stream-sniping or slot leaks, Room IDs and Passwords remain hidden until 15 minutes before match start—and appear strictly inside My Matches for confirmed paid participants.',
         ],
       },
       {
