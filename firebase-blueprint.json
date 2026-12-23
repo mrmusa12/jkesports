@@ -20,7 +20,7 @@
         "displayName": { "type": "string", "minLength": 1, "maxLength": 60 },
         "email": { "type": "string", "maxLength": 120 },
         "photoURL": { "type": "string", "maxLength": 500 },
-        "authProvider": { "type": "string", "enum": ["google", "apple", "mobile"] },
+        "authProvider": { "type": "string", "enum": ["google", "apple", "mobile", "email"] },
         "ffUid": { "type": "string", "maxLength": 24 },
         "mobileNumber": { "type": "string", "maxLength": 20 },
         "upiId": { "type": "string", "maxLength": 80 },

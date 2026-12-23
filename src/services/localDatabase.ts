@@ -1203,6 +1203,7 @@ export async function upsertGoogleUserLocal(input: {
   displayName?: string;
   email?: string;
   photoURL?: string;
+  authProvider?: 'google' | 'apple' | 'mobile' | 'email';
   role?: 'user' | 'admin';
   isBanned?: boolean;
   banReason?: string;
@@ -1284,7 +1285,7 @@ export async function upsertGoogleUserLocal(input: {
       displayName: nextDisplay,
       email: cleanEmail || existing.email || '',
       photoURL: (input.photoURL || existing.photoURL || '').slice(0, 500),
-      authProvider: 'google',
+      authProvider: existing.authProvider || input.authProvider || 'google',
       ffUid: input.ffUid || existing.ffUid || '',
       mobileNumber: input.mobileNumber || existing.mobileNumber || '',
       upiId: input.upiId || existing.upiId || '',
@@ -1331,7 +1332,7 @@ export async function upsertGoogleUserLocal(input: {
     displayName: fallbackName,
     email: cleanEmail,
     photoURL: (input.photoURL || '').slice(0, 500),
-    authProvider: 'google',
+    authProvider: input.authProvider || 'google',
     ffUid: input.ffUid || '',
     mobileNumber: input.mobileNumber || '',
     upiId: input.upiId || '',

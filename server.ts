@@ -1168,6 +1168,7 @@ interface VerifiedFirebaseAccount {
   emailVerified: boolean;
   displayName: string;
   photoUrl: string;
+  authProvider: 'google' | 'email';
   createdAtMs?: number;
 }
 
@@ -1191,17 +1192,27 @@ async function verifyFirebaseIdToken(idToken: string): Promise<VerifiedFirebaseA
         displayName?: string;
         photoUrl?: string;
         createdAt?: string;
+        providerUserInfo?: Array<{ providerId?: string }>;
       }>;
     };
     const u = data.users?.[0];
     if (!u?.localId) return null;
     const createdMs = u.createdAt ? Number(u.createdAt) : undefined;
+    const providers = Array.isArray(u.providerUserInfo)
+      ? u.providerUserInfo.map((p) => p?.providerId || '')
+      : [];
+    const authProvider: 'google' | 'email' = providers.includes('google.com')
+      ? 'google'
+      : providers.includes('password')
+      ? 'email'
+      : 'google';
     return {
       uid: u.localId,
       email: (u.email || '').trim().toLowerCase(),
       emailVerified: Boolean(u.emailVerified),
       displayName: (u.displayName || '').trim(),
       photoUrl: (u.photoUrl || '').trim(),
+      authProvider,
       createdAtMs: Number.isFinite(createdMs) ? createdMs : undefined,
     };
   } catch {
@@ -1962,7 +1973,7 @@ async function startServer() {
     const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
     const verified = await verifyFirebaseIdToken(idToken);
     if (!verified) {
-      res.status(401).json({ error: 'Valid Google sign-in token required.' });
+      res.status(401).json({ error: 'Valid sign-in token required.' });
       return;
     }
 
@@ -2040,7 +2051,7 @@ async function startServer() {
           mobileNumber:
             requestedMobile !== undefined ? requestedMobile : existing.mobileNumber || '',
           upiId: requestedUpi !== undefined ? requestedUpi : existing.upiId || '',
-          authProvider: existing.authProvider || 'google',
+          authProvider: existing.authProvider || verified.authProvider,
           profileCompleted: true,
           role: nextRole,
           lastIpPrefix: ipPrefix,
@@ -2060,7 +2071,7 @@ async function startServer() {
           displayName: fallbackName.slice(0, 60),
           email: verified.email,
           photoURL: (verified.photoUrl || '').slice(0, 500),
-          authProvider: 'google',
+          authProvider: verified.authProvider,
           ffUid: requestedFf || '',
           mobileNumber: requestedMobile || '',
           upiId: requestedUpi || '',

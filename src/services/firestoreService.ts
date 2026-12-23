@@ -54,7 +54,7 @@ export function isVerifiedAdminEmail(user: FirebaseUser | null): boolean {
 
 export async function ensureUserProfile(
   firebaseUser: FirebaseUser,
-  authProvider: 'google' | 'apple' | 'mobile',
+  authProvider: 'google' | 'apple' | 'mobile' | 'email',
   mobileOverride?: string
 ): Promise<{ profile: UserProfile; isAdmin: boolean }> {
   const uid = firebaseUser.uid;

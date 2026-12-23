@@ -8,9 +8,18 @@ import {
   signInWithPopup,
   signInWithRedirect,
   signOut,
+  updateProfile,
   type User as FirebaseUser,
 } from 'firebase/auth';
 import { Timestamp } from 'firebase/firestore';
+import {
+  detectFirebaseAuthProvider,
+  MIN_PASSWORD_LENGTH,
+  normalizeEmail,
+  validateEmailLoginInput,
+  validateEmailSignupInput,
+  validatePasswordResetEmail,
+} from '../lib/authValidation';
 import { ADMIN_BOOTSTRAP_EMAIL, DEFAULT_SETTINGS } from '../lib/constants';
 import { auth, googleAuthProvider } from '../lib/firebase';
 import { ensureUserProfile } from '../services/firestoreService';
@@ -129,13 +138,15 @@ function formatEmailAuthError(err: unknown, fallback: string): string {
     case 'auth/wrong-password':
       return 'Incorrect email or password. Please check and try again.';
     case 'auth/user-not-found':
-      return 'No account found with this email. Tap Create Account to register.';
+      return 'No account found with this email. Tap Sign Up to create an account.';
     case 'auth/email-already-in-use':
-      return 'An account with this email already exists. Try logging in or resetting your password.';
+      return 'An account with this email already exists. Please log in or use Forgot Password.';
     case 'auth/invalid-email':
       return 'Please enter a valid email address.';
+    case 'auth/missing-password':
+      return 'Please enter your password.';
     case 'auth/weak-password':
-      return 'Password must be at least 6 characters long.';
+      return `Password must be at least ${MIN_PASSWORD_LENGTH} characters long.`;
     case 'auth/too-many-requests':
       return 'Too many attempts. Please wait a few minutes and try again.';
     case 'auth/network-request-failed':
@@ -143,7 +154,9 @@ function formatEmailAuthError(err: unknown, fallback: string): string {
     case 'auth/user-disabled':
       return 'This account has been disabled. Contact support.';
     case 'auth/operation-not-allowed':
-      return 'Email/password sign-in is not enabled in Firebase Authentication yet.';
+      return 'Email/password sign-in is not enabled yet in Firebase Console. Enable Email/Password under Authentication → Sign-in method.';
+    case 'auth/unauthorized-domain':
+      return 'This domain is not authorized in Firebase Authentication settings.';
     default:
       return err instanceof Error ? err.message : fallback;
   }
@@ -170,6 +183,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authError, setAuthError] = useState<string | null>(null);
   const migratedUidsRef = useRef<Set<string>>(new Set());
   const syncInFlightRef = useRef<{ uid: string; promise: Promise<UserProfile> } | null>(null);
+  const suppressAuthSyncRef = useRef(false);
 
   const clearAuthError = useCallback(() => setAuthError(null), []);
 
@@ -291,14 +305,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const syncFirebaseUserToApp = useCallback(
-    async (fbUser: FirebaseUser, referralCode?: string, authProvider: 'google' | 'mobile' = 'google'): Promise<UserProfile> => {
+    async (
+      fbUser: FirebaseUser,
+      referralCode?: string,
+      authProviderOverride?: 'google' | 'mobile' | 'email',
+      displayNameOverride?: string
+    ): Promise<UserProfile> => {
       if (syncInFlightRef.current && syncInFlightRef.current.uid === fbUser.uid) {
         return syncInFlightRef.current.promise;
       }
+      const detectedProvider =
+        authProviderOverride ||
+        detectFirebaseAuthProvider((fbUser.providerData || []).map((p) => p?.providerId));
+      const cleanNameOverride = (displayNameOverride || '').trim().slice(0, 60);
+
       const runPromise = (async (): Promise<UserProfile> => {
         let fsProfile: UserProfile | null = null;
       try {
-        const res = await ensureUserProfile(fbUser, authProvider);
+        const res = await ensureUserProfile(fbUser, detectedProvider);
         fsProfile = res.profile;
       } catch {
         // Fallback smoothly to backend + local sync if Firestore temporarily offline
@@ -368,7 +392,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           },
           body: JSON.stringify({
             sessionId,
-            displayName: fsProfile?.displayName || fbUser.displayName || '',
+            displayName: cleanNameOverride || fsProfile?.displayName || fbUser.displayName || '',
             ffUid: fsProfile?.ffUid,
             mobileNumber: fsProfile?.mobileNumber,
             upiId: fsProfile?.upiId,
@@ -402,6 +426,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const synced = await upsertGoogleUserLocal({
         uid: fbUser.uid,
         displayName:
+          cleanNameOverride ||
           fsProfile?.displayName ||
           serverUser?.displayName ||
           fbUser.displayName ||
@@ -409,6 +434,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           'FF Player',
         email: fbUser.email || serverUser?.email || fsProfile?.email || '',
         photoURL: fbUser.photoURL || serverUser?.photoURL || fsProfile?.photoURL || '',
+        authProvider: detectedProvider,
         role:
           fsProfile?.role === 'admin' || serverUser?.role === 'admin' ? 'admin' : 'user',
         isBanned: Boolean(fsProfile?.isBanned || serverUser?.isBanned),
@@ -495,10 +521,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       unsubscribe = onIdTokenChanged(auth, async (fbUser) => {
         try {
+          if (suppressAuthSyncRef.current) {
+            return;
+          }
           if (fbUser && !adminTokenRef.current) {
             const pendingRef = getPendingReferralCode();
             await syncFirebaseUserToApp(fbUser, pendingRef);
             if (pendingRef) clearPendingReferralCode();
+          } else if (!fbUser && !adminTokenRef.current && initialResolved) {
+            setSessionUid(null);
+            setProfile(null);
+            setNotifications([]);
           }
         } catch (err) {
           console.warn('Auth state sync notice:', err);
@@ -634,47 +667,78 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const loginWithEmail = useCallback(async (email: string, password: string): Promise<UserProfile> => {
     setAuthError(null);
+    const validationError = validateEmailLoginInput(email, password);
+    if (validationError) {
+      setAuthError(validationError);
+      throw new Error(validationError);
+    }
+    const cleanEmail = normalizeEmail(email);
     let credential;
+    suppressAuthSyncRef.current = true;
     try {
-      credential = await signInWithEmailAndPassword(auth, email.trim(), password);
+      credential = await signInWithEmailAndPassword(auth, cleanEmail, password);
+      setAdminToken(null);
+      setAdminTokenSession(null);
+      const user = await syncFirebaseUserToApp(credential.user, getPendingReferralCode(), 'email');
+      clearPendingReferralCode();
+      setAuthModalOpen(false);
+      return user;
     } catch (err) {
       const msg = formatEmailAuthError(err, 'Could not sign in with email and password.');
       setAuthError(msg);
       throw new Error(msg);
+    } finally {
+      suppressAuthSyncRef.current = false;
     }
-    setAdminToken(null);
-    setAdminTokenSession(null);
-    const user = await syncFirebaseUserToApp(credential.user, getPendingReferralCode(), 'mobile');
-    clearPendingReferralCode();
-    setAuthModalOpen(false);
-    return user;
   }, [syncFirebaseUserToApp]);
 
   const registerWithEmail = useCallback(async (email: string, password: string, displayName: string): Promise<UserProfile> => {
     setAuthError(null);
-    let credential;
+    const validationError = validateEmailSignupInput({
+      fullName: displayName,
+      email,
+      password,
+      confirmPassword: password,
+    });
+    if (validationError) {
+      setAuthError(validationError);
+      throw new Error(validationError);
+    }
+    const cleanEmail = normalizeEmail(email);
+    const cleanName = displayName.trim().slice(0, 60);
+    suppressAuthSyncRef.current = true;
     try {
-      credential = await createUserWithEmailAndPassword(auth, email.trim(), password);
+      // Create Firebase account immediately and sign in right away (NO email verification).
+      const credential = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+      await updateProfile(credential.user, { displayName: cleanName }).catch(() => undefined);
+      await credential.user.getIdToken(true).catch(() => undefined);
+      setAdminToken(null);
+      setAdminTokenSession(null);
+      const user = await syncFirebaseUserToApp(
+        credential.user,
+        getPendingReferralCode(),
+        'email',
+        cleanName
+      );
+      clearPendingReferralCode();
+      setAuthModalOpen(false);
+      return user;
     } catch (err) {
       const msg = formatEmailAuthError(err, 'Could not create account.');
       setAuthError(msg);
       throw new Error(msg);
+    } finally {
+      suppressAuthSyncRef.current = false;
     }
-    if (displayName.trim()) {
-      const { updateProfile } = await import('firebase/auth');
-      await updateProfile(credential.user, { displayName: displayName.trim().slice(0, 60) });
-    }
-    setAdminToken(null);
-    setAdminTokenSession(null);
-    const user = await syncFirebaseUserToApp(credential.user, getPendingReferralCode(), 'mobile');
-    clearPendingReferralCode();
-    setAuthModalOpen(false);
-    return user;
   }, [syncFirebaseUserToApp]);
 
   const sendPasswordReset = useCallback(async (email: string): Promise<void> => {
+    const validationError = validatePasswordResetEmail(email);
+    if (validationError) {
+      throw new Error(validationError);
+    }
     try {
-      await sendPasswordResetEmail(auth, email.trim());
+      await sendPasswordResetEmail(auth, normalizeEmail(email));
     } catch (err) {
       throw new Error(formatEmailAuthError(err, 'Could not send password reset email.'));
     }

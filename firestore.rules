@@ -71,7 +71,7 @@ service cloud.firestore {
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
         (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
         (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500)) &&
-        data.authProvider in ['google', 'apple', 'mobile'] &&
+        data.authProvider in ['google', 'apple', 'mobile', 'email'] &&
         (!('ffUid' in data) || (data.ffUid is string && data.ffUid.size() <= 24)) &&
         (!('mobileNumber' in data) || (data.mobileNumber is string && data.mobileNumber.size() <= 20)) &&
         (!('upiId' in data) || (data.upiId is string && data.upiId.size() <= 80)) &&
